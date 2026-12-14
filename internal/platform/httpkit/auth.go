@@ -1,0 +1,69 @@
+package httpkit
+
+import (
+	"log/slog"
+	"net/http"
+	"slices"
+
+	"github.com/kumi-labs/kumi-auth/go/auth"
+	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
+)
+
+const (
+	ScopeLedgersRead       auth.Permission = "ledger:ledgers:read"
+	ScopeLedgersWrite      auth.Permission = "ledger:ledgers:write"
+	ScopeAssetsRead        auth.Permission = "ledger:assets:read"
+	ScopeAssetsWrite       auth.Permission = "ledger:assets:write"
+	ScopeAccountsRead      auth.Permission = "ledger:accounts:read"
+	ScopeAccountsWrite     auth.Permission = "ledger:accounts:write"
+	ScopeBalancesRead      auth.Permission = "ledger:balances:read"
+	ScopeBalancesWrite     auth.Permission = "ledger:balances:write"
+	ScopeStatementsRead    auth.Permission = "ledger:statements:read"
+	ScopeTransactionsRead  auth.Permission = "ledger:transactions:read"
+	ScopeTransactionsWrite auth.Permission = "ledger:transactions:write"
+	ScopeHoldsRead         auth.Permission = "ledger:holds:read"
+	ScopeHoldsWrite        auth.Permission = "ledger:holds:write"
+	ScopeHoldersRead       auth.Permission = "ledger:holders:read"
+	ScopeHoldersWrite      auth.Permission = "ledger:holders:write"
+	ScopeRoutesRead        auth.Permission = "ledger:routes:read"
+	ScopeRoutesWrite       auth.Permission = "ledger:routes:write"
+	ScopeFeesRead          auth.Permission = "ledger:fees:read"
+	ScopeFeesWrite         auth.Permission = "ledger:fees:write"
+)
+
+// RoutePermissions is keyed by the exact ServeMux pattern and read from the security requirement of each contract
+// operation; a route missing here answers 403 (deny by default).
+var RoutePermissions = readRoutePermissions()
+
+func readRoutePermissions() map[string]auth.Permission {
+	permissions := make(map[string]auth.Permission, len(contractOperations))
+	for _, op := range contractOperations {
+		permissions[op.Pattern] = op.Scope
+	}
+	return permissions
+}
+
+const unknownRoutePattern = "/v1/"
+
+func NewRoutePolicy() (*auth.RoutePolicy, error) {
+	return auth.NewRoutePolicy(RoutePermissions, unknownRoutePattern)
+}
+
+func NewAuthentication(verifier *auth.Verifier, resolver tenancy.Resolver, logger *slog.Logger) (func(http.Handler) http.Handler, error) {
+	policy, err := NewRoutePolicy()
+	if err != nil {
+		return nil, err
+	}
+	return auth.NewMiddleware(verifier, policy, resolver, logger), nil
+}
+
+func ListScopes() []string {
+	var scopes []string
+	for _, p := range RoutePermissions {
+		if !slices.Contains(scopes, string(p)) {
+			scopes = append(scopes, string(p))
+		}
+	}
+	slices.Sort(scopes)
+	return scopes
+}

@@ -1,0 +1,7 @@
+package: ledgerrest
+output: ledger/v1/rest/client.gen.go
+generate:
+  client: true
+  models: true
+  std-http-server: true
+  embedded-spec: true

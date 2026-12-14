@@ -1,0 +1,15 @@
+/bin/
+/api/gen/java/target/
+target/
+.bin/
+*.test
+coverage.out
+coverage.html
+*.coverprofile
+*.pem
+*.key
+*.crt
+*.p12
+*.jks
+.DS_Store
+*.log

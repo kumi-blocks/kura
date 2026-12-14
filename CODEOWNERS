@@ -1,0 +1,28 @@
+# A última regra que casa com o caminho vence. Módulo novo ganha uma linha aqui (ADR-0004).
+*                                          @kumi/platform
+
+/internal/platform/                        @kumi/platform
+/internal/platform/bootstrap/catalog.go    @kumi/kura-catalog
+/internal/platform/bootstrap/ledger.go     @kumi/kura-ledger
+/internal/platform/bootstrap/projection.go @kumi/kura-ledger
+/internal/platform/bootstrap/holders.go    @kumi/kura-holders
+/internal/platform/bootstrap/fees.go       @kumi/kura-fees
+
+/api/                                      @kumi/kura
+
+/internal/catalog/                         @kumi/kura-catalog
+/internal/catalog/catalogapi/              @kumi/kura-catalog @kumi/kura-ledger @kumi/kura-fees
+
+/internal/ledger/                          @kumi/kura-ledger
+/internal/projection/                      @kumi/kura-ledger
+/internal/holders/                         @kumi/kura-holders
+/internal/holders/holdersapi/              @kumi/kura-holders @kumi/kura-catalog
+/internal/fees/                            @kumi/kura-fees
+/internal/fees/feesapi/                    @kumi/kura-fees @kumi/kura-ledger
+/migrations/catalog/00006_fee_packages.sql @kumi/kura-fees
+/migrations/holders/                       @kumi/kura-holders
+/migrations/read/                          @kumi/kura-ledger
+/tests/invariants/                         @kumi/kura-ledger
+
+/.golangci.yml                             @kumi/platform
+/CODEOWNERS                                @kumi/platform

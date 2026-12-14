@@ -1,0 +1,102 @@
+package bootstrap
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+
+	"github.com/kumi-labs/kumi-core/go/clock"
+	"github.com/kumi-labs/kumi-core/go/ids"
+	"github.com/kumi-labs/kumi-events/go/consumer"
+	"github.com/kumi-labs/kumi-runtime/go/config"
+	pgstore "github.com/kumi-labs/kumi-store/go/postgres"
+	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
+
+	projectionkafka "github.com/kumi-labs/core-kura/internal/projection/adapters/kafka"
+	projectionpg "github.com/kumi-labs/core-kura/internal/projection/adapters/postgres"
+	"github.com/kumi-labs/core-kura/internal/projection/httpapi"
+	"github.com/kumi-labs/core-kura/internal/projection/projector"
+	"github.com/kumi-labs/core-kura/internal/projection/query"
+)
+
+const readSchemaSuffix = "read"
+
+func NewQueryRoutes(readDB *pgstore.DB, logger *slog.Logger) *httpapi.QueryRoutes {
+	store := projectionpg.NewStore(readDB)
+	return httpapi.NewQueryRoutes(httpapi.QueryUseCases{
+		GetTransaction: query.NewGetTransaction(store),
+		GetBalance:     query.NewGetBalance(store),
+		ListBalances:   query.NewListBalances(store),
+		GetStatement:   query.NewGetStatement(store),
+	}, logger)
+}
+
+func NewProjectorConsumer(readDB *pgstore.DB, brokers []string, resolver tenancy.Resolver, logger *slog.Logger) (*consumer.Consumer, error) {
+	store := projectionpg.NewStore(readDB)
+	p, err := projector.New(store, clock.System(), logger)
+	if err != nil {
+		return nil, err
+	}
+	return consumer.New(consumer.Config{
+		Name:    projector.ConsumerName,
+		Brokers: brokers,
+		Topics:  projector.Topics,
+		Tenants: resolver,
+		Logger:  logger,
+	}, store, p.HandleEvent)
+}
+
+const reprojectUsage = "usage: core-kura reproject --tenant <tenant id>"
+
+// Reproject rebuilds the read model of one tenant from the Kura topics (ADR-0004, item 6).
+func Reproject(ctx context.Context, args []string, out io.Writer) error {
+	flags := flag.NewFlagSet("reproject", flag.ContinueOnError)
+	flags.SetOutput(out)
+	tenantFlag := flags.String("tenant", "", "id of the tenant whose read model is rebuilt")
+	if err := flags.Parse(args); err != nil || *tenantFlag == "" || flags.NArg() != 0 {
+		return errors.New(reprojectUsage)
+	}
+	tenantID, err := ids.Parse(*tenantFlag)
+	if err != nil {
+		return fmt.Errorf("--tenant must be a tenant id: %w", err)
+	}
+	cfg, err := config.Load[Config]()
+	if err != nil {
+		return err
+	}
+	if len(cfg.KafkaBrokers) == 0 {
+		return errors.New("KAFKA_BROKERS is required to reproject")
+	}
+	resolver, err := buildResolver(cfg, slog.New(slog.NewJSONHandler(out, nil)))
+	if err != nil {
+		return err
+	}
+	tenant, err := resolver.Resolve(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	readCfg := cfg.Database
+	if cfg.ReadDatabaseURL != "" {
+		readCfg.URL = cfg.ReadDatabaseURL
+	}
+	pool, err := pgstore.NewPool(ctx, readCfg)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	logger := slog.New(slog.NewJSONHandler(out, nil))
+	store := projectionpg.NewStore(pgstore.NewDB(pool, pgstore.WithSchemaSuffixes(readSchemaSuffix)))
+	p, err := projector.New(store, clock.System(), logger)
+	if err != nil {
+		return err
+	}
+	result, err := projector.NewReproject(store, store, p, projectionkafka.NewEventLog(cfg.KafkaBrokers), logger).Execute(ctx, tenant)
+	if err != nil {
+		return err
+	}
+	logger.InfoContext(ctx, "read model rebuilt", "tenant_id", tenant.ID.String(), "applied", result.Applied, "skipped", result.Skipped)
+	return nil
+}

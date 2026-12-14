@@ -1,0 +1,88 @@
+package httpkit
+
+import (
+	"maps"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/kumi-labs/kumi-core/go/errs"
+	"github.com/kumi-labs/kumi-testkit/go/authtest"
+)
+
+func newStubRouter(t *testing.T, patterns ...string) http.Handler {
+	t.Helper()
+	authenticate := newTestAuthentication(t)
+	mux := http.NewServeMux()
+	for _, pattern := range patterns {
+		mux.Handle(pattern, authenticate(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})))
+	}
+	return mux
+}
+
+func TestScopesAreEnforcedPerRoute(t *testing.T) {
+	router := newStubRouter(t, "POST /v1/transactions", "GET /v1/transactions/{transaction_id}", "DELETE /v1/transactions/{transaction_id}")
+	cases := []struct {
+		name, method, path string
+		scopes             []string
+		status             int
+		code               errs.Code
+	}{
+		{"write with write scope", http.MethodPost, "/v1/transactions", []string{string(ScopeTransactionsWrite)}, http.StatusNoContent, ""},
+		{"write with read scope", http.MethodPost, "/v1/transactions", []string{string(ScopeTransactionsRead)}, http.StatusForbidden, errs.InsufficientScope.Code},
+		{"write without scopes", http.MethodPost, "/v1/transactions", nil, http.StatusForbidden, errs.InsufficientScope.Code},
+		{"read with read scope", http.MethodGet, "/v1/transactions/1", []string{string(ScopeTransactionsRead)}, http.StatusNoContent, ""},
+		{"read with write scope", http.MethodGet, "/v1/transactions/1", []string{string(ScopeTransactionsWrite)}, http.StatusForbidden, errs.InsufficientScope.Code},
+		{"route without a permission", http.MethodDelete, "/v1/transactions/1", ListScopes(), http.StatusForbidden, errs.InsufficientScope.Code},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			status, problem := serve(t, router, tc.method, tc.path, "Bearer "+authtest.BuildToken(tenantID, tc.scopes...))
+			if status != tc.status || problem.Code != tc.code {
+				t.Fatalf("got %d %s", status, problem.Code)
+			}
+		})
+	}
+}
+
+func TestEveryPermissionIsValid(t *testing.T) {
+	if _, err := NewRoutePolicy(); err != nil {
+		t.Fatal(err)
+	}
+	if len(ListScopes()) != 19 {
+		t.Fatalf("scopes = %v", ListScopes())
+	}
+}
+
+func TestEveryContractOperationHasAPermission(t *testing.T) {
+	raw, err := os.ReadFile("../../../api/openapi/kura-ledger.v1.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var contract struct {
+		Paths map[string]map[string]any `yaml:"paths"`
+	}
+	if err := yaml.Unmarshal(raw, &contract); err != nil {
+		t.Fatal(err)
+	}
+	var operations []string
+	for path, item := range contract.Paths {
+		for method := range item {
+			switch method {
+			case "get", "post", "put", "patch", "delete":
+				operations = append(operations, strings.ToUpper(method)+" "+path)
+			}
+		}
+	}
+	slices.Sort(operations)
+	patterns := slices.Sorted(maps.Keys(RoutePermissions))
+	if !slices.Equal(operations, patterns) {
+		t.Fatalf("contract operations and RoutePermissions differ\ncontract: %v\npolicy:   %v", operations, patterns)
+	}
+}

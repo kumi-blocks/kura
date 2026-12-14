@@ -1,0 +1,286 @@
+# core-kura
+
+Binário do bloco Kura (ledger, fees, titulares). Um binário, quatro deployments (ADR-0004); `RUN_MODE=all` com os dois seletores completos serve para dev e BYOC pequeno.
+
+| Deployment | `RUN_MODE` | Seletor | O que roda |
+|---|---|---|---|
+| `core-kura-ledger-api` | `api` | `KURA_API_SURFACES=write` | rotas `write` do contrato e os GET do catálogo |
+| `core-kura-query-api` | `api` | `KURA_API_SURFACES=query` | extrato, saldos e transação por id, lidos do `<base>_read` |
+| `core-kura-outbox-worker` | `worker` | `KURA_WORKERS=relay` | relay da outbox de cada tenant para o Redpanda |
+| `core-kura-projector-worker` | `worker` | `KURA_WORKERS=projector` | projetor: consome os tópicos e grava o `<base>_read` |
+| `core-kura-partitions-worker` | `worker` | `KURA_WORKERS=partitions` | cria as partições mensais à frente do relógio ([Partições mensais](#partições-mensais)) |
+| `core-kura-provisioner-worker` | `worker` | `KURA_WORKERS=provisioner` | prepara tenant novo pedido pelo Hashira ([Tenants pelo Hashira](#tenants-pelo-hashira-kum-14)) |
+
+Os padrões (`write` e `relay`) mantêm o comportamento anterior. Os GET do catálogo (ledgers, assets, contas) continuam na superfície `write` até o catálogo ganhar projeção própria.
+
+`make build`, `make test`, `make test-integration`, `make lint`, `make run`.
+
+## Contrato (`api/`)
+
+O contrato do Kura mora aqui (ADR-0009): `api/openapi/kura-ledger.v1.yaml` (REST), `api/proto/kumi/kura/` (gRPC) e `api/errors.yaml` (códigos `KURA-*`). O módulo Go gerado é `github.com/kumi-labs/core-kura/api/gen/go` em `api/gen/go`, e o Java `tech.kumi:kumi-contracts-kura` sai de `api/gen/java/pom.xml`. O serviço usa o contrato do mesmo commit (`replace` no `go.mod`); outros blocos importam só `github.com/kumi-labs/core-kura/api/gen/go`.
+
+| Comando | O que faz |
+|---|---|
+| `make api-lint` | `buf lint`/`format`, `vacuum` e o catálogo de erros (também roda no `make lint`) |
+| `make api-generate` | numera os erros novos, gera `api/gen/go` e roda `go mod tidy` nele |
+| `make api-breaking` | compara proto, OpenAPI e erros com a última tag `v*` |
+| `make api-build` | compila o cliente Go e o Java |
+| `make api-release VERSION=X.Y.Z` | mostra as tags (`vX.Y.Z` e `api/gen/go/vX.Y.Z`) e o `bump` do `kumi-api-docs` |
+
+Erro novo: acrescente `{name, status, grpc, title}` no fim de `api/errors.yaml`, sem `code`, e rode `make api-generate`. O próximo `KURA-NNNN` é escrito no arquivo. Número lançado nunca muda. As regras e os alvos vêm do `kumi-apitools` na versão fixada em `APITOOLS_VERSION`.
+
+## Autenticação e escopos
+
+Toda rota `/v1/*`, exceto `/v1/ping`, exige `Authorization: Bearer <JWT>`, validado localmente com o `kumi-auth` contra o JWKS configurado, em qualquer ambiente (não há mais leitura sem assinatura). Só `EdDSA` e `ES256`; `iss`, `aud`, `exp` (obrigatório) e `nbf` são conferidos com folga de `AUTH_LEEWAY`. O tenant vem só do claim `tid`.
+
+| Situação | Resposta |
+|---|---|
+| sem token, token forjado, sem assinatura (`alg: none`), outro algoritmo, expirado, `aud`/`iss` errados, sem `tid` | 401 `KUMI-0002` |
+| `tid` de tenant não configurado | 401 `KUMI-0013` |
+| falta o escopo da rota (ou a rota não tem escopo definido: nega por padrão) | 403 `KUMI-0004` |
+| JWKS nunca obtido (emissor fora do ar) | 503 `KUMI-0015` |
+
+Escopos (claim `scope`, separados por espaço), definidos em `internal/platform/httpkit/auth.go`:
+
+| Escopo | Rotas |
+|---|---|
+| `ledger:ledgers:read` | `GET /v1/ledgers`, `GET /v1/ledgers/{ledger_id}` |
+| `ledger:ledgers:write` | `POST /v1/ledgers` |
+| `ledger:assets:read` | `GET /v1/assets`, `GET /v1/assets/{asset}` |
+| `ledger:assets:write` | `POST /v1/assets` |
+| `ledger:accounts:read` | `GET /v1/accounts`, `GET /v1/accounts/{account_id}` |
+| `ledger:accounts:write` | `POST /v1/accounts`, `PATCH /v1/accounts/{account_id}` |
+| `ledger:balances:read` | `GET /v1/accounts/{account_id}/balances`, `GET /v1/accounts/{account_id}/balances/{asset}` |
+| `ledger:balances:write` | `PUT /v1/accounts/{account_id}/balances/{asset}` (limite de cheque especial) |
+| `ledger:statements:read` | `GET /v1/accounts/{account_id}/statement` |
+| `ledger:transactions:read` | `GET /v1/transactions`, `GET /v1/transactions/{transaction_id}` |
+| `ledger:transactions:write` | `POST /v1/transactions`, `POST /v1/transactions/{transaction_id}/reversal` |
+| `ledger:holds:read` | `GET /v1/holds`, `GET /v1/holds/{hold_id}` |
+| `ledger:holds:write` | `POST /v1/holds`, `POST /v1/holds/{hold_id}/commit`, `POST /v1/holds/{hold_id}/cancel` |
+| `ledger:routes:read` | `GET /v1/ledgers/{ledger_id}/routes`, `GET /v1/ledgers/{ledger_id}/routes/{route_code}`, `GET /v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version}` |
+| `ledger:routes:write` | `POST /v1/ledgers/{ledger_id}/routes`, `PUT /v1/ledgers/{ledger_id}/routes/{route_code}`, `DELETE /v1/ledgers/{ledger_id}/routes/{route_code}` |
+| `ledger:fees:read` | `GET /v1/ledgers/{ledger_id}/routes/{route_code}/fees`, `GET /v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version}` |
+| `ledger:fees:write` | `PUT` e `DELETE /v1/ledgers/{ledger_id}/routes/{route_code}/fees`, `POST /v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation` |
+
+Escrita não implica leitura: peça os dois quando precisar. Rota nova sem entrada na tabela responde 403; um teste compara a tabela com as operações do OpenAPI.
+
+Local: o compose sobe o `dev-issuer` (só dev, chave pública por construção) e `make token` na raiz emite um token. Com `make run`, suba antes o `dev-issuer` (`docker compose -f deploy/compose/compose.yaml --profile app up -d dev-issuer`).
+
+## Execução
+
+| Variável | Uso |
+|---|---|
+| `AUTH_JWKS_URL` | JWKS do emissor; obrigatória nas superfícies de API |
+| `AUTH_ISSUER` | valor exato do claim `iss` |
+| `AUTH_AUDIENCE` | valor que o claim `aud` precisa conter (no compose, `kura`) |
+| `AUTH_LEEWAY` | folga de relógio para `exp`/`nbf`, padrão `30s`, máximo `5m` |
+| `AUTH_JWKS_REFRESH_EVERY` / `AUTH_JWKS_MIN_REFRESH_WAIT` | cache do JWKS (padrão `10m`) e intervalo mínimo entre buscas por `kid` desconhecido (padrão `30s`) |
+| `DATABASE_URL` | role da aplicação, sem superuser e sem `BYPASSRLS` |
+| `READ_DATABASE_URL` | lado de leitura (query-api, projetor, `reproject`); vazia = `DATABASE_URL` |
+| `KAFKA_BROKERS` | obrigatória nos workers `relay` e `projector`, separada por vírgula |
+| `KURA_API_SURFACES` | `write` (padrão), `query` ou `write,query` |
+| `KURA_WORKERS` | `relay` (padrão), `projector`, `partitions`, `provisioner` ou uma lista deles |
+| `TENANCY_*` | ver abaixo |
+
+O worker roda um relay de outbox por tenant (`kumi-events`). Os tópicos precisam existir: o Kura não cria tópico. A imagem não tem shell: o healthcheck é `/core-kura healthcheck`, que consulta o `/readyz`.
+
+## Tópicos
+
+| Tópico | Eventos |
+|---|---|
+| `kura.ledger.v1`, `kura.asset.v1`, `kura.account.v1`, `kura.balance_key.v1` | catálogo |
+| `kura.transaction.v1` | lançamentos: `kura.transaction.created.v1`, `kura.transaction.reversed.v1` |
+| `kura.hold.v1` | holds: `kura.hold.created.v1`, `kura.hold.committed.v1`, `kura.hold.canceled.v1` |
+| `kura.fee_package.v1` | pacotes de tarifa: `kura.fee_package.created.v1`, `kura.fee_package.updated.v1`, `kura.fee_package.deactivated.v1` |
+
+No compose, o one-shot `core-kura-topics` cria esses tópicos com `rpk topic create --if-not-exists` (3 partições, 1 réplica, `cleanup.policy=delete`, retenção de 7 dias) antes da API e do worker subirem ([`deploy/compose/config/kura-topics.sh`](../../deploy/compose/config/kura-topics.sh)). O projetor consome `kura.transaction.v1`, `kura.hold.v1` e `kura.balance_key.v1`, e o consumer do `kumi-events` manda para `<tópico>.dlq` o evento que não consegue aplicar; o script cria esses três `.dlq`.
+
+**Em produção os tópicos são do provisioner do Hashira (KUM-31)**, que define partições, réplicas e retenção por ambiente. O script do compose é só para dev.
+
+No compose, `make up-app` sobe o modo `shared` com os tenants `tenant_acme` e `tenant_globex`, e `make up-app-single` sobe o mesmo binário em `single`.
+
+## Holds
+
+`POST /v1/holds` move o valor de `available` para `on_hold` sem mexer em `posted`. `POST /v1/holds/{hold_id}/commit` lança as pernas (o mesmo núcleo do `POST /v1/transactions`, com `type = hold_commit`) e libera o hold inteiro: o que não foi capturado volta para `available`, e o hold fica `committed`, mesmo num commit parcial. `POST /v1/holds/{hold_id}/cancel` devolve o valor sem lançamento. Os três exigem `Idempotency-Key`. `GET /v1/holds` e `GET /v1/holds/{hold_id}` são da superfície query.
+
+- Lock em ordem fixa: hold (`FOR UPDATE`), contas (`FOR SHARE`, por id), saldos (`FOR UPDATE`, por conta, asset e chave). Um lançamento comum não trava hold, então não há ciclo com ele.
+- Criar e cancelar gravam uma transação interna (`hold`, `hold_cancel`) e uma operation sem entry, com `on_hold_before/after` e a versão do saldo. O commit soma a liberação na operation da primeira perna sobre o saldo reservado.
+- Hold com `expires_at` vencido e ainda `pending`: commit ou cancel o cancelam na hora, publicam `kura.hold.canceled.v1` e respondem `KURA-0003`. A varredura automática é do KUM-42.
+- O commit publica também `kura.transaction.created.v1` da transação `hold_commit`.
+- Commit por rota: `route_code` + `amount` (+ `route_version`, `accounts`) no lugar de `legs`, resolvido na mesma transação depois do lock do hold. As pernas da rota que levam o `amount` no sentido que diminui o saldo reservado (mesmo asset e balance_key) consomem o hold: o `account_param` delas que faltar em `accounts` recebe a conta do hold. Sem nenhuma dessas pernas na conta do hold, ou rota em outro asset, é `KURA-0022`. Taxa que debita a conta do hold sai do valor reservado (e conta para o limite `KURA-0012`); taxa em outra conta sai dela.
+
+## Tarifas (KUM-25)
+
+Cada rota pode ter um pacote de tarifas por tenant (`PUT /v1/ledgers/{ledger_id}/routes/{route_code}/fees`), versionado como a rota: cada `PUT` publica uma versão nova, `DELETE` publica uma versão `inactive`, e `GET .../fees/versions/{fee_version}` lê uma versão antiga. O módulo é `internal/fees` (layout por módulo do ADR-0004); o ledger fala com ele só por `feesapi.Schedule`. As tabelas `fee_packages` e `fee_usage` ficam no schema do catálogo e são do módulo de tarifas.
+
+- Um lançamento ou commit de hold por rota recebe as pernas de tarifa (`kind = fee`) depois das pernas da rota, na mesma transação. O piso de saldo é checado uma vez no fim: se não houver saldo para principal + tarifa, nada é lançado (`KURA-0001`).
+- Cálculo, só com inteiros: a faixa é a última com `from_amount <= amount`; tarifa = `fixed` + `amount * basis_points / 10000` arredondado meio para cima (resto `>= 5000` sobe 1); depois `minimum`/`maximum` (0 = sem limite). Tarifa 0 não gera perna; estouro de int64 é `KURA-0013`.
+- Isenções: a conta debitada em `account_ids`, ou o titular dela em `holder_ids`, não paga e não conta uso. `free_per_month = N`: os N primeiros lançamentos por (ledger, rota, conta debitada, mês UTC) não pagam. Só lançamento efetivo conta uso; simulação e `noted` só leem.
+- No commit de hold, as pernas de tarifa saem do saldo disponível, não do reservado, e não contam para o limite `KURA-0012`.
+- `POST .../fees/simulation` roda o mesmo caminho do lançamento (rota, tarifas, validação, contas) dentro de uma transação que não grava nada, e devolve as pernas que o lançamento teria.
+- Pacote que debita ou credita um `account_param` que a última versão da rota não tem é `KURA-0023`; conta ou asset fixo que não existe no ledger é `KURA-0008`/`KURA-0009` como no resto do catálogo.
+
+## Estorno, grupos e lançamento noted
+
+`POST /v1/transactions/{transaction_id}/reversal` (exige `Idempotency-Key`) grava uma transação nova, `type = reversal`, com `reversal_of` apontando para a original. A original não muda no banco (cabeçalho imutável, ADR-0005).
+
+- Sem `legs`, estorna tudo o que ainda resta da original. Com `legs` (pernas da original, com a direção original), estorna só esses valores: estorno parcial. As pernas precisam continuar somando zero por asset (`KURA-0004`) e cada uma precisa existir na original (`KUMI-0001`).
+- Limite: o que já foi estornado de cada (conta, asset, balance_key, direção) nunca passa do valor da original (`KURA-0018`). Com tudo estornado, um novo estorno é `KURA-0006`. Só `posting` e `hold_commit` são estornáveis; estornar um estorno ou um `noted` é `KURA-0007`.
+- Passa pelo mesmo núcleo do lançamento: contas abertas, ordem de lock, saldo antes/depois e versão por perna, e a mesma checagem de saldo/overdraft (`KURA-0001` se o lado que devolve não tem saldo).
+- Concorrência: um advisory lock por (tenant, transação original) serializa os estornos dela, e o que resta é recalculado dentro do lock a partir das entries dos estornos já gravados. Estornos parciais simultâneos nunca passam do original.
+- Eventos: `kura.transaction.created.v1` do estorno e `kura.transaction.reversed.v1` da original a cada estorno, com `reversals`, `reversed_amount` por entry, `version = 1 + número de estornos` e `reversed_by` quando fica totalmente estornada. O projetor troca o corpo da original e não reaplica as pernas; o extrato traz `group_id`, `reversal_of`, `reversed_by` e `reversed_amount` por entrada, lidos do corpo da transação projetada.
+
+`group_id` (UUID escolhido pelo cliente) em `POST /v1/transactions` e no commit de hold liga as transações de uma mesma operação de negócio. O servidor só grava e devolve; o estorno herda o grupo da original.
+
+`noted: true` em `POST /v1/transactions` só registra: valida pernas, ledger, assets e contas abertas, grava as entries sem operations, não trava nem muda saldo e não checa overdraft. Responde `type = noted`, com entries sem `balance_before`, `balance_after` e `version`, e publica `kura.transaction.created.v1`. Nunca aparece no extrato nem no saldo; só por id.
+
+## Banco
+
+Modelo no ADR-0005; migrações no ADR-0008. As migrações ficam em [`migrations/`](migrations/README.md), embutidas no binário, e rodam com `core-kura migrate up` (`make migrate`). `core-kura migrate status` (`make migrate-status`) mostra o estado por schema. A API não migra ao subir: no compose isso é o one-shot `core-kura-migrate`, com a mesma imagem.
+
+| Variável | Uso |
+|---|---|
+| `DATABASE_URL` | para o `migrate`: role que cria schema |
+| `DATABASE_APP_ROLE` | para o `migrate`: role que recebe os `GRANT` (opcional) |
+| `TENANCY_MODE` | `shared` (padrão) ou `single` |
+| `TENANCY_TENANTS` / `TENANCY_TENANTS_FILE` | `shared`: `<tenant_id>=<schema>,...` ou arquivo yaml |
+| `TENANCY_TENANT_ID`, `TENANCY_SCHEMA` | `single` |
+
+Cada tenant tem um nome base e três schemas: `<base>_catalog`, `<base>_ledger` e `<base>_read` (modelo de leitura, gravado só pelo projetor).
+
+## Tenants pelo Hashira (KUM-14)
+
+Com `TENANCY_SOURCE=hashira` (o compose usa), o tenant de cada requisição e de cada evento consumido vem do placement `kura` no Hashira, com cache, revalidação por ETag, eventos de `hashira.tenant.v1` e circuit breaker (ver o README da `kumi-tenancy`). Os tenants de `TENANCY_TENANTS` continuam servidos localmente, sem consultar o Hashira: são os tenants de dev/bootstrap, que o Hashira não conhece. `TENANCY_MODE=single` (BYOC) usa sempre `static`.
+
+| Variável | Uso |
+|---|---|
+| `TENANCY_SOURCE` | `static` (padrão) ou `hashira` |
+| `TENANCY_HASHIRA_URL`, `TENANCY_HASHIRA_TOKEN_URL`, `TENANCY_HASHIRA_CLIENT_ID`, `TENANCY_HASHIRA_CLIENT_SECRET` | consulta ao Hashira com token client credentials (dev: `dev-issuer`; depois, Kagi) |
+| `KAFKA_BROKERS` | com `hashira`, obrigatório em todo processo (API inclusive): o cache segue `hashira.tenant.v1` |
+| `KURA_PROVISIONER_DATABASE_URL` | worker `provisioner`: role que cria schema (o mesmo do `migrate`) |
+| `DATABASE_APP_ROLE` | worker `provisioner`: role que recebe os `GRANT` (padrão `kura_app`) |
+| `KURA_TENANT_SCAN_INTERVAL` | relay: a cada quanto procura tenant novo (padrão `5s`) |
+
+Tenant novo, sem restart (ADR-0012):
+
+1. O Hashira publica `hashira.provisioning.requested.v1` em `hashira.provisioning.v1`. O worker `provisioner` (grupo `kura-provisioner`, `libs/kumi-tenancy/go/provisioning`) roda as mesmas migrações do `migrate up` só para o schema do placement (schemas, tabelas, RLS, grants), cria as partições do horizonte e marca o tenant no `<base>_ledger` (`COMMENT ON SCHEMA ... 'kumi.tenant_id=<id>'`). Um schema já marcado por outro tenant é recusado no passo `schema`.
+2. Responde `hashira.provisioning.completed.v1` (ou `.failed.v1` com `failed_step` e `error`) direto em `hashira.provisioning.replies.v1`, sem outbox. Pedido repetido responde de novo, igual.
+3. O relay e o worker de partições percorrem `TENANCY_TENANTS` mais os tenants marcados no banco. O relay procura tenant novo a cada `KURA_TENANT_SCAN_INTERVAL` e abre o laço dele; as partições, a cada execução.
+
+## Lado de leitura (KUM-27)
+
+Módulo `internal/projection`. O projetor consome com o consumer do `kumi-events` (grupo `core-kura-projector`) e grava no `<base>_read` do tenant do evento:
+
+| Tabela | Conteúdo |
+|---|---|
+| `inbox` | `(consumer, event_id)` aplicados; gravado na mesma transação do efeito (dedup por `ce-id`) |
+| `transactions` | o payload do evento por id; só troca por uma `version` maior |
+| `statement_entries` | uma linha por perna e versão do saldo `(conta, asset, balance_key)` |
+| `balance_changes` | cada efeito de um evento num saldo, por versão e horário: base do saldo em data |
+| `balances` | saldo atual: `posted`, `on_hold`, `version`, `overdraft_limit` |
+
+- Cada evento traz o estado do que mudou (`balance_after` da perna, `balance_version` do hold), então aplicar não depende da ordem de chegada. Tópicos diferentes não têm ordem entre si.
+- A `version` de um saldo só avança por versões contíguas. Uma versão que chega antes da anterior fica em `balance_changes` e aparece quando a lacuna fecha. O extrato só mostra até essa versão.
+- No commit de hold, a mesma versão recebe dois eventos: `posted` vem de `kura.transaction.created.v1` e a liberação do `on_hold`, de `kura.hold.committed.v1`. Entre a chegada de um e do outro, a versão já aparece e um dos dois campos ainda está atrasado. Criar e cancelar hold sobem a versão só com o evento de hold (a transação interna não é publicada). Num commit com mais de uma perna no saldo reservado, a liberação entra na versão da última perna (`hold.balance_version`), não na da primeira; como todas têm o mesmo horário, o saldo atual e o saldo em data não mudam.
+- `min_version` compara com a `version` do saldo (saldos, extrato) ou da transação. Abaixo dela, ou recurso ainda não projetado, a resposta é 409 `KUMI-0006` com `Retry-After: 1`.
+- `?at=` (RFC 3339) em `GET /balances` e `GET /balances/{asset}` responde o saldo naquele instante. O `overdraft_limit` é sempre o atual. O parâmetro entra no contrato por outra sessão; até lá, o extrato com `to` também mostra o saldo histórico (`balance_after` da entrada mais nova).
+- `kura_projection_lag_seconds{aggregate_type}`: tempo entre a gravação do evento na outbox (`ce_time`) e a aplicação. Exportado por OTLP para o Prometheus.
+
+### Reprojeção
+
+```bash
+core-kura reproject --tenant <tenant_id>
+```
+
+Apaga o `<base>_read` do tenant (inbox incluída) e relê os tópicos do começo até o fim que tinham ao iniciar. Pode rodar com o projetor ligado: a limpeza trava as tabelas até terminar, e os dois gravam na mesma inbox, então cada evento é aplicado uma vez. No compose:
+
+```bash
+docker compose -f deploy/compose/compose.yaml run --rm core-kura-projector-worker reproject --tenant 01990000-0000-7000-8000-00000000000a
+```
+
+**Limite:** os tópicos têm retenção de 7 dias. O comando recusa rodar se algum tópico já perdeu o começo (offset inicial maior que zero), porque reconstruir a partir dele perderia histórico sem aviso. Reprojetar além da retenção pede um snapshot da verdade (`operations` e `transactions`) ou tópicos sem retenção; fica para um card próprio.
+
+## Partições mensais
+
+`transactions`, `entries` e `operations` de cada `<base>_ledger` são particionadas por mês em UTC, com uma partição `DEFAULT` (ADR-0005). A migração inicial cria até 2027-12. Daí em diante, quem cria é o `core-kura partitions ensure`, que roda no worker `KURA_WORKERS=partitions` ao subir e depois a cada `KURA_PARTITION_INTERVAL`.
+
+- Para cada tenant da config (a mesma lista do `migrate`), cria os meses que faltam do mês atual até `KURA_PARTITION_HORIZON_MONTHS` à frente. Toda partição nova recebe RLS ligado e forçado, a política `<partição>_tenant` copiada da tabela-mãe e os mesmos `GRANT`. Rodar de novo não cria nada.
+- Cada partição é criada na sua própria transação, com `lock_timeout` de 5s e um advisory lock por tabela-mãe, então dois processos ao mesmo tempo não colidem.
+- Criar tabela pede um role dono das tabelas, e o `kura_app` não tem DDL (ADR-0008). Por isso o worker usa `KURA_PARTITIONS_DATABASE_URL` e roda num deployment próprio, não no `outbox-worker`.
+
+| Variável | Uso |
+|---|---|
+| `KURA_PARTITIONS_DATABASE_URL` | worker `partitions`: role dono das tabelas (o mesmo do `migrate`) |
+| `KURA_PARTITION_HORIZON_MONTHS` | meses à frente do atual, padrão 6 (também no comando) |
+| `KURA_PARTITION_INTERVAL` | intervalo entre execuções, padrão `24h` |
+
+Na mão, com `DATABASE_URL` apontando para o role do `migrate`: `core-kura partitions ensure`. O comando imprime, por tabela, o horizonte, as linhas na `DEFAULT`, as partições criadas e as bloqueadas.
+
+| Métrica (OTLP) | Alerta ([`deploy/observability/prometheus/rules`](../../deploy/observability/prometheus/rules/kura-partitions.yaml)) |
+|---|---|
+| `kura_partition_horizon_months{schema,table}`: meses depois do atual cobertos sem buraco; `-1` quando o mês atual não tem partição | `KuraPartitionHorizonShort`: menor que 3 por 1h |
+| a mesma, ausente | `KuraPartitionMetricsAbsent`: 30 minutos sem a série, ou seja, worker parado ou sem exportar |
+| `kura_partition_last_success_timestamp_seconds`: última execução sem erro | `KuraPartitionMaintenanceStale`: mais de 2 dias (2 × o intervalo padrão) sem sucesso |
+| `kura_partition_default_rows{schema,table}`: linhas dos tenants da config na `DEFAULT` | `KuraPartitionDefaultHasRows` (critical): maior que 0 por 10 minutos |
+
+Os testes dos alertas ficam em `deploy/observability/prometheus/tests` e rodam com `make test-alerts` na raiz (promtool via docker).
+
+### Runbook: linhas na `DEFAULT`
+
+Uma linha cai na `DEFAULT` quando chega com um `created_at` de um mês sem partição. Enquanto ela estiver lá, o Postgres recusa criar a partição daquele mês (`23514`): o worker registra a partição como bloqueada, cria os outros meses e mantém o alerta. A saída é tirar as linhas da `DEFAULT`, criar a partição e devolver as linhas.
+
+1. Veja o mês e o tamanho: `SELECT date_trunc('month', created_at AT TIME ZONE 'UTC'), count(*) FROM <base>_ledger.transactions_default GROUP BY 1;` (o mesmo para `entries_default` e `operations_default`). Use um role superuser ou com `BYPASSRLS`, porque o RLS forçado esconde as linhas até do dono da tabela.
+2. Pare as escritas daquele tenant (escale o `core-kura-ledger-api` para 0), porque entre os passos 3 e 5 as linhas ficam fora do ledger.
+3. Numa transação, copie as linhas do mês para um schema de manutenção e apague-as da `DEFAULT`, sempre de `operations` para `transactions`, por causa das FKs:
+
+   ```sql
+   BEGIN;
+   CREATE SCHEMA kura_maintenance;
+   CREATE TABLE kura_maintenance.transactions AS SELECT * FROM <base>_ledger.transactions_default WHERE created_at >= '<mês> 00:00:00+00' AND created_at < '<mês seguinte> 00:00:00+00';
+   CREATE TABLE kura_maintenance.entries      AS SELECT * FROM <base>_ledger.entries_default      WHERE created_at >= '<mês> 00:00:00+00' AND created_at < '<mês seguinte> 00:00:00+00';
+   CREATE TABLE kura_maintenance.operations   AS SELECT * FROM <base>_ledger.operations_default   WHERE created_at >= '<mês> 00:00:00+00' AND created_at < '<mês seguinte> 00:00:00+00';
+   DELETE FROM <base>_ledger.operations_default   WHERE created_at >= '<mês> 00:00:00+00' AND created_at < '<mês seguinte> 00:00:00+00';
+   DELETE FROM <base>_ledger.entries_default      WHERE created_at >= '<mês> 00:00:00+00' AND created_at < '<mês seguinte> 00:00:00+00';
+   DELETE FROM <base>_ledger.transactions_default WHERE created_at >= '<mês> 00:00:00+00' AND created_at < '<mês seguinte> 00:00:00+00';
+   COMMIT;
+   ```
+
+4. Rode `core-kura partitions ensure`: agora ele cria o mês, com RLS e política.
+5. Devolva as linhas pela tabela-mãe, na ordem inversa, e apague o schema:
+
+   ```sql
+   BEGIN;
+   INSERT INTO <base>_ledger.transactions SELECT * FROM kura_maintenance.transactions;
+   INSERT INTO <base>_ledger.entries      SELECT * FROM kura_maintenance.entries;
+   INSERT INTO <base>_ledger.operations   SELECT * FROM kura_maintenance.operations;
+   DROP SCHEMA kura_maintenance CASCADE;
+   COMMIT;
+   ```
+
+6. Religue as escritas e confira que `kura_partition_default_rows` voltou a 0 e o alerta resolveu.
+
+Esse roteiro é o mesmo SQL do teste de integração `TestRowsInDefaultBlockTheirMonthUntilMovedOut`. A métrica só conta as linhas dos tenants da config: a linha de um tenant que saiu da config não aparece nela, mas continua bloqueando o mês.
+
+`make migrate-lint` roda o [Squawk](https://github.com/sbdchd/squawk) nas migrações. Na primeira vez, baixa o binário oficial do release do GitHub para `bin/`, conferindo o sha256.
+
+## Build fora do workspace
+
+O repositório compila e testa sozinho, sem o `go.work` e sem a raiz do workspace.
+
+```bash
+gh auth setup-git
+```
+
+```bash
+export GOPRIVATE='github.com/kumi-labs/*'
+```
+
+```bash
+make lint test
+```
+
+A imagem busca os módulos privados com um token passado como secret do BuildKit:
+
+```bash
+GITHUB_TOKEN=$(gh auth token) docker build --secret id=github_token,env=GITHUB_TOKEN --target service -t kumi/core-kura:dev .
+```

@@ -1,0 +1,154 @@
+package postgres
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/kumi-labs/core-kura/internal/ledger/contract"
+	"github.com/kumi-labs/core-kura/internal/ledger/domain"
+	"github.com/kumi-labs/kumi-core/go/errs"
+	"github.com/kumi-labs/kumi-core/go/ids"
+	"github.com/kumi-labs/kumi-core/go/money"
+	"github.com/kumi-labs/kumi-events/go/cloudevent"
+	"github.com/kumi-labs/kumi-store/go/outbox"
+)
+
+const (
+	HoldAggregateType = "hold"
+	HoldCreatedV1     = "kura.hold.created.v1"
+	HoldCommittedV1   = "kura.hold.committed.v1"
+	HoldCanceledV1    = "kura.hold.canceled.v1"
+	HoldTopicV1       = "kura.hold.v1"
+
+	uniqueViolation = "23505"
+	holdsExternalID = "holds_external_idx"
+
+	selectHoldForUpdate = `SELECT id, ledger_id, account_id, asset_code, balance_key, amount, committed_amount, status,
+    coalesce(external_id, ''), description, metadata, transaction_id, version, balance_version, expires_at, created_at, settled_at
+FROM holds
+WHERE id = $1
+FOR UPDATE`
+
+	insertHold = `INSERT INTO holds (id, tenant_id, ledger_id, account_id, asset_code, balance_key, amount, status,
+    external_id, description, metadata, version, balance_version, expires_at, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), $10, $11, $12, $13, $14, $15)`
+
+	updateHold = `UPDATE holds
+SET status = $2, committed_amount = $3, transaction_id = $4, version = $5, balance_version = $6, settled_at = $7
+WHERE id = $1 AND version = $8`
+)
+
+func (p *postingTx) LockHold(ctx context.Context, holdID ids.UUID) (hold domain.Hold, err error) {
+	ctx, span := startSpan(ctx, "postgres.lock_hold")
+	defer func() { endSpan(span, err) }()
+
+	var (
+		asset, status string
+		metadata      []byte
+		transactionID *ids.UUID
+	)
+	err = p.tx.QueryRow(ctx, selectHoldForUpdate, holdID).Scan(&hold.ID, &hold.LedgerID, &hold.AccountID, &asset, &hold.BalanceKey,
+		&hold.Amount, &hold.CommittedAmount, &status, &hold.ExternalID, &hold.Description, &metadata, &transactionID,
+		&hold.Version, &hold.BalanceVersion, &hold.ExpiresAt, &hold.CreatedAt, &hold.SettledAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Hold{}, errs.Newf(errs.NotFound, "Hold %s does not exist.", holdID)
+	}
+	if err != nil {
+		return domain.Hold{}, fmt.Errorf("postgres: lock hold: %w", err)
+	}
+	if err := json.Unmarshal(metadata, &hold.Metadata); err != nil {
+		return domain.Hold{}, fmt.Errorf("postgres: decode hold metadata: %w", err)
+	}
+	if len(hold.Metadata) == 0 {
+		hold.Metadata = nil
+	}
+	if transactionID != nil {
+		hold.TransactionID = *transactionID
+	}
+	hold.Asset = money.Asset(asset)
+	hold.Status = domain.HoldStatus(status)
+	return hold, nil
+}
+
+func (p *postingTx) InsertHold(ctx context.Context, h domain.Hold) (err error) {
+	ctx, span := startSpan(ctx, "postgres.insert_hold")
+	defer func() { endSpan(span, err) }()
+
+	metadata, err := json.Marshal(nonNilMetadata(h.Metadata))
+	if err != nil {
+		return fmt.Errorf("postgres: encode metadata: %w", err)
+	}
+	_, err = p.tx.Exec(ctx, insertHold, h.ID, p.tenantID, h.LedgerID, h.AccountID, string(h.Asset), h.BalanceKey, h.Amount,
+		string(h.Status), h.ExternalID, h.Description, metadata, h.Version, h.BalanceVersion, h.ExpiresAt, h.CreatedAt)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && pgErr.ConstraintName == holdsExternalID {
+		return errs.Newf(errs.Conflict, "external_id %s is already in use.", h.ExternalID)
+	}
+	if err != nil {
+		return fmt.Errorf("postgres: insert hold: %w", err)
+	}
+	return nil
+}
+
+func (p *postingTx) UpdateHold(ctx context.Context, h domain.Hold) (err error) {
+	ctx, span := startSpan(ctx, "postgres.update_hold")
+	defer func() { endSpan(span, err) }()
+
+	tag, err := p.tx.Exec(ctx, updateHold, h.ID, string(h.Status), h.CommittedAmount, toNullableID(h.TransactionID),
+		h.Version, h.BalanceVersion, h.SettledAt, h.Version-1)
+	if err != nil {
+		return fmt.Errorf("postgres: update hold: %w", err)
+	}
+	if tag.RowsAffected() != 1 {
+		return fmt.Errorf("postgres: hold %s changed while locked", h.ID)
+	}
+	return nil
+}
+
+func (p *postingTx) PublishHoldEvent(ctx context.Context, h domain.Hold) (err error) {
+	ctx, span := startSpan(ctx, "postgres.write_outbox")
+	defer func() { endSpan(span, err) }()
+
+	eventType, err := selectHoldEventType(h.Status)
+	if err != nil {
+		return err
+	}
+	payload, err := json.Marshal(contract.ToHold(h))
+	if err != nil {
+		return fmt.Errorf("postgres: encode event: %w", err)
+	}
+	createdAt := h.CreatedAt
+	if h.SettledAt != nil {
+		createdAt = *h.SettledAt
+	}
+	if err := outbox.Write(ctx, p.tx, outbox.Message{
+		AggregateType:    HoldAggregateType,
+		AggregateID:      h.ID.String(),
+		AggregateVersion: h.Version,
+		EventType:        eventType,
+		Topic:            HoldTopicV1,
+		Headers:          cloudevent.BuildTraceHeaders(ctx),
+		Payload:          payload,
+		CreatedAt:        createdAt,
+	}); err != nil {
+		return fmt.Errorf("postgres: write outbox: %w", err)
+	}
+	return nil
+}
+
+func selectHoldEventType(status domain.HoldStatus) (string, error) {
+	switch status {
+	case domain.HoldStatusPending:
+		return HoldCreatedV1, nil
+	case domain.HoldStatusCommitted:
+		return HoldCommittedV1, nil
+	case domain.HoldStatusCanceled:
+		return HoldCanceledV1, nil
+	default:
+		return "", fmt.Errorf("postgres: hold status %q has no event", status)
+	}
+}

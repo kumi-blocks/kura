@@ -1,0 +1,127 @@
+package projector
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+
+	"github.com/kumi-labs/kumi-core/go/clock"
+	"github.com/kumi-labs/kumi-events/go/cloudevent"
+	"github.com/kumi-labs/kumi-events/go/consumer"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/metric"
+
+	"github.com/kumi-labs/core-kura/internal/projection/contract"
+	"github.com/kumi-labs/core-kura/internal/projection/domain"
+)
+
+const (
+	instrumentationName = "github.com/kumi-labs/core-kura/internal/projection/projector"
+
+	ConsumerName = "core-kura-projector"
+	LagMetric    = "kura.projection.lag"
+
+	aggregateTransaction = "transaction"
+	aggregateHold        = "hold"
+	aggregateBalanceKey  = "balance_key"
+
+	eventTransactionReversed = "kura.transaction.reversed.v1"
+)
+
+// ErrInvalidEvent marks an event whose payload cannot be applied; retrying it never succeeds.
+var ErrInvalidEvent = errors.New("invalid event payload")
+
+var Topics = []string{"kura.transaction.v1", "kura.hold.v1", "kura.balance_key.v1"}
+
+var tracer = otel.Tracer(instrumentationName)
+
+// Projector applies Kura events to the read model. Every event carries the full state of what it changed,
+// so each apply is idempotent and does not depend on the order events arrive in.
+type Projector struct {
+	store  domain.Projector
+	clock  clock.Clock
+	logger *slog.Logger
+	lag    metric.Float64Gauge
+}
+
+func New(store domain.Projector, clk clock.Clock, logger *slog.Logger) (*Projector, error) {
+	lag, err := otel.Meter(instrumentationName).Float64Gauge(LagMetric,
+		metric.WithUnit("s"),
+		metric.WithDescription("Time between an event being written and the read model applying it"))
+	if err != nil {
+		return nil, fmt.Errorf("create projection lag gauge: %w", err)
+	}
+	return &Projector{store: store, clock: clk, logger: logger, lag: lag}, nil
+}
+
+func (p *Projector) HandleEvent(ctx context.Context, event cloudevent.Event) (err error) {
+	ctx, span := tracer.Start(ctx, "projector.apply_"+event.AggregateType)
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		span.End()
+	}()
+
+	switch event.AggregateType {
+	case aggregateTransaction:
+		err = p.applyTransaction(ctx, event)
+	case aggregateHold:
+		err = p.applyHold(ctx, event)
+	case aggregateBalanceKey:
+		err = p.applyOverdraftLimit(ctx, event)
+	default:
+		p.logger.DebugContext(ctx, "event ignored by the projector", "event_id", event.ID.String(), "event_type", event.Type)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	p.recordLag(ctx, event)
+	return nil
+}
+
+func (p *Projector) applyTransaction(ctx context.Context, event cloudevent.Event) error {
+	parsed, err := contract.ParseTransactionEvent(event.Data)
+	if err != nil {
+		return consumer.MarkPermanent(fmt.Errorf("event %s: %w: %w", event.ID, ErrInvalidEvent, err))
+	}
+	if err := p.store.SaveTransaction(ctx, parsed.Transaction); err != nil {
+		return err
+	}
+	if event.Type == eventTransactionReversed {
+		return nil
+	}
+	if err := p.store.AddStatementEntries(ctx, parsed.Entries); err != nil {
+		return err
+	}
+	return p.store.ApplyBalanceChanges(ctx, parsed.Changes)
+}
+
+func (p *Projector) applyHold(ctx context.Context, event cloudevent.Event) error {
+	change, err := contract.ParseHoldEvent(event.Data)
+	if err != nil {
+		return consumer.MarkPermanent(fmt.Errorf("event %s: %w: %w", event.ID, ErrInvalidEvent, err))
+	}
+	return p.store.ApplyBalanceChanges(ctx, []domain.BalanceChange{change})
+}
+
+func (p *Projector) applyOverdraftLimit(ctx context.Context, event cloudevent.Event) error {
+	limit, err := contract.ParseOverdraftLimitEvent(event.Data, event.AggregateVersion)
+	if err != nil {
+		return consumer.MarkPermanent(fmt.Errorf("event %s: %w: %w", event.ID, ErrInvalidEvent, err))
+	}
+	return p.store.SetOverdraftLimit(ctx, limit)
+}
+
+func (p *Projector) recordLag(ctx context.Context, event cloudevent.Event) {
+	if event.Time.IsZero() {
+		return
+	}
+	lag := max(p.clock.Now().Sub(event.Time).Seconds(), 0)
+	p.lag.Record(ctx, lag, metric.WithAttributes(attribute.String("aggregate_type", event.AggregateType)))
+}

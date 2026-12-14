@@ -1,0 +1,105 @@
+// Package provision prepares a new tenant in Kura when Hashira asks (ADR-0012): the same migrations
+// as `core-kura migrate up`, the registry mark that the relay and partition workers read, and the
+// partitions of the current horizon.
+package provision
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/kumi-labs/kumi-tenancy/go/provisioning"
+	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
+	tenantsrest "github.com/kumi-labs/platform-hashira/api/gen/go/tenants/v1/rest"
+
+	"github.com/kumi-labs/core-kura/internal/platform/migrate"
+	"github.com/kumi-labs/core-kura/internal/platform/partition"
+	"github.com/kumi-labs/core-kura/internal/platform/registry"
+	"github.com/kumi-labs/core-kura/migrations"
+)
+
+var _ provisioning.Provisioner = (*Provisioner)(nil)
+
+type Options struct {
+	DatabaseURL   string
+	AppRole       string
+	HorizonMonths int
+}
+
+type Provisioner struct {
+	logger *slog.Logger
+	opts   Options
+	config *pgx.ConnConfig
+}
+
+func New(logger *slog.Logger, opts Options) (*Provisioner, error) {
+	config, err := pgx.ParseConfig(opts.DatabaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("provision: parse database url: %w", err)
+	}
+	return &Provisioner{logger: logger, opts: opts, config: config}, nil
+}
+
+func (p *Provisioner) Provision(ctx context.Context, tenant tenancy.Tenant, _ tenantsrest.BlockPlacement) ([]provisioning.Step, error) {
+	migrator, err := migrate.New(p.logger, migrate.Options{
+		DatabaseURL: p.opts.DatabaseURL,
+		AppRole:     p.opts.AppRole,
+		Source:      migrations.FS,
+		BaseSchemas: []string{tenant.Resources.Schema},
+	})
+	if err != nil {
+		return nil, &provisioning.StepError{Step: provisioning.StepSchema, Err: err}
+	}
+	if err := p.checkOwner(ctx, tenant); err != nil {
+		return nil, &provisioning.StepError{Step: provisioning.StepSchema, Err: err}
+	}
+	if err := migrator.Up(ctx); err != nil {
+		return nil, &provisioning.StepError{Step: provisioning.StepMigrations, Err: err}
+	}
+	done := make([]provisioning.Step, 0, 4)
+	done = append(done, provisioning.StepSchema, provisioning.StepMigrations, provisioning.StepRLS)
+	if err := p.ensurePartitions(ctx, tenant); err != nil {
+		return done, &provisioning.StepError{Step: provisioning.StepMigrations, Err: err}
+	}
+	if err := p.mark(ctx, tenant); err != nil {
+		return done, &provisioning.StepError{Step: provisioning.StepMigrations, Err: err}
+	}
+	return append(done, provisioning.StepTopics), nil
+}
+
+func (p *Provisioner) checkOwner(ctx context.Context, tenant tenancy.Tenant) error {
+	conn, err := pgx.ConnectConfig(ctx, p.config.Copy())
+	if err != nil {
+		return fmt.Errorf("connect database: %w", err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	marks, err := registry.ReadMarks(ctx, conn)
+	if err != nil {
+		return err
+	}
+	for _, marked := range marks {
+		if marked.Resources.Schema == tenant.Resources.Schema && marked.ID != tenant.ID {
+			return fmt.Errorf("schema %s already belongs to another tenant", tenant.Resources.Schema)
+		}
+	}
+	return nil
+}
+
+func (p *Provisioner) ensurePartitions(ctx context.Context, tenant tenancy.Tenant) error {
+	maintainer, err := partition.New(p.logger, partition.Options{DatabaseURL: p.opts.DatabaseURL, Tenants: []tenancy.Tenant{tenant}, HorizonMonths: p.opts.HorizonMonths})
+	if err != nil {
+		return err
+	}
+	_, err = maintainer.Ensure(ctx)
+	return err
+}
+
+func (p *Provisioner) mark(ctx context.Context, tenant tenancy.Tenant) error {
+	conn, err := pgx.ConnectConfig(ctx, p.config.Copy())
+	if err != nil {
+		return fmt.Errorf("connect database: %w", err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	return registry.Mark(ctx, conn, tenant)
+}

@@ -1,0 +1,123 @@
+//go:build integration
+
+package integration
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"os"
+	"testing"
+
+	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
+	"github.com/kumi-labs/kumi-testkit/go"
+	"github.com/kumi-labs/kumi-testkit/go/kafkatest"
+	"github.com/kumi-labs/kumi-testkit/go/pgtest"
+	"github.com/kumi-labs/kumi-testkit/go/tenanttest"
+
+	"github.com/kumi-labs/core-kura/internal/platform/migrate"
+	"github.com/kumi-labs/core-kura/migrations"
+)
+
+const (
+	tenantSchemaA   = "tenant_a"
+	tenantSchemaB   = "tenant_b"
+	singleSchema    = "kura"
+	appUser         = pgtest.AppRole
+	topicPartitions = 3
+)
+
+type database struct {
+	adminURL string
+	appURL   string
+}
+
+var (
+	postgresServer *pgtest.Server
+	broker         *kafkatest.Broker
+	shared         database
+	single         database
+	sharedTenants  *tenanttest.Fixture
+	sharedTenancy  tenancy.Config
+)
+
+func TestMain(m *testing.M) {
+	os.Exit(testkit.Run(m, setUp))
+}
+
+func setUp(ctx context.Context, teardown *testkit.Teardown) error {
+	started := make(chan error, 1)
+	go func() {
+		var err error
+		broker, err = kafkatest.Start(ctx)
+		if err == nil {
+			err = broker.CreateTopics(ctx, topicPartitions, listKuraTopics()...)
+		}
+		started <- err
+	}()
+	var err error
+	postgresServer, err = pgtest.Start(ctx)
+	if postgresServer != nil {
+		teardown.Add(postgresServer.Terminate)
+	}
+	brokerErr := <-started
+	if broker != nil {
+		teardown.Add(broker.Terminate)
+	}
+	if err = errors.Join(err, brokerErr); err != nil {
+		return err
+	}
+	if sharedTenants, err = tenanttest.NewShared(tenantSchemaA, tenantSchemaB); err != nil {
+		return err
+	}
+	sharedTenancy = sharedTenants.Config
+	singleTenant, err := tenanttest.NewSingle(singleSchema)
+	if err != nil {
+		return err
+	}
+	if shared, err = createMigratedDatabase(ctx, "kura_shared", sharedTenants); err != nil {
+		return err
+	}
+	single, err = createMigratedDatabase(ctx, "kura_single", singleTenant)
+	return err
+}
+
+func createMigratedDatabase(ctx context.Context, name string, tenants *tenanttest.Fixture) (database, error) {
+	db, err := postgresServer.CreateDatabase(ctx, name)
+	if err != nil {
+		return database{}, err
+	}
+	if err = applyMigrations(ctx, db.AdminURL, tenants.ListSchemas()); err != nil {
+		return database{}, err
+	}
+	return database{adminURL: db.AdminURL, appURL: db.AppURL}, nil
+}
+
+func applyMigrations(ctx context.Context, adminURL string, schemas []string) error {
+	migrator, err := newMigrator(adminURL, appUser, schemas)
+	if err != nil {
+		return err
+	}
+	return migrator.Up(ctx)
+}
+
+func newMigrator(adminURL, appRole string, schemas []string) (*migrate.Migrator, error) {
+	return migrate.New(slog.New(slog.DiscardHandler), migrate.Options{
+		DatabaseURL: adminURL,
+		AppRole:     appRole,
+		Source:      migrations.FS,
+		BaseSchemas: schemas,
+	})
+}
+
+func listKuraTopics() []string {
+	base := []string{
+		"kura.ledger.v1", "kura.asset.v1", "kura.account.v1", "kura.balance_key.v1", "kura.transaction.v1", "kura.hold.v1",
+		"kura.holder.v1", "kura.route.v1", "kura.fee_package.v1", relayTopic,
+	}
+	topics := append([]string{}, base...)
+	for _, topic := range base {
+		topics = append(topics, topic+".dlq")
+	}
+	return topics
+}

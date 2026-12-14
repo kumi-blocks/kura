@@ -1,0 +1,33 @@
+package bootstrap
+
+import (
+	"time"
+
+	"github.com/kumi-labs/kumi-auth/go/auth"
+	"github.com/kumi-labs/kumi-store/go/postgres"
+	"github.com/kumi-labs/kumi-tenancy/go/hashira"
+	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
+)
+
+type Config struct {
+	KafkaBrokers []string `env:"KAFKA_BROKERS"`
+	APISurfaces  []string `env:"KURA_API_SURFACES" envDefault:"write"`
+	Workers      []string `env:"KURA_WORKERS" envDefault:"relay"`
+	Database     postgres.Config
+	// ReadDatabaseURL points the read side elsewhere (a replica or another cluster); empty means DATABASE_URL.
+	ReadDatabaseURL string `env:"READ_DATABASE_URL"`
+	Tenancy         tenancy.Config
+	Hashira         hashira.Config
+	Auth            auth.Config
+	// AuthRotationBrokers turns on the kagi.key.v1 watcher that drops the JWKS cache on a key rotation.
+	AuthRotationBrokers []string `env:"AUTH_ROTATION_BROKERS"`
+	// PartitionsDatabaseURL is a role that can create tables in the tenant schemas, used only by the partitions worker.
+	PartitionsDatabaseURL  string        `env:"KURA_PARTITIONS_DATABASE_URL"`
+	PartitionHorizonMonths int           `env:"KURA_PARTITION_HORIZON_MONTHS" envDefault:"6"`
+	PartitionInterval      time.Duration `env:"KURA_PARTITION_INTERVAL" envDefault:"24h"`
+	// TenantScanInterval is how often the relay looks for tenants provisioned since it started.
+	TenantScanInterval time.Duration `env:"KURA_TENANT_SCAN_INTERVAL" envDefault:"5s"`
+	// ProvisionerDatabaseURL is an admin role that creates tenant schemas, used only by the provisioner worker.
+	ProvisionerDatabaseURL string `env:"KURA_PROVISIONER_DATABASE_URL"`
+	AppRole                string `env:"DATABASE_APP_ROLE" envDefault:"kura_app"`
+}
