@@ -30,3 +30,16 @@ jobs:
         env:
           FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
         run: test "$FAILED" = false
+
+  cd:
+    needs: [ci-ok]
+    if: github.base_ref == 'develop' || github.ref == 'refs/heads/develop'
+    uses: kumi-labs/kumi-tools/.github/workflows/cd.yml@develop
+    permissions:
+      contents: read
+      packages: write
+    with:
+      images: '[{"name": "core-kura", "target": "service"}]'
+      gitops-file: environments/dev/core-kura/image.yaml
+      argocd-app: dev-core-kura
+    secrets: inherit
