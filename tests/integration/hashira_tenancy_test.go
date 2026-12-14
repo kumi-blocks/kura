@@ -143,7 +143,7 @@ func startKuraOnHashira(t *testing.T, f *fakeHashira, overrides map[string]strin
 	}
 	for key, value := range map[string]string{
 		"RUN_MODE":                          "api",
-		"KURA_API_SURFACES":                 "write",
+		"KURA_API_SURFACES":                 "write,query",
 		"DATABASE_URL":                      shared.appURL,
 		"TENANCY_SOURCE":                    "hashira",
 		"TENANCY_MODE":                      "shared",

@@ -25,6 +25,19 @@ func (s *Store) SaveTransaction(ctx context.Context, transaction domain.Transact
 	})
 }
 
+func (s *Store) SaveHold(ctx context.Context, hold domain.Hold) error {
+	return s.runOperation(ctx, "save_hold", func(ctx context.Context, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx,
+			`INSERT INTO holds (id, tenant_id, version, account_id, status, external_id, body, created_at)
+			 VALUES ($1, current_setting('kumi.tenant_id')::uuid, $2, $3, $4, $5, $6, $7)
+			 ON CONFLICT (id, tenant_id) DO UPDATE
+			 SET version = excluded.version, status = excluded.status, body = excluded.body, projected_at = now()
+			 WHERE holds.version < excluded.version`,
+			hold.ID, hold.Version, hold.AccountID, hold.Status, hold.ExternalID, hold.Body, hold.CreatedAt)
+		return err
+	})
+}
+
 func (s *Store) AddStatementEntries(ctx context.Context, entries []domain.StatementEntry) error {
 	return s.runOperation(ctx, "add_statement_entries", func(ctx context.Context, tx pgx.Tx) error {
 		batch := &pgx.Batch{}

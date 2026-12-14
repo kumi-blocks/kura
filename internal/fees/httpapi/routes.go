@@ -32,8 +32,17 @@ func NewFeeRoutes(useCases FeeUseCases, logger *slog.Logger) *FeeRoutes {
 	return &FeeRoutes{useCases: useCases, logger: logger}
 }
 
-func (f *FeeRoutes) GetFeePackage(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.RouteCodePath, _ ledgerrest.GetFeePackageParams) {
-	f.serve(w, r, "get_fee_package", f.getFeePackage)
+// FeeReadRoutes serves the GETs of the module from the write database until Envoy sends every GET to the query-api.
+type FeeReadRoutes struct {
+	routes *FeeRoutes
+}
+
+func NewFeeReadRoutes(routes *FeeRoutes) *FeeReadRoutes {
+	return &FeeReadRoutes{routes: routes}
+}
+
+func (f *FeeReadRoutes) GetFeePackage(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.RouteCodePath, _ ledgerrest.GetFeePackageParams) {
+	f.routes.serve(w, r, "get_fee_package", f.routes.getFeePackage)
 }
 
 func (f *FeeRoutes) PutFeePackage(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.RouteCodePath, _ ledgerrest.PutFeePackageParams) {
@@ -44,8 +53,8 @@ func (f *FeeRoutes) DeactivateFeePackage(w http.ResponseWriter, r *http.Request,
 	f.serve(w, r, "deactivate_fee_package", f.deactivateFeePackage)
 }
 
-func (f *FeeRoutes) GetFeePackageVersion(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.RouteCodePath, _ ledgerrest.FeeVersionPath) {
-	f.serve(w, r, "get_fee_package_version", f.getFeePackageVersion)
+func (f *FeeReadRoutes) GetFeePackageVersion(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.RouteCodePath, _ ledgerrest.FeeVersionPath) {
+	f.routes.serve(w, r, "get_fee_package_version", f.routes.getFeePackageVersion)
 }
 
 func (f *FeeRoutes) serve(w http.ResponseWriter, r *http.Request, useCase string, fn func(w http.ResponseWriter, r *http.Request) error) {

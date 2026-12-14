@@ -46,48 +46,57 @@ func NewCatalogRoutes(useCases CatalogUseCases, logger *slog.Logger) *CatalogRou
 	return &CatalogRoutes{useCases: useCases, logger: logger}
 }
 
+// CatalogReadRoutes serves the GETs of the module from the write database until Envoy sends every GET to the query-api.
+type CatalogReadRoutes struct {
+	routes *CatalogRoutes
+}
+
+func NewCatalogReadRoutes(routes *CatalogRoutes) *CatalogReadRoutes {
+	return &CatalogReadRoutes{routes: routes}
+}
+
 func (c *CatalogRoutes) CreateLedger(w http.ResponseWriter, r *http.Request, _ ledgerrest.CreateLedgerParams) {
 	c.serve(w, r, "create_ledger", c.createLedger)
 }
 
-func (c *CatalogRoutes) ListLedgers(w http.ResponseWriter, r *http.Request, _ ledgerrest.ListLedgersParams) {
-	c.serve(w, r, "list_ledgers", c.listLedgers)
+func (c *CatalogReadRoutes) ListLedgers(w http.ResponseWriter, r *http.Request, _ ledgerrest.ListLedgersParams) {
+	c.routes.serve(w, r, "list_ledgers", c.routes.listLedgers)
 }
 
-func (c *CatalogRoutes) GetLedger(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.GetLedgerParams) {
-	c.serve(w, r, "get_ledger", c.getLedger)
+func (c *CatalogReadRoutes) GetLedger(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.GetLedgerParams) {
+	c.routes.serve(w, r, "get_ledger", c.routes.getLedger)
 }
 
 func (c *CatalogRoutes) CreateAsset(w http.ResponseWriter, r *http.Request, _ ledgerrest.CreateAssetParams) {
 	c.serve(w, r, "create_asset", c.createAsset)
 }
 
-func (c *CatalogRoutes) ListAssets(w http.ResponseWriter, r *http.Request, _ ledgerrest.ListAssetsParams) {
-	c.serve(w, r, "list_assets", c.listAssets)
+func (c *CatalogReadRoutes) ListAssets(w http.ResponseWriter, r *http.Request, _ ledgerrest.ListAssetsParams) {
+	c.routes.serve(w, r, "list_assets", c.routes.listAssets)
 }
 
-func (c *CatalogRoutes) GetAsset(w http.ResponseWriter, r *http.Request, _ ledgerrest.AssetCodePath, _ ledgerrest.GetAssetParams) {
-	c.serve(w, r, "get_asset", c.getAsset)
+func (c *CatalogReadRoutes) GetAsset(w http.ResponseWriter, r *http.Request, _ ledgerrest.AssetCodePath, _ ledgerrest.GetAssetParams) {
+	c.routes.serve(w, r, "get_asset", c.routes.getAsset)
 }
 
 func (c *CatalogRoutes) CreateAccount(w http.ResponseWriter, r *http.Request, _ ledgerrest.CreateAccountParams) {
 	c.serve(w, r, "create_account", c.createAccount)
 }
 
-func (c *CatalogRoutes) ListAccounts(w http.ResponseWriter, r *http.Request, _ ledgerrest.ListAccountsParams) {
-	c.serve(w, r, "list_accounts", c.listAccounts)
+func (c *CatalogReadRoutes) ListAccounts(w http.ResponseWriter, r *http.Request, _ ledgerrest.ListAccountsParams) {
+	c.routes.serve(w, r, "list_accounts", c.routes.listAccounts)
 }
 
-func (c *CatalogRoutes) GetAccount(w http.ResponseWriter, r *http.Request, _ ledgerrest.AccountId, _ ledgerrest.GetAccountParams) {
-	c.serve(w, r, "get_account", c.getAccount)
+func (c *CatalogReadRoutes) GetAccount(w http.ResponseWriter, r *http.Request, _ ledgerrest.AccountId, _ ledgerrest.GetAccountParams) {
+	c.routes.serve(w, r, "get_account", c.routes.getAccount)
 }
 
 func (c *CatalogRoutes) UpdateAccount(w http.ResponseWriter, r *http.Request, _ ledgerrest.AccountId, _ ledgerrest.UpdateAccountParams) {
 	c.serve(w, r, "update_account", c.updateAccount)
 }
 
-func (c *CatalogRoutes) ListHolderAccounts(w http.ResponseWriter, r *http.Request, _ ledgerrest.HolderId, _ ledgerrest.ListHolderAccountsParams) {
-	c.serve(w, r, "list_holder_accounts", c.listHolderAccounts)
+func (c *CatalogReadRoutes) ListHolderAccounts(w http.ResponseWriter, r *http.Request, _ ledgerrest.HolderId, _ ledgerrest.ListHolderAccountsParams) {
+	c.routes.serve(w, r, "list_holder_accounts", c.routes.listHolderAccounts)
 }
 
 func (c *CatalogRoutes) SetOverdraftLimit(w http.ResponseWriter, r *http.Request, _ ledgerrest.AccountId, _ ledgerrest.AssetCodePath, _ ledgerrest.SetOverdraftLimitParams) {
@@ -98,12 +107,12 @@ func (c *CatalogRoutes) CreateRoute(w http.ResponseWriter, r *http.Request, _ le
 	c.serve(w, r, "create_route", c.createRoute)
 }
 
-func (c *CatalogRoutes) ListRoutes(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.ListRoutesParams) {
-	c.serve(w, r, "list_routes", c.listRoutes)
+func (c *CatalogReadRoutes) ListRoutes(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.ListRoutesParams) {
+	c.routes.serve(w, r, "list_routes", c.routes.listRoutes)
 }
 
-func (c *CatalogRoutes) GetRoute(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.RouteCodePath, _ ledgerrest.GetRouteParams) {
-	c.serve(w, r, "get_route", c.getRoute)
+func (c *CatalogReadRoutes) GetRoute(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.RouteCodePath, _ ledgerrest.GetRouteParams) {
+	c.routes.serve(w, r, "get_route", c.routes.getRoute)
 }
 
 func (c *CatalogRoutes) UpdateRoute(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.RouteCodePath, _ ledgerrest.UpdateRouteParams) {
@@ -114,8 +123,8 @@ func (c *CatalogRoutes) DeactivateRoute(w http.ResponseWriter, r *http.Request, 
 	c.serve(w, r, "deactivate_route", c.deactivateRoute)
 }
 
-func (c *CatalogRoutes) GetRouteVersion(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.RouteCodePath, _ ledgerrest.RouteVersionPath) {
-	c.serve(w, r, "get_route_version", c.getRouteVersion)
+func (c *CatalogReadRoutes) GetRouteVersion(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.RouteCodePath, _ ledgerrest.RouteVersionPath) {
+	c.routes.serve(w, r, "get_route_version", c.routes.getRouteVersion)
 }
 
 func (c *CatalogRoutes) serve(w http.ResponseWriter, r *http.Request, useCase string, fn func(w http.ResponseWriter, r *http.Request) error) {

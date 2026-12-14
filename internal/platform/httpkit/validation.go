@@ -19,6 +19,7 @@ const (
 var (
 	AssetCodePattern  = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,15}$`)
 	BalanceKeyPattern = regexp.MustCompile(`^[a-z0-9_.-]{1,64}$`)
+	RouteCodePattern  = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,63}$`)
 )
 
 func (f *FieldErrors) CheckLength(field, value string, minLength, maxLength int) {

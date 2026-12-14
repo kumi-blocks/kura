@@ -56,6 +56,27 @@ type Transaction struct {
 	Body      json.RawMessage
 }
 
+type TransactionFilter struct {
+	LedgerID   *ids.UUID
+	ExternalID *string
+}
+
+type Hold struct {
+	ID         ids.UUID
+	Version    int64
+	AccountID  ids.UUID
+	Status     string
+	ExternalID *string
+	CreatedAt  time.Time
+	Body       json.RawMessage
+}
+
+type HoldFilter struct {
+	AccountID  *ids.UUID
+	Status     *string
+	ExternalID *string
+}
+
 type OverdraftLimit struct {
 	BalanceRef
 	Limit   *int64
@@ -86,7 +107,9 @@ type StatementFilter struct {
 }
 
 type Projector interface {
+	CatalogProjector
 	SaveTransaction(ctx context.Context, transaction Transaction) error
+	SaveHold(ctx context.Context, hold Hold) error
 	AddStatementEntries(ctx context.Context, entries []StatementEntry) error
 	ApplyBalanceChanges(ctx context.Context, changes []BalanceChange) error
 	SetOverdraftLimit(ctx context.Context, limit OverdraftLimit) error
@@ -94,6 +117,9 @@ type Projector interface {
 
 type ReadModel interface {
 	GetTransaction(ctx context.Context, id ids.UUID) (Transaction, error)
+	ListTransactions(ctx context.Context, filter TransactionFilter, req page.Request) ([]Transaction, error)
+	GetHold(ctx context.Context, id ids.UUID) (Hold, error)
+	ListHolds(ctx context.Context, filter HoldFilter, req page.Request) ([]Hold, error)
 	GetBalance(ctx context.Context, ref BalanceRef, at *time.Time) (Balance, error)
 	ListBalances(ctx context.Context, accountID ids.UUID, at *time.Time, req page.Request) ([]Balance, error)
 	ListStatement(ctx context.Context, filter StatementFilter, req page.Request) ([]StatementEntry, error)

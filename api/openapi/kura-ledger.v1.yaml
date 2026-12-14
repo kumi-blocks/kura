@@ -10,11 +10,18 @@ info:
     balances and statements.
 
     ## Surfaces
-    Every operation belongs to a CQRS surface, marked in `x-kumi-surface`.
-    `write` operations answer from the source of truth. `query` operations answer from a
-    projection that is eventually consistent. Money writes return the `version` of what
-    they changed; send it as `min_version` to a query to require that the projection has
-    caught up. If it has not, the response is `409` `KUMI-0006` with `Retry-After`.
+    Every operation belongs to a CQRS surface, marked in `x-kumi-surface`: every `GET` is
+    `query` and every other method is `write`. `write` operations answer from the source of
+    truth. `query` operations answer from a projection that is eventually consistent,
+    usually within a second.
+
+    ## Reading after a write
+    A write returns the resource it created or changed, with its `version`. Use that body
+    when you need the result right away. A `GET` sent right after it may not see the change
+    yet: without `min_version` it answers what the projection has, which can be the previous
+    version or `404` for a resource just created. To read your own write, send the `version`
+    the write returned as `min_version`. If the projection has not reached it, the response
+    is `409` `KUMI-0006` with `Retry-After`; retry after that many seconds.
 
     ## Tenant
     The tenant comes only from the `tid` claim of the access token. It never appears in a

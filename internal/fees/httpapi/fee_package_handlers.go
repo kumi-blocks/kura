@@ -20,7 +20,6 @@ import (
 const maxDescriptionLength = 500
 
 var (
-	routeCodePattern      = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,63}$`)
 	feeNamePattern        = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 	positiveAmountPattern = regexp.MustCompile(`^[1-9][0-9]*$`)
 	amountPattern         = regexp.MustCompile(`^(0|[1-9][0-9]*)$`)
@@ -110,7 +109,7 @@ func readFeePath(r *http.Request) (ids.UUID, string, error) {
 	}
 	var problems httpkit.FieldErrors
 	routeCode := r.PathValue("route_code")
-	problems.CheckPattern("route_code", routeCode, routeCodePattern)
+	problems.CheckPattern("route_code", routeCode, httpkit.RouteCodePattern)
 	return ledgerID, routeCode, problems.ToError()
 }
 

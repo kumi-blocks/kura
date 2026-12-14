@@ -49,9 +49,14 @@ func TestParseTransactionEventRejectsBadPayloads(t *testing.T) {
 func TestParseHoldEventMovesOnHold(t *testing.T) {
 	base := `"id":"01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0b","ledger_id":"01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01","account_id":"01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03","amount":"20000","asset":"BRL","balance_key":"default","committed_amount":"0","version":1,"created_at":"2026-12-13T18:55:54.079Z"`
 	for status, want := range map[string]int64{"pending": 20000, "committed": -20000, "canceled": -20000} {
-		change, err := ParseHoldEvent([]byte(`{` + base + `,"status":"` + status + `","balance_version":8,"settled_at":"2026-12-13T19:00:00Z"}`))
+		payload := `{` + base + `,"status":"` + status + `","balance_version":8,"settled_at":"2026-12-13T19:00:00Z"}`
+		event, err := ParseHoldEvent([]byte(payload))
 		if err != nil {
 			t.Fatal(err)
+		}
+		change := event.Change
+		if event.Hold.Status != status || event.Hold.Version != 1 || event.Hold.AccountID != change.AccountID || string(event.Hold.Body) != payload {
+			t.Errorf("%s: hold = %+v", status, event.Hold)
 		}
 		if change.OnHoldDelta != want || change.Version != 8 || change.PostedAfter != nil {
 			t.Errorf("%s: change = %+v", status, change)
@@ -65,6 +70,9 @@ func TestParseHoldEventMovesOnHold(t *testing.T) {
 	}
 	if _, err := ParseHoldEvent([]byte(`{` + base + `,"status":"pending","balance_version":0}`)); err == nil {
 		t.Error("want error without balance_version")
+	}
+	if _, err := ParseHoldEvent([]byte(`{"amount":"1","status":"pending","balance_version":1}`)); err == nil {
+		t.Error("want error without id or version")
 	}
 }
 

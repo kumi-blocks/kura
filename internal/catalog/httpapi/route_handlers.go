@@ -22,7 +22,6 @@ import (
 const maxDescriptionLength = 500
 
 var (
-	routeCodePattern     = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,63}$`)
 	routeNamePattern     = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 	positiveValuePattern = regexp.MustCompile(`^[1-9][0-9]*$`)
 )
@@ -40,7 +39,7 @@ func (c *CatalogRoutes) createRoute(w http.ResponseWriter, r *http.Request) erro
 		return decodeErr
 	}
 	var problems httpkit.FieldErrors
-	problems.CheckPattern("code", body.Code, routeCodePattern)
+	problems.CheckPattern("code", body.Code, httpkit.RouteCodePattern)
 	draft := readRouteDraft(&problems, body.Description, body.Legs, body.Metadata)
 	if problemsErr := problems.ToError(); problemsErr != nil {
 		return problemsErr
@@ -152,7 +151,7 @@ func readRoutePath(r *http.Request) (ids.UUID, string, error) {
 	}
 	var problems httpkit.FieldErrors
 	code := r.PathValue("route_code")
-	problems.CheckPattern("route_code", code, routeCodePattern)
+	problems.CheckPattern("route_code", code, httpkit.RouteCodePattern)
 	return ledgerID, code, problems.ToError()
 }
 

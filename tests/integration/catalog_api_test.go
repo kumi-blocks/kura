@@ -14,11 +14,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
 	"github.com/kumi-labs/kumi-core/go/clock"
 	"github.com/kumi-labs/kumi-core/go/errs"
 	"github.com/kumi-labs/kumi-core/go/ids"
+	"github.com/kumi-labs/kumi-events/go/cloudevent"
 	"github.com/kumi-labs/kumi-store/go/postgres"
 	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
 
@@ -27,13 +29,19 @@ import (
 	"github.com/kumi-labs/core-kura/internal/catalog/domain"
 	"github.com/kumi-labs/core-kura/internal/platform/bootstrap"
 	"github.com/kumi-labs/core-kura/internal/platform/httpkit"
+	projectionpg "github.com/kumi-labs/core-kura/internal/projection/adapters/postgres"
+	"github.com/kumi-labs/core-kura/internal/projection/projector"
 )
 
 type catalogAPI struct {
-	t      *testing.T
-	router http.Handler
-	db     *postgres.DB
-	tenant tenancy.Tenant
+	t         *testing.T
+	router    http.Handler
+	query     http.Handler
+	db        *postgres.DB
+	readDB    *postgres.DB
+	readStore *projectionpg.Store
+	projector *projector.Projector
+	tenant    tenancy.Tenant
 }
 
 type catalogResponse struct {
@@ -60,11 +68,50 @@ func newCatalogAPI(t *testing.T) *catalogAPI {
 	t.Cleanup(pool.Close)
 	db := postgres.NewDB(pool, postgres.WithSchemaSuffixes("ledger", "catalog", "holders"))
 	logger := slog.New(slog.DiscardHandler)
-	router := httpkit.NewRouter(logger, newAuthentication(t, resolver, logger), &bootstrap.APIServer{
+	authenticate := newAuthentication(t, resolver, logger)
+	router := httpkit.NewRouter(logger, authenticate, &bootstrap.APIServer{
 		CatalogRoutes: bootstrap.NewCatalogRoutes(db, logger),
 		HolderRoutes:  bootstrap.NewHolderRoutes(db, logger),
 	})
-	return &catalogAPI{t: t, router: router, db: db, tenant: tenant}
+	readDB := postgres.NewDB(pool, postgres.WithSchemaSuffixes("read"))
+	queryRouter := httpkit.NewRouter(logger, authenticate, &bootstrap.APIServer{QueryRoutes: bootstrap.NewQueryRoutes(readDB, logger)})
+	p, err := projector.New(projectionpg.NewStore(readDB), clock.System(), logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &catalogAPI{t: t, router: router, query: queryRouter, db: db, readDB: readDB, readStore: projectionpg.NewStore(readDB), projector: p, tenant: tenant}
+}
+
+// projectOutbox applies the tenant's outbox to its read model, as the relay and the projector would, so that a GET
+// sent after a write sees it. The inbox makes it apply each event once; an event the projector cannot read, which
+// the consumer would send to the dead letter topic, is skipped.
+func (a *catalogAPI) projectOutbox() {
+	a.t.Helper()
+	ctx := tenancy.WithTenant(context.Background(), a.tenant)
+	var events []cloudevent.Event
+	err := a.db.InTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT id, aggregate_type, aggregate_version, event_type, payload, created_at FROM outbox ORDER BY created_at`)
+		if err != nil {
+			return err
+		}
+		events, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (cloudevent.Event, error) {
+			var e cloudevent.Event
+			scanErr := row.Scan(&e.ID, &e.AggregateType, &e.AggregateVersion, &e.Type, &e.Data, &e.Time)
+			return e, scanErr
+		})
+		return err
+	})
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	for _, event := range events {
+		_, err := a.readStore.ProcessOnce(ctx, "integration-catalog", event.ID, func(ctx context.Context) error {
+			return a.projector.HandleEvent(ctx, event)
+		})
+		if err != nil && !errors.Is(err, projector.ErrInvalidEvent) {
+			a.t.Fatalf("project %s %s: %v", event.Type, event.ID, err)
+		}
+	}
 }
 
 func (a *catalogAPI) send(method, path string, body any) catalogResponse {
@@ -84,7 +131,12 @@ func (a *catalogAPI) send(method, path string, body any) catalogResponse {
 	req := httptest.NewRequest(method, path, reader)
 	setToken(req, a.tenant)
 	rec := httptest.NewRecorder()
-	a.router.ServeHTTP(rec, req)
+	router := a.router
+	if method == http.MethodGet {
+		a.projectOutbox()
+		router = a.query
+	}
+	router.ServeHTTP(rec, req)
 	return catalogResponse{status: rec.Code, body: rec.Body.Bytes(), headers: rec.Header()}
 }
 

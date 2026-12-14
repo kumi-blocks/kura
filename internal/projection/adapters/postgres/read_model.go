@@ -56,6 +56,58 @@ func (s *Store) GetTransaction(ctx context.Context, id ids.UUID) (domain.Transac
 	return t, err
 }
 
+func (s *Store) ListTransactions(ctx context.Context, filter domain.TransactionFilter, req page.Request) ([]domain.Transaction, error) {
+	var result []domain.Transaction
+	err := s.runReadOperation(ctx, "list_transactions", func(ctx context.Context, tx pgx.Tx) error {
+		rows, err := tx.Query(ctx,
+			`SELECT id, version, created_at, body FROM transactions
+			 WHERE ($1::uuid IS NULL OR id < $1)
+			   AND ($2::uuid IS NULL OR (body->>'ledger_id')::uuid = $2)
+			   AND ($3::text IS NULL OR body->>'external_id' = $3)
+			 ORDER BY id DESC LIMIT $4`,
+			readAfterID(req), filter.LedgerID, filter.ExternalID, req.FetchLimit())
+		if err != nil {
+			return err
+		}
+		result, err = pgx.CollectRows(rows, scanTransaction)
+		return err
+	})
+	return result, err
+}
+
+func (s *Store) GetHold(ctx context.Context, id ids.UUID) (domain.Hold, error) {
+	var hold domain.Hold
+	err := s.runReadOperation(ctx, "get_hold", func(ctx context.Context, tx pgx.Tx) error {
+		var err error
+		hold, err = scanHold(tx.QueryRow(ctx, `SELECT `+holdColumns+` FROM holds WHERE id = $1`, id))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errs.Newf(errs.NotFound, "hold %s not found", id)
+		}
+		return err
+	})
+	return hold, err
+}
+
+func (s *Store) ListHolds(ctx context.Context, filter domain.HoldFilter, req page.Request) ([]domain.Hold, error) {
+	var result []domain.Hold
+	err := s.runReadOperation(ctx, "list_holds", func(ctx context.Context, tx pgx.Tx) error {
+		rows, err := tx.Query(ctx,
+			`SELECT `+holdColumns+` FROM holds
+			 WHERE ($1::uuid IS NULL OR id < $1)
+			   AND ($2::uuid IS NULL OR account_id = $2)
+			   AND ($3::text IS NULL OR status = $3)
+			   AND ($4::text IS NULL OR external_id = $4)
+			 ORDER BY id DESC LIMIT $5`,
+			readAfterID(req), filter.AccountID, filter.Status, filter.ExternalID, req.FetchLimit())
+		if err != nil {
+			return err
+		}
+		result, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Hold, error) { return scanHold(row) })
+		return err
+	})
+	return result, err
+}
+
 func (s *Store) GetBalance(ctx context.Context, ref domain.BalanceRef, at *time.Time) (domain.Balance, error) {
 	var balance domain.Balance
 	err := s.runReadOperation(ctx, "get_balance", func(ctx context.Context, tx pgx.Tx) error {
@@ -119,6 +171,27 @@ func (s *Store) ListStatement(ctx context.Context, filter domain.StatementFilter
 		return collectErr
 	})
 	return result, err
+}
+
+func scanTransaction(row pgx.CollectableRow) (domain.Transaction, error) {
+	var t domain.Transaction
+	err := row.Scan(&t.ID, &t.Version, &t.CreatedAt, &t.Body)
+	return t, err
+}
+
+const holdColumns = `id, version, account_id, status, external_id, created_at, body`
+
+func scanHold(row pgx.Row) (domain.Hold, error) {
+	var h domain.Hold
+	err := row.Scan(&h.ID, &h.Version, &h.AccountID, &h.Status, &h.ExternalID, &h.CreatedAt, &h.Body)
+	return h, err
+}
+
+func readAfterID(req page.Request) any {
+	if req.After == nil {
+		return nil
+	}
+	return req.After.ID
 }
 
 func readBalanceCursor(req page.Request) (*string, *string, error) {

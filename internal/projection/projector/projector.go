@@ -27,6 +27,12 @@ const (
 	aggregateTransaction = "transaction"
 	aggregateHold        = "hold"
 	aggregateBalanceKey  = "balance_key"
+	aggregateLedger      = "ledger"
+	aggregateAsset       = "asset"
+	aggregateAccount     = "account"
+	aggregateRoute       = "route"
+	aggregateFeePackage  = "fee_package"
+	aggregateHolder      = "holder"
 
 	eventTransactionReversed = "kura.transaction.reversed.v1"
 )
@@ -34,7 +40,10 @@ const (
 // ErrInvalidEvent marks an event whose payload cannot be applied; retrying it never succeeds.
 var ErrInvalidEvent = errors.New("invalid event payload")
 
-var Topics = []string{"kura.transaction.v1", "kura.hold.v1", "kura.balance_key.v1"}
+var Topics = []string{
+	"kura.transaction.v1", "kura.hold.v1", "kura.balance_key.v1",
+	"kura.ledger.v1", "kura.asset.v1", "kura.account.v1", "kura.route.v1", "kura.fee_package.v1", "kura.holder.v1",
+}
 
 var tracer = otel.Tracer(instrumentationName)
 
@@ -74,6 +83,18 @@ func (p *Projector) HandleEvent(ctx context.Context, event cloudevent.Event) (er
 		err = p.applyHold(ctx, event)
 	case aggregateBalanceKey:
 		err = p.applyOverdraftLimit(ctx, event)
+	case aggregateLedger:
+		err = applySnapshot(ctx, event, contract.ParseLedgerEvent, p.store.SaveLedger)
+	case aggregateAsset:
+		err = applySnapshot(ctx, event, contract.ParseAssetEvent, p.store.SaveAsset)
+	case aggregateAccount:
+		err = applySnapshot(ctx, event, contract.ParseAccountEvent, p.store.SaveAccount)
+	case aggregateRoute:
+		err = applySnapshot(ctx, event, contract.ParseRouteEvent, p.store.SaveRoute)
+	case aggregateFeePackage:
+		err = applySnapshot(ctx, event, contract.ParseFeePackageEvent, p.store.SaveFeePackage)
+	case aggregateHolder:
+		err = applySnapshot(ctx, event, contract.ParseHolderEvent, p.store.SaveHolder)
 	default:
 		p.logger.DebugContext(ctx, "event ignored by the projector", "event_id", event.ID.String(), "event_type", event.Type)
 		return nil
@@ -103,11 +124,14 @@ func (p *Projector) applyTransaction(ctx context.Context, event cloudevent.Event
 }
 
 func (p *Projector) applyHold(ctx context.Context, event cloudevent.Event) error {
-	change, err := contract.ParseHoldEvent(event.Data)
+	parsed, err := contract.ParseHoldEvent(event.Data)
 	if err != nil {
 		return consumer.MarkPermanent(fmt.Errorf("event %s: %w: %w", event.ID, ErrInvalidEvent, err))
 	}
-	return p.store.ApplyBalanceChanges(ctx, []domain.BalanceChange{change})
+	if err := p.store.SaveHold(ctx, parsed.Hold); err != nil {
+		return err
+	}
+	return p.store.ApplyBalanceChanges(ctx, []domain.BalanceChange{parsed.Change})
 }
 
 func (p *Projector) applyOverdraftLimit(ctx context.Context, event cloudevent.Event) error {
@@ -116,6 +140,15 @@ func (p *Projector) applyOverdraftLimit(ctx context.Context, event cloudevent.Ev
 		return consumer.MarkPermanent(fmt.Errorf("event %s: %w: %w", event.ID, ErrInvalidEvent, err))
 	}
 	return p.store.SetOverdraftLimit(ctx, limit)
+}
+
+// applySnapshot stores a resource whose event carries its whole state at the event's version.
+func applySnapshot[T any](ctx context.Context, event cloudevent.Event, parse func([]byte) (T, error), save func(context.Context, T) error) error {
+	resource, err := parse(event.Data)
+	if err != nil {
+		return consumer.MarkPermanent(fmt.Errorf("event %s: %w: %w", event.ID, ErrInvalidEvent, err))
+	}
+	return save(ctx, resource)
 }
 
 func (p *Projector) recordLag(ctx context.Context, event cloudevent.Event) {

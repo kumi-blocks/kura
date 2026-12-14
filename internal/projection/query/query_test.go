@@ -14,6 +14,8 @@ import (
 
 type fakeReadModel struct {
 	transaction *domain.Transaction
+	hold        *domain.Hold
+	holds       []domain.Hold
 	current     *domain.Balance
 	past        *domain.Balance
 	statement   []domain.StatementEntry
@@ -24,6 +26,24 @@ func (f fakeReadModel) GetTransaction(context.Context, ids.UUID) (domain.Transac
 		return domain.Transaction{}, errs.New(errs.NotFound, "missing")
 	}
 	return *f.transaction, nil
+}
+
+func (f fakeReadModel) ListTransactions(context.Context, domain.TransactionFilter, page.Request) ([]domain.Transaction, error) {
+	if f.transaction == nil {
+		return nil, nil
+	}
+	return []domain.Transaction{*f.transaction, *f.transaction}, nil
+}
+
+func (f fakeReadModel) GetHold(context.Context, ids.UUID) (domain.Hold, error) {
+	if f.hold == nil {
+		return domain.Hold{}, errs.New(errs.NotFound, "missing")
+	}
+	return *f.hold, nil
+}
+
+func (f fakeReadModel) ListHolds(context.Context, domain.HoldFilter, page.Request) ([]domain.Hold, error) {
+	return f.holds, nil
 }
 
 func (f fakeReadModel) GetBalance(_ context.Context, _ domain.BalanceRef, at *time.Time) (domain.Balance, error) {
@@ -109,5 +129,39 @@ func TestListBalancesUsesAssetAndKeyAsCursor(t *testing.T) {
 	}
 	if got := cursorOfBalance(result.Items[0]); got.Key != "BRL default" {
 		t.Errorf("cursor key = %q", got.Key)
+	}
+}
+
+func TestGetHoldComparesMinVersion(t *testing.T) {
+	ctx := context.Background()
+	found := fakeReadModel{hold: &domain.Hold{Version: 2}}
+	if _, err := NewGetHold(found).Execute(ctx, GetHoldInput{MinVersion: new(int64(2))}); err != nil {
+		t.Errorf("version reached: %v", err)
+	}
+	if _, err := NewGetHold(found).Execute(ctx, GetHoldInput{MinVersion: new(int64(3))}); !errs.HasCode(err, errs.Conflict) {
+		t.Errorf("want conflict when behind, got %v", err)
+	}
+	if _, err := NewGetHold(fakeReadModel{}).Execute(ctx, GetHoldInput{}); !errs.HasCode(err, errs.NotFound) {
+		t.Errorf("want not found without min_version, got %v", err)
+	}
+	if _, err := NewGetHold(fakeReadModel{}).Execute(ctx, GetHoldInput{MinVersion: new(int64(1))}); !errs.HasCode(err, errs.Conflict) {
+		t.Errorf("want conflict for a hold not projected yet, got %v", err)
+	}
+}
+
+func TestListTransactionsAndHoldsPageById(t *testing.T) {
+	ctx := context.Background()
+	transaction := domain.Transaction{ID: ids.NewV7()}
+	transactions, err := NewListTransactions(fakeReadModel{transaction: &transaction}).Execute(ctx, ListTransactionsInput{Request: page.Request{Limit: 1}})
+	if err != nil || !transactions.HasMore || len(transactions.Items) != 1 {
+		t.Fatalf("transactions = %+v %v", transactions, err)
+	}
+	if cursor, decodeErr := page.DecodeCursor(transactions.NextCursor, ""); decodeErr != nil || cursor.ID != transaction.ID {
+		t.Errorf("cursor = %+v %v", cursor, decodeErr)
+	}
+	hold := domain.Hold{ID: ids.NewV7()}
+	holds, err := NewListHolds(fakeReadModel{holds: []domain.Hold{hold}}).Execute(ctx, ListHoldsInput{Request: page.Request{Limit: 1}})
+	if err != nil || holds.HasMore || len(holds.Items) != 1 || cursorOfHold(holds.Items[0]).ID != hold.ID {
+		t.Fatalf("holds = %+v %v", holds, err)
 	}
 }

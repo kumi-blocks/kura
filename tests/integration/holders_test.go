@@ -314,7 +314,12 @@ func TestHolderRoutesNeedTheirScopes(t *testing.T) {
 			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{"document":"52998224725","type":"individual","name":"x"}`))
 			req.Header.Set("Authorization", "Bearer "+authtest.BuildToken(api.tenant.ID, string(tc.scope)))
 			rec := httptest.NewRecorder()
-			api.router.ServeHTTP(rec, req)
+			router := api.router
+			if tc.method == http.MethodGet {
+				api.projectOutbox()
+				router = api.query
+			}
+			router.ServeHTTP(rec, req)
 			if rec.Code != tc.status {
 				t.Fatalf("status = %d, want %d: %s", rec.Code, tc.status, rec.Body)
 			}

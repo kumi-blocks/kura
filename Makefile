@@ -11,7 +11,7 @@ SQUAWK_CHECK := $(SQUAWK) -c migrations/.squawk.toml --reporter gcc
 CHECK_IGNORE_REASONS := awk 'FNR == 1 { prev = "" } /^[[:space:]]*-- squawk-ignore/ && prev !~ /^[[:space:]]*-- reason: [^[:space:]]/ { printf "%s:%d: squawk-ignore needs a \"-- reason: ...\" line right above it\n", FILENAME, FNR; bad = 1 } { prev = $$0 } END { exit bad }'
 MIGRATIONS := $(wildcard migrations/holders/*.sql migrations/catalog/*.sql migrations/ledger/*.sql migrations/read/*.sql)
 
-.PHONY: build test test-integration test-invariants lint run migrate migrate-status migrate-lint
+.PHONY: build test test-integration test-invariants lint run migrate migrate-status migrate-lint api-surfaces
 
 build:
 	go build -ldflags "-X main.version=$(VERSION)" -o bin/core-kura ./cmd/core-kura
@@ -70,6 +70,11 @@ API_BLOCK := kura
 KUMI_CORE_VERSION := 0.1.0
 
 include $(APITOOLS_DIR)/mk/api.mk
+
+# Envoy routes GET to the query-api and the rest to the ledger-api, so x-kumi-surface must follow the method.
+api-lint: api-surfaces
+api-surfaces:
+	go test -count=1 -run TestContractSurfacesFollowTheMethod ./internal/platform/httpkit/
 
 $(APITOOLS_DIR)/mk/api.mk:
 	git clone --quiet --depth 1 --branch kumi-apitools/v$(APITOOLS_VERSION) $(APITOOLS_REPO) $(APITOOLS_CACHE)

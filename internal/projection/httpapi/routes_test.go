@@ -19,12 +19,28 @@ import (
 )
 
 type stubReadModel struct {
-	balance domain.Balance
-	lastAt  *time.Time
+	balance    domain.Balance
+	lastAt     *time.Time
+	holdFilter domain.HoldFilter
+	txFilter   domain.TransactionFilter
 }
 
 func (s *stubReadModel) GetTransaction(context.Context, ids.UUID) (domain.Transaction, error) {
 	return domain.Transaction{Version: 1, Body: []byte(`{"id":"x"}`)}, nil
+}
+
+func (s *stubReadModel) ListTransactions(_ context.Context, filter domain.TransactionFilter, _ page.Request) ([]domain.Transaction, error) {
+	s.txFilter = filter
+	return []domain.Transaction{{ID: ids.NewV7(), Version: 1, Body: []byte(`{"id":"t"}`)}}, nil
+}
+
+func (s *stubReadModel) GetHold(context.Context, ids.UUID) (domain.Hold, error) {
+	return domain.Hold{Version: 1, Body: []byte(`{"id":"h"}`)}, nil
+}
+
+func (s *stubReadModel) ListHolds(_ context.Context, filter domain.HoldFilter, _ page.Request) ([]domain.Hold, error) {
+	s.holdFilter = filter
+	return []domain.Hold{{ID: ids.NewV7(), Version: 1, Body: []byte(`{"id":"h"}`)}}, nil
 }
 
 func (s *stubReadModel) GetBalance(_ context.Context, ref domain.BalanceRef, at *time.Time) (domain.Balance, error) {
@@ -43,12 +59,32 @@ func (s *stubReadModel) ListStatement(context.Context, domain.StatementFilter, p
 }
 
 func newTestRouter(readModel domain.ReadModel) http.Handler {
+	return newRouterWith(readModel, &stubCatalog{})
+}
+
+func newRouterWith(readModel domain.ReadModel, catalog domain.CatalogReadModel) http.Handler {
 	logger := slog.New(slog.DiscardHandler)
 	routes := NewQueryRoutes(QueryUseCases{
-		GetTransaction: query.NewGetTransaction(readModel),
-		GetBalance:     query.NewGetBalance(readModel),
-		ListBalances:   query.NewListBalances(readModel),
-		GetStatement:   query.NewGetStatement(readModel),
+		GetTransaction:   query.NewGetTransaction(readModel),
+		ListTransactions: query.NewListTransactions(readModel),
+		GetHold:          query.NewGetHold(readModel),
+		ListHolds:        query.NewListHolds(readModel),
+		GetBalance:       query.NewGetBalance(readModel),
+		ListBalances:     query.NewListBalances(readModel),
+		GetStatement:     query.NewGetStatement(readModel),
+	}, CatalogUseCases{
+		GetLedger:          query.NewGetLedger(catalog),
+		ListLedgers:        query.NewListLedgers(catalog),
+		GetAsset:           query.NewGetAsset(catalog),
+		ListAssets:         query.NewListAssets(catalog),
+		GetAccount:         query.NewGetAccount(catalog),
+		ListAccounts:       query.NewListAccounts(catalog),
+		ListHolderAccounts: query.NewListHolderAccounts(catalog),
+		GetRoute:           query.NewGetRoute(catalog),
+		ListRoutes:         query.NewListRoutes(catalog),
+		GetFeePackage:      query.NewGetFeePackage(catalog),
+		GetHolder:          query.NewGetHolder(catalog),
+		ListHolders:        query.NewListHolders(catalog),
 	}, logger)
 	return httpkit.NewRouter(logger, func(next http.Handler) http.Handler { return next }, struct {
 		*QueryRoutes
@@ -95,6 +131,13 @@ func TestQueryParametersAreValidated(t *testing.T) {
 		"/v1/accounts/" + account + "/statement?asset=BRL&cursor=bad",
 		"/v1/accounts/not-a-uuid/balances",
 		"/v1/transactions/not-a-uuid",
+		"/v1/transactions?ledger_id=x",
+		"/v1/transactions?external_id=" + strings.Repeat("x", 256),
+		"/v1/holds?account_id=x",
+		"/v1/holds?status=expired",
+		"/v1/holds?cursor=bad",
+		"/v1/holds/not-a-uuid",
+		"/v1/holds/" + account + "?min_version=0",
 	} {
 		if rec := serve(router, path); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: status %d, want 400: %s", path, rec.Code, rec.Body)
@@ -124,5 +167,40 @@ func TestEmptyQueryFilterIsRejectedWithItsField(t *testing.T) {
 			!strings.Contains(rec.Body.String(), string(errs.InvalidField.Code)) {
 			t.Errorf("%s: status %d body %s", path, rec.Code, rec.Body)
 		}
+	}
+}
+
+func TestListTransactionsWritesTheProjectedBodies(t *testing.T) {
+	readModel := &stubReadModel{}
+	ledger := ids.NewV7()
+	rec := serve(newTestRouter(readModel), "/v1/transactions?ledger_id="+ledger.String()+"&external_id=e-1")
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), `{"data":[{"id":"t"}],"page":{"has_more":false`) {
+		t.Fatalf("status %d body %s", rec.Code, rec.Body)
+	}
+	if f := readModel.txFilter; f.LedgerID == nil || *f.LedgerID != ledger || *f.ExternalID != "e-1" {
+		t.Errorf("filter = %+v", f)
+	}
+}
+
+func TestListHoldsWritesTheProjectedBodies(t *testing.T) {
+	readModel := &stubReadModel{}
+	account := ids.NewV7()
+	rec := serve(newTestRouter(readModel), "/v1/holds?account_id="+account.String()+"&status=pending&external_id=e-2")
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), `{"data":[{"id":"h"}]`) {
+		t.Fatalf("status %d body %s", rec.Code, rec.Body)
+	}
+	if f := readModel.holdFilter; f.AccountID == nil || *f.AccountID != account || *f.Status != "pending" || *f.ExternalID != "e-2" {
+		t.Errorf("filter = %+v", f)
+	}
+}
+
+func TestGetHoldComparesMinVersion(t *testing.T) {
+	router := newTestRouter(&stubReadModel{})
+	rec := serve(router, "/v1/holds/"+ids.NewV7().String()+"?min_version=1")
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"id":"h"}` {
+		t.Fatalf("status %d body %s", rec.Code, rec.Body)
+	}
+	if rec := serve(router, "/v1/holds/"+ids.NewV7().String()+"?min_version=2"); rec.Code != http.StatusConflict || rec.Header().Get("Retry-After") == "" {
+		t.Errorf("behind: status %d", rec.Code)
 	}
 }

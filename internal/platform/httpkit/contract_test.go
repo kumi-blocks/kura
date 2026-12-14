@@ -72,3 +72,31 @@ func TestAuthenticationRunsBeforeParameterBinding(t *testing.T) {
 		t.Fatalf("handler reached without a token: %v", probe.reached)
 	}
 }
+
+func TestContractSurfacesFollowTheMethod(t *testing.T) {
+	queries := 0
+	for _, op := range contractOperations {
+		if op.Surface == SurfaceQuery {
+			queries++
+		}
+	}
+	if queries == 0 || queries == len(contractOperations) {
+		t.Fatalf("want both surfaces in the contract, got %d queries of %d", queries, len(contractOperations))
+	}
+	for name, tc := range map[string]struct {
+		method    string
+		extension any
+		wantErr   bool
+	}{
+		"get as query":     {http.MethodGet, SurfaceQuery, false},
+		"post as write":    {http.MethodPost, SurfaceWrite, false},
+		"get as write":     {http.MethodGet, SurfaceWrite, true},
+		"delete as query":  {http.MethodDelete, SurfaceQuery, true},
+		"missing surface":  {http.MethodPut, nil, true},
+		"surface not text": {http.MethodPatch, 1, true},
+	} {
+		if _, err := readSurface(tc.method, tc.extension); (err != nil) != tc.wantErr {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}

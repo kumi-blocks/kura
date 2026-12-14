@@ -59,7 +59,10 @@ func (s *Store) ProcessOnce(ctx context.Context, consumerName string, eventID id
 	return duplicate, err
 }
 
-var readModelTables = []string{"inbox", "transactions", "statement_entries", "balance_changes", "balances"}
+var readModelTables = []string{
+	"inbox", "transactions", "holds", "statement_entries", "balance_changes", "balances",
+	"ledgers", "assets", "accounts", "route_versions", "fee_package_versions", "holders",
+}
 
 // Clear deletes the whole read model of the tenant in ctx, inbox included, so that it can be rebuilt. The
 // lock waits for projections in flight and holds new ones until the clear commits.

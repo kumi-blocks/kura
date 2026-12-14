@@ -2,13 +2,16 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
 	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
 	"github.com/kumi-labs/kumi-core/go/errs"
+	"github.com/kumi-labs/kumi-core/go/ids"
 	"github.com/kumi-labs/kumi-core/go/page"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
@@ -20,29 +23,48 @@ import (
 	"github.com/kumi-labs/core-kura/internal/projection/query"
 )
 
-const retryAfterSeconds = 1
+const (
+	retryAfterSeconds   = 1
+	maxExternalIDLength = 255
+)
 
 var projectionTracer = otel.Tracer("github.com/kumi-labs/core-kura/internal/projection/httpapi")
 
 type QueryUseCases struct {
-	GetTransaction *query.GetTransaction
-	GetBalance     *query.GetBalance
-	ListBalances   *query.ListBalances
-	GetStatement   *query.GetStatement
+	GetTransaction   *query.GetTransaction
+	ListTransactions *query.ListTransactions
+	GetHold          *query.GetHold
+	ListHolds        *query.ListHolds
+	GetBalance       *query.GetBalance
+	ListBalances     *query.ListBalances
+	GetStatement     *query.GetStatement
 }
 
 // QueryRoutes are the operations of the query surface answered from the read model.
 type QueryRoutes struct {
 	useCases QueryUseCases
+	catalog  CatalogUseCases
 	logger   *slog.Logger
 }
 
-func NewQueryRoutes(useCases QueryUseCases, logger *slog.Logger) *QueryRoutes {
-	return &QueryRoutes{useCases: useCases, logger: logger}
+func NewQueryRoutes(useCases QueryUseCases, catalog CatalogUseCases, logger *slog.Logger) *QueryRoutes {
+	return &QueryRoutes{useCases: useCases, catalog: catalog, logger: logger}
 }
 
 func (q *QueryRoutes) GetTransaction(w http.ResponseWriter, r *http.Request, _ ledgerrest.TransactionId, _ ledgerrest.GetTransactionParams) {
 	q.serve(w, r, "get_transaction", q.getTransaction)
+}
+
+func (q *QueryRoutes) ListTransactions(w http.ResponseWriter, r *http.Request, _ ledgerrest.ListTransactionsParams) {
+	q.serve(w, r, "list_transactions", q.listTransactions)
+}
+
+func (q *QueryRoutes) GetHold(w http.ResponseWriter, r *http.Request, _ ledgerrest.HoldId, _ ledgerrest.GetHoldParams) {
+	q.serve(w, r, "get_hold", q.getHold)
+}
+
+func (q *QueryRoutes) ListHolds(w http.ResponseWriter, r *http.Request, _ ledgerrest.ListHoldsParams) {
+	q.serve(w, r, "list_holds", q.listHolds)
 }
 
 func (q *QueryRoutes) ListBalances(w http.ResponseWriter, r *http.Request, _ ledgerrest.AccountId, _ ledgerrest.ListBalancesParams) {
@@ -92,6 +114,83 @@ func (q *QueryRoutes) getTransaction(w http.ResponseWriter, r *http.Request) err
 		q.logger.WarnContext(r.Context(), "write response failed", "error", err)
 	}
 	return nil
+}
+
+func (q *QueryRoutes) listTransactions(w http.ResponseWriter, r *http.Request) error {
+	values := r.URL.Query()
+	var (
+		filter   domain.TransactionFilter
+		problems httpkit.FieldErrors
+	)
+	filter.LedgerID = readOptionalID(values, "ledger_id", &problems)
+	filter.ExternalID = readOptionalExternalID(values, &problems)
+	if err := problems.ToError(); err != nil {
+		return err
+	}
+	req, err := page.ParseQuery(values, page.Filters{"ledger_id": values.Get("ledger_id"), "external_id": values.Get("external_id")})
+	if err != nil {
+		return err
+	}
+	result, err := q.useCases.ListTransactions.Execute(r.Context(), query.ListTransactionsInput{Filter: filter, Request: req})
+	if err != nil {
+		return err
+	}
+	data := make([]json.RawMessage, 0, len(result.Items))
+	for _, transaction := range result.Items {
+		data = append(data, transaction.Body)
+	}
+	return q.respond(r.Context(), w, rawList{Data: data, Page: contractkit.ToPage(result.Info())})
+}
+
+func (q *QueryRoutes) getHold(w http.ResponseWriter, r *http.Request) error {
+	id, err := httpkit.ReadPathID(r, "hold_id")
+	if err != nil {
+		return err
+	}
+	minVersion, err := httpkit.ReadMinVersion(r)
+	if err != nil {
+		return err
+	}
+	hold, err := q.useCases.GetHold.Execute(r.Context(), query.GetHoldInput{ID: id, MinVersion: minVersion})
+	if err != nil {
+		return err
+	}
+	return q.respond(r.Context(), w, hold.Body)
+}
+
+func (q *QueryRoutes) listHolds(w http.ResponseWriter, r *http.Request) error {
+	values := r.URL.Query()
+	var (
+		filter   domain.HoldFilter
+		problems httpkit.FieldErrors
+	)
+	filter.AccountID = readOptionalID(values, "account_id", &problems)
+	filter.ExternalID = readOptionalExternalID(values, &problems)
+	if values.Has("status") {
+		status := values.Get("status")
+		if !ledgerrest.HoldStatus(status).Valid() {
+			problems.Add("status", "must be pending, committed or canceled")
+		}
+		filter.Status = &status
+	}
+	if err := problems.ToError(); err != nil {
+		return err
+	}
+	req, err := page.ParseQuery(values, page.Filters{
+		"account_id": values.Get("account_id"), "status": values.Get("status"), "external_id": values.Get("external_id"),
+	})
+	if err != nil {
+		return err
+	}
+	result, err := q.useCases.ListHolds.Execute(r.Context(), query.ListHoldsInput{Filter: filter, Request: req})
+	if err != nil {
+		return err
+	}
+	data := make([]json.RawMessage, 0, len(result.Items))
+	for _, hold := range result.Items {
+		data = append(data, hold.Body)
+	}
+	return q.respond(r.Context(), w, rawList{Data: data, Page: contractkit.ToPage(result.Info())})
 }
 
 func (q *QueryRoutes) getBalance(w http.ResponseWriter, r *http.Request) error {
@@ -179,6 +278,33 @@ func (q *QueryRoutes) respond(ctx context.Context, w http.ResponseWriter, body a
 		q.logger.WarnContext(ctx, "write response failed", "error", err)
 	}
 	return nil
+}
+
+// rawList is a contract list whose items are the projected bodies, sent as they were stored.
+type rawList struct {
+	Data []json.RawMessage `json:"data"`
+	Page ledgerrest.Page   `json:"page"`
+}
+
+func readOptionalID(values url.Values, name string, problems *httpkit.FieldErrors) *ids.UUID {
+	raw := values.Get(name)
+	if raw == "" {
+		return nil
+	}
+	id, err := ids.Parse(raw)
+	if err != nil {
+		problems.Add(name, "must be a UUID")
+	}
+	return &id
+}
+
+func readOptionalExternalID(values url.Values, problems *httpkit.FieldErrors) *string {
+	if !values.Has("external_id") {
+		return nil
+	}
+	externalID := values.Get("external_id")
+	problems.CheckLength("external_id", externalID, 1, maxExternalIDLength)
+	return &externalID
 }
 
 func readBalanceRef(r *http.Request, asset string) (domain.BalanceRef, error) {

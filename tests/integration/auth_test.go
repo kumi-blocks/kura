@@ -35,6 +35,7 @@ func TestCatalogRoutesNeedTheirScopes(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	router := httpkit.NewRouter(logger, newAuthentication(t, sharedTenants.Resolver, logger), &bootstrap.APIServer{
 		CatalogRoutes: bootstrap.NewCatalogRoutes(api.db, logger),
+		QueryRoutes:   bootstrap.NewQueryRoutes(api.readDB, logger),
 	})
 	cases := []struct {
 		name          string

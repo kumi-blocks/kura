@@ -173,7 +173,7 @@ func addAPI(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases, su
 	if surfaces.Query {
 		server.QueryRoutes = NewQueryRoutes(dbs.read, a.Logger())
 	}
-	a.AddHTTPAPI("http-api", httpkit.NewRouter(a.Logger(), authenticate, &server))
+	a.AddHTTPAPI("http-api", httpkit.NewRouter(a.Logger(), authenticate, SelectServer(server)))
 	return nil
 }
 

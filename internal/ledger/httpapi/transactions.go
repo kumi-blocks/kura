@@ -35,7 +35,6 @@ const (
 
 var (
 	positiveAmountPattern = regexp.MustCompile(`^[1-9][0-9]*$`)
-	routeCodePattern      = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,63}$`)
 	routeParamPattern     = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 )
 
@@ -173,7 +172,7 @@ func checkAsset(body createTransactionBody) error {
 
 func buildRouteCall(problems *httpkit.FieldErrors, body ledgerrest.CreateTransactionRequest) (*domain.RouteCall, error) {
 	call := &domain.RouteCall{Code: *body.RouteCode, Accounts: map[string]ids.UUID{}}
-	problems.CheckPattern("route_code", call.Code, routeCodePattern)
+	problems.CheckPattern("route_code", call.Code, httpkit.RouteCodePattern)
 	if body.Legs != nil {
 		problems.Add("legs", fromRouteTemplate)
 	}

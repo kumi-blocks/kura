@@ -90,24 +90,33 @@ func parseEntry(e ledgerrest.Entry, transactionID ids.UUID, description string, 
 	}, nil
 }
 
-// ParseHoldEvent turns a hold into its effect on on_hold: a pending hold reserves its amount, and a
+type HoldEvent struct {
+	Hold   domain.Hold
+	Change domain.BalanceChange
+}
+
+// ParseHoldEvent reads the hold and its effect on on_hold: a pending hold reserves its amount, and a
 // committed or canceled one releases it. The posted side of a commit comes from its transaction event.
-func ParseHoldEvent(data []byte) (domain.BalanceChange, error) {
+func ParseHoldEvent(data []byte) (HoldEvent, error) {
 	var hold ledgerrest.Hold
 	if err := json.Unmarshal(data, &hold); err != nil {
-		return domain.BalanceChange{}, fmt.Errorf("decode hold payload: %w", err)
+		return HoldEvent{}, fmt.Errorf("decode hold payload: %w", err)
+	}
+	id := contractkit.FromID(hold.Id)
+	if id.IsNil() || hold.Version < 1 {
+		return HoldEvent{}, errors.New("hold payload without id or version")
 	}
 	amount, err := parseAmount("amount", hold.Amount)
 	if err != nil {
-		return domain.BalanceChange{}, err
+		return HoldEvent{}, err
 	}
 	if hold.BalanceVersion < 1 {
-		return domain.BalanceChange{}, fmt.Errorf("hold balance_version %d is not positive", hold.BalanceVersion)
+		return HoldEvent{}, fmt.Errorf("hold balance_version %d is not positive", hold.BalanceVersion)
 	}
 	change := domain.BalanceChange{
 		BalanceRef: buildBalanceRef(hold.AccountId, hold.Asset, hold.BalanceKey),
 		Version:    hold.BalanceVersion,
-		SourceID:   contractkit.FromID(hold.Id),
+		SourceID:   id,
 		ChangedAt:  hold.CreatedAt,
 	}
 	switch hold.Status {
@@ -119,9 +128,15 @@ func ParseHoldEvent(data []byte) (domain.BalanceChange, error) {
 			change.ChangedAt = *hold.SettledAt
 		}
 	default:
-		return domain.BalanceChange{}, fmt.Errorf("unknown hold status %q", hold.Status)
+		return HoldEvent{}, fmt.Errorf("unknown hold status %q", hold.Status)
 	}
-	return change, nil
+	return HoldEvent{
+		Hold: domain.Hold{
+			ID: id, Version: hold.Version, AccountID: change.AccountID, Status: string(hold.Status),
+			ExternalID: hold.ExternalId, CreatedAt: hold.CreatedAt, Body: data,
+		},
+		Change: change,
+	}, nil
 }
 
 func ParseOverdraftLimitEvent(data []byte, version int64) (domain.OverdraftLimit, error) {

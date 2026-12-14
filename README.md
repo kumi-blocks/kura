@@ -4,14 +4,14 @@ Binário do bloco Kura (ledger, fees, titulares). Um binário, quatro deployment
 
 | Deployment | `RUN_MODE` | Seletor | O que roda |
 |---|---|---|---|
-| `core-kura-ledger-api` | `api` | `KURA_API_SURFACES=write` | rotas `write` do contrato e os GET do catálogo |
-| `core-kura-query-api` | `api` | `KURA_API_SURFACES=query` | extrato, saldos e transação por id, lidos do `<base>_read` |
+| `core-kura-ledger-api` | `api` | `KURA_API_SURFACES=write` | rotas `write` do contrato (todo método que não é GET) |
+| `core-kura-query-api` | `api` | `KURA_API_SURFACES=query` | rotas `query` do contrato (todo GET), lidas do `<base>_read` |
 | `core-kura-outbox-worker` | `worker` | `KURA_WORKERS=relay` | relay da outbox de cada tenant para o Redpanda |
 | `core-kura-projector-worker` | `worker` | `KURA_WORKERS=projector` | projetor: consome os tópicos e grava o `<base>_read` |
 | `core-kura-partitions-worker` | `worker` | `KURA_WORKERS=partitions` | cria as partições mensais à frente do relógio ([Partições mensais](#partições-mensais)) |
 | `core-kura-provisioner-worker` | `worker` | `KURA_WORKERS=provisioner` | prepara tenant novo pedido pelo Hashira ([Tenants pelo Hashira](#tenants-pelo-hashira-kum-14)) |
 
-Os padrões (`write` e `relay`) mantêm o comportamento anterior. Os GET do catálogo (ledgers, assets, contas) continuam na superfície `write` até o catálogo ganhar projeção própria.
+Os padrões são `write` e `relay`. No contrato, todo GET é `x-kumi-surface: query` e todo outro método é `write`; o `make api-lint` (alvo `api-surfaces`) e a leitura do contrato no boot recusam um contrato fora dessa regra. É ela que deixa o Envoy rotear só pelo método: GET em `/ledger/` vai para a query-api, o resto para a ledger-api (KUM-67). Até o Envoy rotear assim, a ledger-api sem a superfície `query` ainda responde os GET de catálogo, titulares e tarifas a partir do banco de escrita (`bootstrap.WriteOnlyServer`); eles saem num PR seguinte, depois que o Envoy novo estiver no ar.
 
 `make build`, `make test`, `make test-integration`, `make lint`, `make run`.
 
@@ -118,8 +118,10 @@ O worker roda um relay de outbox por tenant (`kumi-events`). Os tópicos precisa
 | `kura.transaction.v1` | lançamentos: `kura.transaction.created.v1`, `kura.transaction.reversed.v1` |
 | `kura.hold.v1` | holds: `kura.hold.created.v1`, `kura.hold.committed.v1`, `kura.hold.canceled.v1` |
 | `kura.fee_package.v1` | pacotes de tarifa: `kura.fee_package.created.v1`, `kura.fee_package.updated.v1`, `kura.fee_package.deactivated.v1` |
+| `kura.route.v1` | rotas: `kura.route.created.v1`, `kura.route.updated.v1`, `kura.route.deactivated.v1` |
+| `kura.holder.v1` | titulares: `kura.holder.created.v1`, `kura.holder.updated.v1` |
 
-No compose, o one-shot `core-kura-topics` cria esses tópicos com `rpk topic create --if-not-exists` (3 partições, 1 réplica, `cleanup.policy=delete`, retenção de 7 dias) antes da API e do worker subirem ([`deploy/compose/config/kura-topics.sh`](../../deploy/compose/config/kura-topics.sh)). O projetor consome `kura.transaction.v1`, `kura.hold.v1` e `kura.balance_key.v1`, e o consumer do `kumi-events` manda para `<tópico>.dlq` o evento que não consegue aplicar; o script cria esses três `.dlq`.
+No compose, o one-shot `core-kura-topics` cria esses tópicos com `rpk topic create --if-not-exists` (3 partições, 1 réplica, `cleanup.policy=delete`, retenção de 7 dias) antes da API e do worker subirem ([`deploy/compose/config/kura-topics.sh`](../../deploy/compose/config/kura-topics.sh)). O projetor consome todos os tópicos acima, e o consumer do `kumi-events` manda para `<tópico>.dlq` o evento que não consegue aplicar; o script cria um `.dlq` para cada um.
 
 **Em produção os tópicos são do provisioner do Hashira (KUM-31)**, que define partições, réplicas e retenção por ambiente. O script do compose é só para dev.
 
@@ -207,11 +209,16 @@ Módulo `internal/projection`. O projetor consome com o consumer do `kumi-events
 | `statement_entries` | uma linha por perna e versão do saldo `(conta, asset, balance_key)` |
 | `balance_changes` | cada efeito de um evento num saldo, por versão e horário: base do saldo em data |
 | `balances` | saldo atual: `posted`, `on_hold`, `version`, `overdraft_limit` |
+| `holds` | o payload do hold por id, com `account_id`, `status` e `external_id` para os filtros; só troca por uma `version` maior |
+| `ledgers`, `assets`, `accounts`, `holders` | o payload do evento do recurso, com as colunas dos filtros de `GET`; só troca por uma `version` maior |
+| `route_versions`, `fee_package_versions` | uma linha por versão de rota e de pacote de tarifas; a atual é a maior |
 
 - Cada evento traz o estado do que mudou (`balance_after` da perna, `balance_version` do hold), então aplicar não depende da ordem de chegada. Tópicos diferentes não têm ordem entre si.
 - A `version` de um saldo só avança por versões contíguas. Uma versão que chega antes da anterior fica em `balance_changes` e aparece quando a lacuna fecha. O extrato só mostra até essa versão.
 - No commit de hold, a mesma versão recebe dois eventos: `posted` vem de `kura.transaction.created.v1` e a liberação do `on_hold`, de `kura.hold.committed.v1`. Entre a chegada de um e do outro, a versão já aparece e um dos dois campos ainda está atrasado. Criar e cancelar hold sobem a versão só com o evento de hold (a transação interna não é publicada). Num commit com mais de uma perna no saldo reservado, a liberação entra na versão da última perna (`hold.balance_version`), não na da primeira; como todas têm o mesmo horário, o saldo atual e o saldo em data não mudam.
-- `min_version` compara com a `version` do saldo (saldos, extrato) ou da transação. Abaixo dela, ou recurso ainda não projetado, a resposta é 409 `KUMI-0006` com `Retry-After: 1`.
+- `min_version` compara com a `version` do saldo (saldos, extrato) ou do recurso (transação, hold, ledger, asset, conta, rota, pacote de tarifas, titular). Abaixo dela, ou recurso ainda não projetado, a resposta é 409 `KUMI-0006` com `Retry-After: 1`. Sem `min_version`, um recurso ainda não projetado responde 404.
+- Ler o que acabou de escrever: use o corpo da resposta da escrita ou mande a `version` dela como `min_version` (descrito no contrato, seção *Reading after a write*).
+- As listas por id (`ledgers`, `assets`, `accounts`, `holders`, `transactions`, `holds`) vêm da mais nova para a mais antiga (ids UUIDv7); `routes` vem por código.
 - `?at=` (RFC 3339) em `GET /balances` e `GET /balances/{asset}` responde o saldo naquele instante. O `overdraft_limit` é sempre o atual. O parâmetro entra no contrato por outra sessão; até lá, o extrato com `to` também mostra o saldo histórico (`balance_after` da entrada mais nova).
 - `kura_projection_lag_seconds{aggregate_type}`: tempo entre a gravação do evento na outbox (`ce_time`) e a aplicação. Exportado por OTLP para o Prometheus.
 
