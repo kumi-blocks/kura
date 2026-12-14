@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-core/go/page"
 )
 
 const AggregateAsset = "asset"
@@ -22,6 +21,4 @@ type Asset struct {
 
 type AssetRepository interface {
 	CreateAsset(ctx context.Context, asset Asset) (Asset, error)
-	GetAsset(ctx context.Context, code string) (Asset, error)
-	ListAssets(ctx context.Context, req page.Request) ([]Asset, error)
 }

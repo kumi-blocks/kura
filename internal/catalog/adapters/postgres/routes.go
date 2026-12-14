@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/kumi-labs/kumi-core/go/errs"
 	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-core/go/page"
 
 	"github.com/kumi-labs/core-kura/internal/catalog/domain"
 )
@@ -24,14 +23,6 @@ ORDER BY version DESC LIMIT 1`
 
 	selectRouteVersion = `SELECT ` + routeColumns + ` FROM accounting_routes
 WHERE ledger_id = $1 AND code = $2 AND version = $3`
-
-	selectRoutePage = `SELECT ` + routeColumns + ` FROM (
-    SELECT DISTINCT ON (code) ` + routeColumns + ` FROM accounting_routes
-    WHERE ledger_id = $1
-    ORDER BY code, version DESC
-) latest
-WHERE ($2::text IS NULL OR code > $2)
-ORDER BY code LIMIT $3`
 
 	selectRouteAccounts = `SELECT id FROM accounts WHERE ledger_id = $1 AND id = ANY($2)`
 )
@@ -81,14 +72,6 @@ func (s *Store) LockLatestRoute(ctx context.Context, ledgerID ids.UUID, code str
 	return s.readRoute(ctx, "lock_latest_route", selectLatestRoute+" FOR UPDATE", code, ledgerID, code)
 }
 
-func (s *Store) GetRoute(ctx context.Context, ledgerID ids.UUID, code string) (domain.Route, error) {
-	return s.readRoute(ctx, "get_route", selectLatestRoute, code, ledgerID, code)
-}
-
-func (s *Store) GetRouteVersion(ctx context.Context, ledgerID ids.UUID, code string, version int64) (domain.Route, error) {
-	return s.readRoute(ctx, "get_route_version", selectRouteVersion, fmt.Sprintf("%s version %d", code, version), ledgerID, code, version)
-}
-
 func (s *Store) readRoute(ctx context.Context, operation, query, name string, args ...any) (domain.Route, error) {
 	var route domain.Route
 	err := s.runOperation(ctx, operation, func(ctx context.Context, tx pgx.Tx) error {
@@ -100,23 +83,6 @@ func (s *Store) readRoute(ctx context.Context, operation, query, name string, ar
 		return err
 	})
 	return route, err
-}
-
-func (s *Store) ListRoutes(ctx context.Context, ledgerID ids.UUID, req page.Request) ([]domain.Route, error) {
-	var result []domain.Route
-	err := s.runOperation(ctx, "list_routes", func(ctx context.Context, tx pgx.Tx) error {
-		var after any
-		if req.After != nil {
-			after = req.After.Key
-		}
-		rows, err := tx.Query(ctx, selectRoutePage, ledgerID, after, req.FetchLimit())
-		if err != nil {
-			return err
-		}
-		result, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Route, error) { return scanRoute(row) })
-		return err
-	})
-	return result, err
 }
 
 func (s *Store) CheckRouteReferences(ctx context.Context, ledgerID ids.UUID, accountIDs []ids.UUID, assets []string) error {

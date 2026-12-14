@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-core/go/page"
 )
 
 const AggregateHolder = "holder"
@@ -35,11 +34,6 @@ type Holder struct {
 	CreatedAt time.Time
 }
 
-type HolderFilter struct {
-	Type   *HolderType
-	Status *HolderStatus
-}
-
 type HolderChanges struct {
 	Name     *string
 	Status   *HolderStatus
@@ -48,9 +42,7 @@ type HolderChanges struct {
 
 type HolderRepository interface {
 	CreateHolder(ctx context.Context, holder Holder) (Holder, error)
-	GetHolder(ctx context.Context, id ids.UUID) (Holder, error)
 	LockHolder(ctx context.Context, id ids.UUID) (Holder, error)
-	ListHolders(ctx context.Context, filter HolderFilter, req page.Request) ([]Holder, error)
 	UpdateHolder(ctx context.Context, holder Holder) (Holder, error)
 }
 

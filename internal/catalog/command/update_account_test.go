@@ -7,7 +7,6 @@ import (
 	"github.com/kumi-labs/kumi-core/go/clock"
 	"github.com/kumi-labs/kumi-core/go/errs"
 	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-core/go/page"
 
 	"github.com/kumi-labs/core-kura/internal/catalog/domain"
 )
@@ -34,16 +33,8 @@ func (f *fakeCatalog) CreateAccount(_ context.Context, account domain.Account) (
 	return account, nil
 }
 
-func (f *fakeCatalog) GetAccount(context.Context, ids.UUID) (domain.Account, error) {
-	return f.account, nil
-}
-
 func (f *fakeCatalog) LockAccount(context.Context, ids.UUID) (domain.Account, error) {
 	return f.account, nil
-}
-
-func (f *fakeCatalog) ListAccounts(context.Context, domain.AccountFilter, page.Request) ([]domain.Account, error) {
-	return []domain.Account{f.account}, nil
 }
 
 func (f *fakeCatalog) UpdateAccount(_ context.Context, account domain.Account) (domain.Account, error) {

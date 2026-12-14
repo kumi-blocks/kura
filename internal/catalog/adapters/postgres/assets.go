@@ -2,11 +2,9 @@ package postgres
 
 import (
 	"context"
-	"errors"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/kumi-labs/kumi-core/go/errs"
-	"github.com/kumi-labs/kumi-core/go/page"
 
 	"github.com/kumi-labs/core-kura/internal/catalog/domain"
 )
@@ -29,36 +27,6 @@ func (s *Store) CreateAsset(ctx context.Context, asset domain.Asset) (domain.Ass
 		return err
 	})
 	return created, err
-}
-
-func (s *Store) GetAsset(ctx context.Context, code string) (domain.Asset, error) {
-	var asset domain.Asset
-	err := s.runOperation(ctx, "get_asset", func(ctx context.Context, tx pgx.Tx) error {
-		var err error
-		asset, err = scanAsset(tx.QueryRow(ctx, "SELECT "+assetColumns+" FROM assets WHERE code = $1", code))
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errs.Newf(errs.NotFound, "asset %s not found", code)
-		}
-		return err
-	})
-	return asset, err
-}
-
-func (s *Store) ListAssets(ctx context.Context, req page.Request) ([]domain.Asset, error) {
-	var result []domain.Asset
-	err := s.runOperation(ctx, "list_assets", func(ctx context.Context, tx pgx.Tx) error {
-		rows, err := tx.Query(ctx,
-			`SELECT `+assetColumns+` FROM assets
-			 WHERE ($1::uuid IS NULL OR id < $1)
-			 ORDER BY id DESC LIMIT $2`,
-			readAfterID(req), req.FetchLimit())
-		if err != nil {
-			return err
-		}
-		result, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Asset, error) { return scanAsset(row) })
-		return err
-	})
-	return result, err
 }
 
 func scanAsset(row pgx.Row) (domain.Asset, error) {

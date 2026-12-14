@@ -6,7 +6,6 @@ import (
 
 	"github.com/kumi-labs/kumi-core/go/clock"
 	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-core/go/page"
 
 	"github.com/kumi-labs/core-kura/internal/holders/domain"
 )
@@ -32,16 +31,8 @@ func (f *fakeHolders) CreateHolder(_ context.Context, holder domain.Holder) (dom
 	return holder, nil
 }
 
-func (f *fakeHolders) GetHolder(context.Context, ids.UUID) (domain.Holder, error) {
-	return f.holder, nil
-}
-
 func (f *fakeHolders) LockHolder(context.Context, ids.UUID) (domain.Holder, error) {
 	return f.holder, nil
-}
-
-func (f *fakeHolders) ListHolders(context.Context, domain.HolderFilter, page.Request) ([]domain.Holder, error) {
-	return []domain.Holder{f.holder}, nil
 }
 
 func (f *fakeHolders) UpdateHolder(_ context.Context, holder domain.Holder) (domain.Holder, error) {

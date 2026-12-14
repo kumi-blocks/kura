@@ -11,7 +11,6 @@ import (
 	feespg "github.com/kumi-labs/core-kura/internal/fees/adapters/postgres"
 	"github.com/kumi-labs/core-kura/internal/fees/command"
 	"github.com/kumi-labs/core-kura/internal/fees/httpapi"
-	"github.com/kumi-labs/core-kura/internal/fees/query"
 )
 
 func NewFeeRoutes(db *pgstore.DB, logger *slog.Logger) *httpapi.FeeRoutes {
@@ -20,6 +19,5 @@ func NewFeeRoutes(db *pgstore.DB, logger *slog.Logger) *httpapi.FeeRoutes {
 	return httpapi.NewFeeRoutes(httpapi.FeeUseCases{
 		PutFeePackage:        command.NewPutFeePackage(store, store, store, generator),
 		DeactivateFeePackage: command.NewDeactivateFeePackage(store, store, store, generator),
-		GetFeePackage:        query.NewGetFeePackage(store),
 	}, logger)
 }

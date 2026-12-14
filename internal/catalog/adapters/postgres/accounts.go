@@ -7,7 +7,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/kumi-labs/kumi-core/go/errs"
 	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-core/go/page"
 
 	"github.com/kumi-labs/core-kura/internal/catalog/domain"
 	"github.com/kumi-labs/core-kura/internal/holders/holdersapi"
@@ -41,10 +40,6 @@ func (s *Store) CreateAccount(ctx context.Context, account domain.Account) (doma
 	return created, err
 }
 
-func (s *Store) GetAccount(ctx context.Context, id ids.UUID) (domain.Account, error) {
-	return s.selectAccount(ctx, "get_account", "SELECT "+accountColumns+" FROM accounts WHERE id = $1", id)
-}
-
 func (s *Store) LockAccount(ctx context.Context, id ids.UUID) (domain.Account, error) {
 	return s.selectAccount(ctx, "lock_account", "SELECT "+accountColumns+" FROM accounts WHERE id = $1 FOR UPDATE", id)
 }
@@ -60,27 +55,6 @@ func (s *Store) selectAccount(ctx context.Context, operation, query string, id i
 		return err
 	})
 	return account, err
-}
-
-func (s *Store) ListAccounts(ctx context.Context, filter domain.AccountFilter, req page.Request) ([]domain.Account, error) {
-	var result []domain.Account
-	err := s.runOperation(ctx, "list_accounts", func(ctx context.Context, tx pgx.Tx) error {
-		rows, err := tx.Query(ctx,
-			`SELECT `+accountColumns+` FROM accounts
-			 WHERE ($1::uuid IS NULL OR id < $1)
-			   AND ($2::uuid IS NULL OR ledger_id = $2)
-			   AND ($3::text IS NULL OR external_id = $3)
-			   AND ($4::text IS NULL OR alias = $4)
-			   AND ($5::uuid IS NULL OR holder_id = $5)
-			 ORDER BY id DESC LIMIT $6`,
-			readAfterID(req), filter.LedgerID, filter.ExternalID, filter.Alias, filter.HolderID, req.FetchLimit())
-		if err != nil {
-			return err
-		}
-		result, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Account, error) { return scanAccount(row) })
-		return err
-	})
-	return result, err
 }
 
 func (s *Store) UpdateAccount(ctx context.Context, account domain.Account) (domain.Account, error) {

@@ -11,7 +11,7 @@ Binário do bloco Kura (ledger, fees, titulares). Um binário, quatro deployment
 | `core-kura-partitions-worker` | `worker` | `KURA_WORKERS=partitions` | cria as partições mensais à frente do relógio ([Partições mensais](#partições-mensais)) |
 | `core-kura-provisioner-worker` | `worker` | `KURA_WORKERS=provisioner` | prepara tenant novo pedido pelo Hashira ([Tenants pelo Hashira](#tenants-pelo-hashira-kum-14)) |
 
-Os padrões são `write` e `relay`. No contrato, todo GET é `x-kumi-surface: query` e todo outro método é `write`; o `make api-lint` (alvo `api-surfaces`) e a leitura do contrato no boot recusam um contrato fora dessa regra. É ela que deixa o Envoy rotear só pelo método: GET em `/ledger/` vai para a query-api, o resto para a ledger-api (KUM-67). Até o Envoy rotear assim, a ledger-api sem a superfície `query` ainda responde os GET de catálogo, titulares e tarifas a partir do banco de escrita (`bootstrap.WriteOnlyServer`); eles saem num PR seguinte, depois que o Envoy novo estiver no ar.
+Os padrões são `write` e `relay`. No contrato, todo GET é `x-kumi-surface: query` e todo outro método é `write`; o `make api-lint` (alvo `api-surfaces`) e a leitura do contrato no boot recusam um contrato fora dessa regra. É ela que deixa o Envoy rotear só pelo método: GET em `/ledger/` vai para a query-api, o resto para a ledger-api (KUM-67).
 
 `make build`, `make test`, `make test-integration`, `make lint`, `make run`.
 

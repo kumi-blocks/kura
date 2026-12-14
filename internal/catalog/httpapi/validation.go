@@ -4,8 +4,6 @@ import (
 	"net/http"
 	"regexp"
 
-	"github.com/kumi-labs/kumi-core/go/errs"
-
 	"github.com/kumi-labs/core-kura/internal/platform/httpkit"
 )
 
@@ -18,8 +16,4 @@ func readPathAssetCode(r *http.Request) (string, error) {
 	code := r.PathValue("asset")
 	problems.CheckPattern("asset", code, httpkit.AssetCodePattern)
 	return code, problems.ToError()
-}
-
-func isProjectionBehind(err error) bool {
-	return errs.HasCode(err, errs.Conflict)
 }

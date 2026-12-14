@@ -6,7 +6,6 @@ import (
 
 	"github.com/kumi-labs/kumi-core/go/errs"
 	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-core/go/page"
 )
 
 const AggregateAccount = "account"
@@ -41,13 +40,6 @@ type Account struct {
 	CreatedAt      time.Time
 }
 
-type AccountFilter struct {
-	LedgerID   *ids.UUID
-	ExternalID *string
-	Alias      *string
-	HolderID   *ids.UUID
-}
-
 type AccountChanges struct {
 	Name     *string
 	Status   *AccountStatus
@@ -66,15 +58,8 @@ func (h AccountHoldings) IsEmpty() bool {
 
 type AccountRepository interface {
 	CreateAccount(ctx context.Context, account Account) (Account, error)
-	GetAccount(ctx context.Context, id ids.UUID) (Account, error)
 	LockAccount(ctx context.Context, id ids.UUID) (Account, error)
-	ListAccounts(ctx context.Context, filter AccountFilter, req page.Request) ([]Account, error)
 	UpdateAccount(ctx context.Context, account Account) (Account, error)
-}
-
-// HolderRegistry answers whether a holder exists; a missing one is a not found error.
-type HolderRegistry interface {
-	CheckHolderExists(ctx context.Context, id ids.UUID) error
 }
 
 type AccountHoldingsReader interface {

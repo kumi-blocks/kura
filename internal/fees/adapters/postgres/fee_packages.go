@@ -21,9 +21,6 @@ const (
 	selectLatestFeePackage = `SELECT ` + feePackageColumns + ` FROM fee_packages
 WHERE ledger_id = $1 AND route_code = $2
 ORDER BY version DESC LIMIT 1`
-
-	selectFeePackageVersion = `SELECT ` + feePackageColumns + ` FROM fee_packages
-WHERE ledger_id = $1 AND route_code = $2 AND version = $3`
 )
 
 type storedFeeAccount struct {
@@ -90,27 +87,6 @@ func (s *Store) LockLatestFeePackage(ctx context.Context, ledgerID ids.UUID, rou
 		return err
 	})
 	return pkg, found, err
-}
-
-func (s *Store) GetFeePackage(ctx context.Context, ledgerID ids.UUID, routeCode string) (domain.FeePackage, error) {
-	return s.readFeePackage(ctx, "get_fee_package", selectLatestFeePackage, routeCode, ledgerID, routeCode)
-}
-
-func (s *Store) GetFeePackageVersion(ctx context.Context, ledgerID ids.UUID, routeCode string, version int64) (domain.FeePackage, error) {
-	return s.readFeePackage(ctx, "get_fee_package_version", selectFeePackageVersion, fmt.Sprintf("%s version %d", routeCode, version), ledgerID, routeCode, version)
-}
-
-func (s *Store) readFeePackage(ctx context.Context, operation, query, name string, args ...any) (domain.FeePackage, error) {
-	var pkg domain.FeePackage
-	err := s.runOperation(ctx, operation, func(ctx context.Context, tx pgx.Tx) error {
-		var err error
-		pkg, err = scanFeePackage(tx.QueryRow(ctx, query, args...))
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errs.Newf(errs.NotFound, "fee package of route %s not found", name)
-		}
-		return err
-	})
-	return pkg, err
 }
 
 func (s *Store) LoadLatestRoute(ctx context.Context, ledgerID ids.UUID, routeCode string) (catalogapi.Route, error) {

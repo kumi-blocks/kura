@@ -7,7 +7,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/kumi-labs/kumi-core/go/errs"
-	"github.com/kumi-labs/kumi-core/go/page"
 	pgstore "github.com/kumi-labs/kumi-store/go/postgres"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
@@ -83,11 +82,4 @@ func nonNilMetadata(metadata map[string]string) map[string]string {
 		return map[string]string{}
 	}
 	return metadata
-}
-
-func readAfterID(req page.Request) any {
-	if req.After == nil {
-		return nil
-	}
-	return req.After.ID
 }

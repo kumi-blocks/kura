@@ -9,7 +9,6 @@ import (
 
 	"github.com/kumi-labs/kumi-core/go/errs"
 	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-core/go/page"
 )
 
 const (
@@ -78,9 +77,6 @@ type RouteDraft struct {
 type RouteRepository interface {
 	InsertRoute(ctx context.Context, route Route) (Route, error)
 	LockLatestRoute(ctx context.Context, ledgerID ids.UUID, code string) (Route, error)
-	GetRoute(ctx context.Context, ledgerID ids.UUID, code string) (Route, error)
-	GetRouteVersion(ctx context.Context, ledgerID ids.UUID, code string, version int64) (Route, error)
-	ListRoutes(ctx context.Context, ledgerID ids.UUID, req page.Request) ([]Route, error)
 	CheckRouteReferences(ctx context.Context, ledgerID ids.UUID, accountIDs []ids.UUID, assets []string) error
 }
 

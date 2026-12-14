@@ -12,7 +12,6 @@ import (
 	"github.com/kumi-labs/core-kura/internal/fees/command"
 	"github.com/kumi-labs/core-kura/internal/fees/contract"
 	"github.com/kumi-labs/core-kura/internal/fees/domain"
-	"github.com/kumi-labs/core-kura/internal/fees/query"
 	"github.com/kumi-labs/core-kura/internal/platform/contractkit"
 	"github.com/kumi-labs/core-kura/internal/platform/httpkit"
 )
@@ -62,40 +61,6 @@ func (f *FeeRoutes) deactivateFeePackage(w http.ResponseWriter, r *http.Request)
 		return err
 	}
 	pkg, err := f.useCases.DeactivateFeePackage.Execute(r.Context(), command.DeactivateFeePackageInput{LedgerID: ledgerID, RouteCode: routeCode})
-	if err != nil {
-		return err
-	}
-	return f.respond(r.Context(), w, http.StatusOK, contract.ToFeePackage(pkg))
-}
-
-func (f *FeeRoutes) getFeePackage(w http.ResponseWriter, r *http.Request) error {
-	ledgerID, routeCode, err := readFeePath(r)
-	if err != nil {
-		return err
-	}
-	minVersion, err := httpkit.ReadMinVersion(r)
-	if err != nil {
-		return err
-	}
-	pkg, err := f.useCases.GetFeePackage.Execute(r.Context(), query.GetFeePackageInput{LedgerID: ledgerID, RouteCode: routeCode, MinVersion: minVersion})
-	if err != nil {
-		return err
-	}
-	return f.respond(r.Context(), w, http.StatusOK, contract.ToFeePackage(pkg))
-}
-
-func (f *FeeRoutes) getFeePackageVersion(w http.ResponseWriter, r *http.Request) error {
-	ledgerID, routeCode, err := readFeePath(r)
-	if err != nil {
-		return err
-	}
-	version, err := strconv.ParseInt(r.PathValue("fee_version"), 10, 64)
-	if err != nil || version < 1 {
-		var problems httpkit.FieldErrors
-		problems.Add("fee_version", "must be a positive integer")
-		return problems.ToError()
-	}
-	pkg, err := f.useCases.GetFeePackage.Execute(r.Context(), query.GetFeePackageInput{LedgerID: ledgerID, RouteCode: routeCode, Version: version})
 	if err != nil {
 		return err
 	}

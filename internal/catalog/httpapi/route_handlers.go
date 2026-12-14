@@ -8,12 +8,10 @@ import (
 
 	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
 	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-core/go/page"
 
 	"github.com/kumi-labs/core-kura/internal/catalog/command"
 	"github.com/kumi-labs/core-kura/internal/catalog/contract"
 	"github.com/kumi-labs/core-kura/internal/catalog/domain"
-	"github.com/kumi-labs/core-kura/internal/catalog/query"
 	"github.com/kumi-labs/core-kura/internal/platform/contractkit"
 
 	"github.com/kumi-labs/core-kura/internal/platform/httpkit"
@@ -88,60 +86,6 @@ func (c *CatalogRoutes) deactivateRoute(w http.ResponseWriter, r *http.Request) 
 		return err
 	}
 	return c.respond(r.Context(), w, http.StatusOK, contract.ToRoute(route))
-}
-
-func (c *CatalogRoutes) getRoute(w http.ResponseWriter, r *http.Request) error {
-	ledgerID, code, err := readRoutePath(r)
-	if err != nil {
-		return err
-	}
-	minVersion, err := httpkit.ReadMinVersion(r)
-	if err != nil {
-		return err
-	}
-	route, err := c.useCases.GetRoute.Execute(r.Context(), query.GetRouteInput{LedgerID: ledgerID, Code: code, MinVersion: minVersion})
-	if err != nil {
-		return err
-	}
-	return c.respond(r.Context(), w, http.StatusOK, contract.ToRoute(route))
-}
-
-func (c *CatalogRoutes) getRouteVersion(w http.ResponseWriter, r *http.Request) error {
-	ledgerID, code, err := readRoutePath(r)
-	if err != nil {
-		return err
-	}
-	version, err := strconv.ParseInt(r.PathValue("route_version"), 10, 64)
-	if err != nil || version < 1 {
-		var problems httpkit.FieldErrors
-		problems.Add("route_version", "must be a positive integer")
-		return problems.ToError()
-	}
-	route, err := c.useCases.GetRoute.Execute(r.Context(), query.GetRouteInput{LedgerID: ledgerID, Code: code, Version: version})
-	if err != nil {
-		return err
-	}
-	return c.respond(r.Context(), w, http.StatusOK, contract.ToRoute(route))
-}
-
-func (c *CatalogRoutes) listRoutes(w http.ResponseWriter, r *http.Request) error {
-	ledgerID, err := httpkit.ReadPathID(r, "ledger_id")
-	if err != nil {
-		return err
-	}
-	req, err := page.ParseQuery(r.URL.Query(), page.Filters{"ledger_id": ledgerID.String()})
-	if err != nil {
-		return err
-	}
-	result, err := c.useCases.ListRoutes.Execute(r.Context(), query.ListRoutesInput{LedgerID: ledgerID, Request: req})
-	if err != nil {
-		return err
-	}
-	list := ledgerrest.RouteList{Data: make([]ledgerrest.Route, 0, len(result.Items)), Page: contractkit.ToPage(result.Info())}
-	for _, route := range result.Items {
-		list.Data = append(list.Data, contract.ToRoute(route))
-	}
-	return c.respond(r.Context(), w, http.StatusOK, list)
 }
 
 func readRoutePath(r *http.Request) (ids.UUID, string, error) {
