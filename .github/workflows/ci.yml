@@ -1,0 +1,32 @@
+name: ci
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    uses: kumi-labs/kumi-tools/.github/workflows/go-ci.yml@develop
+    with:
+      setup-buf: true
+      integration-targets: '["test-integration", "test-invariants"]'
+    secrets: inherit
+
+  ci-ok:
+    if: always()
+    needs: [go]
+    runs-on: ubuntu-latest
+    steps:
+      - name: All CI jobs passed
+        env:
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: test "$FAILED" = false
