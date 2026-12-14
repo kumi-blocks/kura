@@ -86,10 +86,11 @@ func runMigrate(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	migrator, err := migrate.New(logger, migrate.Options{
-		DatabaseURL: cfg.resolveURL(),
-		AppRole:     cfg.AppRole,
-		Source:      migrations.FS,
-		BaseSchemas: bases,
+		DatabaseURL:        cfg.resolveURL(),
+		AppRole:            cfg.AppRole,
+		Source:             migrations.FS,
+		BaseSchemas:        bases,
+		IncludeProvisioned: true,
 	})
 	if err != nil {
 		return err

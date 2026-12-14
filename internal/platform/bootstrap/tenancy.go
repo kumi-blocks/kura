@@ -129,6 +129,15 @@ func addProvisioner(a *app.App, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	a.AddWorker(worker)
+	a.AddWorker(worker, tenantUpgrade{provisioner: provisioner})
 	return nil
 }
+
+// tenantUpgrade runs once when the provisioner worker starts; see Provisioner.UpgradeProvisioned.
+type tenantUpgrade struct {
+	provisioner *provision.Provisioner
+}
+
+func (u tenantUpgrade) Name() string { return "kura-tenant-upgrade" }
+
+func (u tenantUpgrade) Run(ctx context.Context) error { return u.provisioner.UpgradeProvisioned(ctx) }

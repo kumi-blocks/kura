@@ -162,7 +162,7 @@ Cada rota pode ter um pacote de tarifas por tenant (`PUT /v1/ledgers/{ledger_id}
 
 ## Banco
 
-Modelo no ADR-0005; migrações no ADR-0008. As migrações ficam em [`migrations/`](migrations/README.md), embutidas no binário, e rodam com `core-kura migrate up` (`make migrate`). `core-kura migrate status` (`make migrate-status`) mostra o estado por schema. A API não migra ao subir: no compose isso é o one-shot `core-kura-migrate`, com a mesma imagem.
+Modelo no ADR-0005; migrações no ADR-0008. As migrações ficam em [`migrations/`](migrations/README.md), embutidas no binário, e rodam com `core-kura migrate up` (`make migrate`). `core-kura migrate status` (`make migrate-status`) mostra o estado por schema. A API não migra ao subir: no compose isso é o one-shot `core-kura-migrate`, com a mesma imagem. O `migrate up` leva ao fim os tenants de `TENANCY_TENANTS` e também todo tenant que o provisioner marcou no banco (os criados pelo Hashira); ele não consulta o Hashira, então funciona com o Hashira fora do ar e no modo `single`. Execuções simultâneas no mesmo banco (job de deploy e provisioner) se revezam por um advisory lock do goose. Um schema com migrações do Kura sem marca e fora de `TENANCY_TENANTS` (provisionamento que falhou antes da marca) não é migrado: o `migrate up`/`status` registra um WARN `tenant schema is not marked, so it is not migrated` (ADR-0012, emenda do KUM-67).
 
 | Variável | Uso |
 |---|---|
@@ -193,7 +193,8 @@ Tenant novo, sem restart (ADR-0012):
 
 1. O Hashira publica `hashira.provisioning.requested.v1` em `hashira.provisioning.v1`. O worker `provisioner` (grupo `kura-provisioner`, `libs/kumi-tenancy/go/provisioning`) roda as mesmas migrações do `migrate up` só para o schema do placement (schemas, tabelas, RLS, grants), cria as partições do horizonte e marca o tenant no `<base>_ledger` (`COMMENT ON SCHEMA ... 'kumi.tenant_id=<id>'`). Um schema já marcado por outro tenant é recusado no passo `schema`.
 2. Responde `hashira.provisioning.completed.v1` (ou `.failed.v1` com `failed_step` e `error`) direto em `hashira.provisioning.replies.v1`, sem outbox. Pedido repetido responde de novo, igual.
-3. O relay e o worker de partições percorrem `TENANCY_TENANTS` mais os tenants marcados no banco. O relay procura tenant novo a cada `KURA_TENANT_SCAN_INTERVAL` e abre o laço dele; as partições, a cada execução.
+3. Cada deploy leva os tenants marcados à última migração: o `migrate up` do deploy os inclui e, ao subir, o worker `provisioner` roda o mesmo upgrade, para cobrir um tenant que a versão anterior provisionou depois que o job listou os tenants.
+4. O relay e o worker de partições percorrem `TENANCY_TENANTS` mais os tenants marcados no banco. O relay procura tenant novo a cada `KURA_TENANT_SCAN_INTERVAL` e abre o laço dele; as partições, a cada execução.
 
 ## Lado de leitura (KUM-27)
 

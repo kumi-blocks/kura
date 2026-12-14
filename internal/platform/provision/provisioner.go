@@ -68,6 +68,22 @@ func (p *Provisioner) Provision(ctx context.Context, tenant tenancy.Tenant, _ te
 	return append(done, provisioning.StepTopics), nil
 }
 
+// UpgradeProvisioned brings every tenant marked in the database to the latest migration. The worker runs it on
+// start, so a tenant the previous version provisioned during a deploy, after the migrate job listed the
+// tenants, is not left on an old version.
+func (p *Provisioner) UpgradeProvisioned(ctx context.Context) error {
+	migrator, err := migrate.New(p.logger, migrate.Options{
+		DatabaseURL:        p.opts.DatabaseURL,
+		AppRole:            p.opts.AppRole,
+		Source:             migrations.FS,
+		IncludeProvisioned: true,
+	})
+	if err != nil {
+		return err
+	}
+	return migrator.Up(ctx)
+}
+
 func (p *Provisioner) checkOwner(ctx context.Context, tenant tenancy.Tenant) error {
 	conn, err := pgx.ConnectConfig(ctx, p.config.Copy())
 	if err != nil {
