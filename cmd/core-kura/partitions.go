@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"text/tabwriter"
 
-	"github.com/caarlos0/env/v11"
+	"github.com/kumi-labs/kumi-runtime/go/config"
 	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
 
 	"github.com/kumi-labs/core-kura/internal/platform/partition"
@@ -32,7 +32,7 @@ func runPartitions(ctx context.Context, args []string, out io.Writer) error {
 	}
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	cfg, err := env.ParseAs[partitionsConfig]()
+	cfg, err := config.Load[partitionsConfig]()
 	if err != nil {
 		return fmt.Errorf("parse partitions config: %w", err)
 	}

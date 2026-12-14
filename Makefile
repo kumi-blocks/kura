@@ -32,9 +32,10 @@ lint: migrate-lint api-lint
 	go vet -tags integration ./...
 	golangci-lint run --build-tags integration ./...
 
+run migrate migrate-status: export KUMI_ENV ?= local
 run: build
-	AUTH_JWKS_URL=$${AUTH_JWKS_URL:-http://localhost:8085/.well-known/jwks.json} AUTH_ISSUER=$${AUTH_ISSUER:-http://dev-issuer:8085} AUTH_AUDIENCE=$${AUTH_AUDIENCE:-kura} \
-	RUN_MODE=$${RUN_MODE:-all} ./bin/core-kura
+	./bin/core-kura migrate up
+	./bin/core-kura
 
 migrate:
 	go run ./cmd/core-kura migrate up

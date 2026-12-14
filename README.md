@@ -64,7 +64,32 @@ Escopos (claim `scope`, separados por espaço), definidos em `internal/platform/
 
 Escrita não implica leitura: peça os dois quando precisar. Rota nova sem entrada na tabela responde 403; um teste compara a tabela com as operações do OpenAPI.
 
-Local: o compose sobe o `dev-issuer` (só dev, chave pública por construção) e `make token` na raiz emite um token. Com `make run`, suba antes o `dev-issuer` (`docker compose -f deploy/compose/compose.yaml --profile app up -d dev-issuer`).
+Local: o compose sobe o `dev-issuer` (só dev, chave pública por construção) e `make token` na raiz emite um token. Com `make run`, o Kura valida tokens do `dev-issuer` do ambiente de dev.
+
+## Perfis e `make run`
+
+O perfil vem de `KUMI_ENV` (`kumi-runtime`): `config/<perfil>.env` preenche o que o ambiente ainda não define, e variável de ambiente sempre vence.
+
+| Perfil | Onde roda | Arquivo |
+|---|---|---|
+| `local` | na sua máquina, com a infra do ambiente de dev (nenhum container local) | [`config/local.env`](config/local.env) |
+| `dev` | no cluster k3s de dev; o chart define `KUMI_ENV=dev` e sobrescreve o que precisar | [`config/dev.env`](config/dev.env) |
+| (vazio) | testes e compose: só variáveis de ambiente | - |
+
+```bash
+export KUMI_DEV_HOST=<host do ambiente de dev>
+```
+
+```bash
+make run
+```
+
+`make run` roda com `KUMI_ENV=local`: cria (se faltar) e migra o banco `kura_<usuário>` no Postgres de dev e sobe API (`write,query` em `:8120`, admin em `:8122`) e workers `relay`, `projector` e `partitions`. Não precisa de Docker.
+
+- **Isolamento:** `KUMI_DEV_USER` (padrão: o usuário do sistema, em minúsculas e só `[a-z0-9_]`) dá o banco `kura_<usuário>` e o sufixo `-<usuário>` nos consumer groups (`KAFKA_GROUP_SUFFIX`). O processo local nunca migra o banco do Kura implantado nem tira mensagens dos grupos dele.
+- **Tópicos são compartilhados:** os nomes dos tópicos fazem parte do contrato e vão gravados no outbox, então o local publica e consome nos mesmos `kura.*.v1` do dev. Os eventos de quem roda local chegam aos consumidores do dev (e vice-versa, no seu banco local); no ambiente de dev isso é aceitável e os consumidores deduplicam por id de evento.
+- **Portas** usadas em `${KUMI_DEV_HOST}`: Postgres `5432`, Redpanda (listener externo) `19092`, OTel Collector `4318`, Hashira `8100`, `dev-issuer` `8085`.
+- `make migrate` e `make migrate-status` também usam `KUMI_ENV=local` por padrão; `KUMI_ENV= make migrate` volta a usar só o ambiente.
 
 ## Execução
 
@@ -80,6 +105,7 @@ Local: o compose sobe o `dev-issuer` (só dev, chave pública por construção) 
 | `KAFKA_BROKERS` | obrigatória nos workers `relay` e `projector`, separada por vírgula |
 | `KURA_API_SURFACES` | `write` (padrão), `query` ou `write,query` |
 | `KURA_WORKERS` | `relay` (padrão), `projector`, `partitions`, `provisioner` ou uma lista deles |
+| `KAFKA_GROUP_SUFFIX` | sufixo dos consumer groups (`projector`, `provisioner`); só no perfil `local` |
 | `TENANCY_*` | ver abaixo |
 
 O worker roda um relay de outbox por tenant (`kumi-events`). Os tópicos precisam existir: o Kura não cria tópico. A imagem não tem shell: o healthcheck é `/core-kura healthcheck`, que consulta o `/readyz`.
@@ -141,6 +167,8 @@ Modelo no ADR-0005; migrações no ADR-0008. As migrações ficam em [`migration
 | Variável | Uso |
 |---|---|
 | `DATABASE_URL` | para o `migrate`: role que cria schema |
+| `DATABASE_MIGRATION_URL` | para o `migrate`: substitui `DATABASE_URL` (no perfil `local`, o dono `kumi` no banco `kura_<usuário>`) |
+| `DATABASE_CREATE_IF_MISSING` | `true` cria o banco de `DATABASE_MIGRATION_URL`/`DATABASE_URL` se faltar (só no perfil `local`) |
 | `DATABASE_APP_ROLE` | para o `migrate`: role que recebe os `GRANT` (opcional) |
 | `TENANCY_MODE` | `shared` (padrão) ou `single` |
 | `TENANCY_TENANTS` / `TENANCY_TENANTS_FILE` | `shared`: `<tenant_id>=<schema>,...` ou arquivo yaml |

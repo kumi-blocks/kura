@@ -11,9 +11,11 @@ import (
 
 type Config struct {
 	KafkaBrokers []string `env:"KAFKA_BROKERS"`
-	APISurfaces  []string `env:"KURA_API_SURFACES" envDefault:"write"`
-	Workers      []string `env:"KURA_WORKERS" envDefault:"relay"`
-	Database     postgres.Config
+	// KafkaGroupSuffix keeps a developer's local run out of the deployed service's consumer groups.
+	KafkaGroupSuffix string   `env:"KAFKA_GROUP_SUFFIX"`
+	APISurfaces      []string `env:"KURA_API_SURFACES" envDefault:"write"`
+	Workers          []string `env:"KURA_WORKERS" envDefault:"relay"`
+	Database         postgres.Config
 	// ReadDatabaseURL points the read side elsewhere (a replica or another cluster); empty means DATABASE_URL.
 	ReadDatabaseURL string `env:"READ_DATABASE_URL"`
 	Tenancy         tenancy.Config

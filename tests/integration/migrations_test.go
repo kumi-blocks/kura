@@ -252,3 +252,28 @@ func createEmptyDatabase(t *testing.T, name string) string {
 	}
 	return db.AdminURL
 }
+
+func TestEnsureDatabaseCreatesItOnce(t *testing.T) {
+	ctx := context.Background()
+	config, err := pgx.ParseConfig(shared.adminURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	url := strings.Replace(shared.adminURL, "/"+config.Database+"?", "/kura_ensure_test?", 1)
+	if url == shared.adminURL {
+		url = strings.Replace(shared.adminURL, "/"+config.Database, "/kura_ensure_test", 1)
+	}
+	created, err := migrate.EnsureDatabase(ctx, url)
+	if err != nil || !created {
+		t.Fatalf("first call: created=%v err=%v", created, err)
+	}
+	created, err = migrate.EnsureDatabase(ctx, url)
+	if err != nil || created {
+		t.Fatalf("second call: created=%v err=%v", created, err)
+	}
+	conn := connect(t, url)
+	var name string
+	if err := conn.QueryRow(ctx, "SELECT current_database()").Scan(&name); err != nil || name != "kura_ensure_test" {
+		t.Fatalf("connected to %q, err %v", name, err)
+	}
+}

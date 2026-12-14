@@ -92,8 +92,8 @@ github.com/kumi-labs/kumi-core/go v0.1.0 h1:63e3npK70QN0iqwCiTnhXNdJd3gvus2bRpHP
 github.com/kumi-labs/kumi-core/go v0.1.0/go.mod h1:fpxQYwdfuIEinTKgA7tFW5KXyZ0RgVTqUuSG8nLleb4=
 github.com/kumi-labs/kumi-events/go v0.1.0 h1:XngHowi/TgKqo+TH6T44pjirEQlFVc9/u3FWuKoDI54=
 github.com/kumi-labs/kumi-events/go v0.1.0/go.mod h1:uj6v3fkUn5FPt7FLly9SyLtZqgNFp+8/hAfXTRFv+Vw=
-github.com/kumi-labs/kumi-runtime/go v0.1.0 h1:IsXCZwoB9nZEH9zjC42reeo9yOLBTBWtKxhuZQzbAPM=
-github.com/kumi-labs/kumi-runtime/go v0.1.0/go.mod h1:fRjz0ewL9lYDf9T6cOdUk9T+54Qq7edrWWtowhHROHo=
+github.com/kumi-labs/kumi-runtime/go v0.2.0 h1:Z6N9dxpdLlo5m+u4h1oh/6a2hA3aoptZPVer4cuu+pI=
+github.com/kumi-labs/kumi-runtime/go v0.2.0/go.mod h1:fRjz0ewL9lYDf9T6cOdUk9T+54Qq7edrWWtowhHROHo=
 github.com/kumi-labs/kumi-store/go v0.1.0 h1:RCMQmxikolS5is3zvhlWdV8lg+k/NRdxQ731XeAbMD4=
 github.com/kumi-labs/kumi-store/go v0.1.0/go.mod h1:9Fl4558ZfUC8jQapOflyUxDLmE64DKPOr82IhsSOWuA=
 github.com/kumi-labs/kumi-tenancy/go v0.1.0 h1:DWa4sZMr1HbHswGcIj48CFJCHsYd58pf5RZvNwMdSTw=

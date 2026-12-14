@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"text/tabwriter"
 
-	"github.com/caarlos0/env/v11"
+	"github.com/kumi-labs/kumi-runtime/go/config"
 	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
 
 	"github.com/kumi-labs/core-kura/internal/platform/bootstrap"
@@ -24,9 +24,18 @@ const migrateUsage = "usage: core-kura migrate <up|status>"
 var version = "dev"
 
 type migrateConfig struct {
-	DatabaseURL string `env:"DATABASE_URL,notEmpty"`
-	AppRole     string `env:"DATABASE_APP_ROLE"`
-	Tenancy     tenancy.Config
+	DatabaseURL          string `env:"DATABASE_URL,notEmpty"`
+	MigrationDatabaseURL string `env:"DATABASE_MIGRATION_URL"`
+	CreateDatabase       bool   `env:"DATABASE_CREATE_IF_MISSING"`
+	AppRole              string `env:"DATABASE_APP_ROLE"`
+	Tenancy              tenancy.Config
+}
+
+func (c migrateConfig) resolveURL() string {
+	if c.MigrationDatabaseURL != "" {
+		return c.MigrationDatabaseURL
+	}
+	return c.DatabaseURL
 }
 
 func main() {
@@ -64,7 +73,7 @@ func runMigrate(ctx context.Context, args []string, out io.Writer) error {
 	}
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	cfg, err := env.ParseAs[migrateConfig]()
+	cfg, err := config.Load[migrateConfig]()
 	if err != nil {
 		return fmt.Errorf("parse migrate config: %w", err)
 	}
@@ -72,8 +81,12 @@ func runMigrate(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	migrator, err := migrate.New(slog.New(slog.NewJSONHandler(out, nil)), migrate.Options{
-		DatabaseURL: cfg.DatabaseURL,
+	logger := slog.New(slog.NewJSONHandler(out, nil))
+	if err = ensureDatabase(ctx, cfg, logger); err != nil {
+		return err
+	}
+	migrator, err := migrate.New(logger, migrate.Options{
+		DatabaseURL: cfg.resolveURL(),
 		AppRole:     cfg.AppRole,
 		Source:      migrations.FS,
 		BaseSchemas: bases,
@@ -89,6 +102,17 @@ func runMigrate(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	return writeStatus(out, statuses)
+}
+
+func ensureDatabase(ctx context.Context, cfg migrateConfig, logger *slog.Logger) error {
+	if !cfg.CreateDatabase {
+		return nil
+	}
+	created, err := migrate.EnsureDatabase(ctx, cfg.resolveURL())
+	if created {
+		logger.InfoContext(ctx, "database created")
+	}
+	return err
 }
 
 func writeStatus(out io.Writer, statuses []migrate.MigrationStatus) error {

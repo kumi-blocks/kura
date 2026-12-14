@@ -5,7 +5,6 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	github.com/caarlos0/env/v11 v11.4.2
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
@@ -13,7 +12,7 @@ require (
 	github.com/kumi-labs/kumi-auth/go v0.1.0
 	github.com/kumi-labs/kumi-core/go v0.1.0
 	github.com/kumi-labs/kumi-events/go v0.1.0
-	github.com/kumi-labs/kumi-runtime/go v0.1.0
+	github.com/kumi-labs/kumi-runtime/go v0.2.0
 	github.com/kumi-labs/kumi-store/go v0.1.0
 	github.com/kumi-labs/kumi-tenancy/go v0.1.0
 	github.com/kumi-labs/kumi-testkit/go v0.1.0
@@ -34,6 +33,7 @@ require (
 	github.com/Azure/go-ansiterm v0.0.0-20261006220739-8c912ac31dd4 // indirect
 	github.com/Microsoft/go-winio v0.6.4 // indirect
 	github.com/apapsch/go-jsonmerge/v2 v2.0.0 // indirect
+	github.com/caarlos0/env/v11 v11.4.2 // indirect
 	github.com/cenkalti/backoff/v4 v4.3.0 // indirect
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect

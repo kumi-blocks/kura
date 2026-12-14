@@ -205,7 +205,7 @@ func addWorkers(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases
 		}
 	}
 	if workers.Projector {
-		projector, err := NewProjectorConsumer(dbs.read, cfg.KafkaBrokers, resolver, a.Logger())
+		projector, err := NewProjectorConsumer(dbs.read, cfg.KafkaBrokers, cfg.KafkaGroupSuffix, resolver, a.Logger())
 		if err != nil {
 			closeAll()
 			return nil, err

@@ -15,5 +15,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 
 FROM gcr.io/distroless/static-debian12:nonroot AS service
 COPY --from=build /out/core-kura /core-kura
+COPY config /etc/kumi
+ENV KUMI_CONFIG_DIR=/etc/kumi
 EXPOSE 8080 8081
 ENTRYPOINT ["/core-kura"]

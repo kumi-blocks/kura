@@ -34,14 +34,14 @@ func NewQueryRoutes(readDB *pgstore.DB, logger *slog.Logger) *httpapi.QueryRoute
 	}, logger)
 }
 
-func NewProjectorConsumer(readDB *pgstore.DB, brokers []string, resolver tenancy.Resolver, logger *slog.Logger) (*consumer.Consumer, error) {
+func NewProjectorConsumer(readDB *pgstore.DB, brokers []string, groupSuffix string, resolver tenancy.Resolver, logger *slog.Logger) (*consumer.Consumer, error) {
 	store := projectionpg.NewStore(readDB)
 	p, err := projector.New(store, clock.System(), logger)
 	if err != nil {
 		return nil, err
 	}
 	return consumer.New(consumer.Config{
-		Name:    projector.ConsumerName,
+		Name:    projector.ConsumerName + groupSuffix,
 		Brokers: brokers,
 		Topics:  projector.Topics,
 		Tenants: resolver,

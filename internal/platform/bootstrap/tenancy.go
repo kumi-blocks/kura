@@ -11,6 +11,7 @@ import (
 	"github.com/kumi-labs/kumi-tenancy/go/provisioning"
 	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
 	tenantsrest "github.com/kumi-labs/platform-hashira/api/gen/go/tenants/v1/rest"
+	"github.com/twmb/franz-go/pkg/kgo"
 
 	"github.com/kumi-labs/core-kura/internal/platform/provision"
 	"github.com/kumi-labs/core-kura/internal/platform/registry"
@@ -120,7 +121,11 @@ func addProvisioner(a *app.App, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	worker, err := provisioning.NewWorker(provisioning.Config{Block: hashiraBlock, Brokers: cfg.KafkaBrokers, Source: eventSource, Logger: a.Logger()}, provisioner)
+	workerCfg := provisioning.Config{Block: hashiraBlock, Brokers: cfg.KafkaBrokers, Source: eventSource, Logger: a.Logger()}
+	if cfg.KafkaGroupSuffix != "" {
+		workerCfg.ClientOptions = []kgo.Opt{kgo.ConsumerGroup(hashiraBlock + "-provisioner" + cfg.KafkaGroupSuffix)}
+	}
+	worker, err := provisioning.NewWorker(workerCfg, provisioner)
 	if err != nil {
 		return err
 	}
