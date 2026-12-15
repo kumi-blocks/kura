@@ -28,7 +28,6 @@ O contrato do Kura mora aqui (ADR-0009): `api/openapi/kura-ledger.v1.yaml` (REST
 | `make api-generate` | numera os erros novos, gera `api/gen/go` e roda `go mod tidy` nele |
 | `make api-breaking` | compara proto, OpenAPI e erros com a última tag `v*` |
 | `make api-build` | compila o cliente Go e o Java |
-| `make api-release VERSION=X.Y.Z` | mostra as tags (`vX.Y.Z` e `api/gen/go/vX.Y.Z`) e o `bump` do `kumi-api-docs` |
 
 Erro novo: acrescente `{name, status, grpc, title}` no fim de `api/errors.yaml`, sem `code`, e rode `make api-generate`. O próximo `KURA-NNNN` é escrito no arquivo. Número lançado nunca muda. As regras e os alvos vêm do `kumi-apitools` na versão fixada em `APITOOLS_VERSION`.
 
@@ -392,3 +391,19 @@ A imagem busca os módulos privados com um token passado como secret do BuildKit
 ```bash
 GITHUB_TOKEN=$(gh auth token) docker build --secret id=github_token,env=GITHUB_TOKEN --target service -t kumi/core-kura:dev .
 ```
+
+## Release
+
+Abra um PR da `develop` para a `main` com o título `Release X.Y.Z` (ADR-0028, "Release" no README do `kumi-tools`).
+
+O job `release / version` confere a versão contra o contrato:
+- `make api-breaking` contra a última tag `v*`: uma quebra exige major, ou minor enquanto a versão for 0.x;
+- mudança em `api/` exige pelo menos minor;
+- nenhum `go.mod` pode usar pseudo-versão de lib da `kumi-labs`.
+
+No merge, sem passo manual, a esteira:
+- cria as tags `vX.Y.Z` e `api/gen/go/vX.Y.Z` e a release do GitHub;
+- marca a imagem `ghcr.io/kumi-labs/core-kura` da `develop` com `X.Y.Z`;
+- grava a versão em `environments/release/core-kura/image.yaml` no `kumi-gitops`;
+- abre no `kumi-api-docs` o PR do contrato do bloco `kura`.
+
