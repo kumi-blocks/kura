@@ -32,4 +32,8 @@ type Config struct {
 	// ProvisionerDatabaseURL is an admin role that creates tenant schemas, used only by the provisioner worker.
 	ProvisionerDatabaseURL string `env:"KURA_PROVISIONER_DATABASE_URL"`
 	AppRole                string `env:"DATABASE_APP_ROLE" envDefault:"kura_app"`
+	// HoldExpiryInterval is how often the holds worker looks for pending holds past their deadline in each tenant.
+	HoldExpiryInterval time.Duration `env:"KURA_HOLD_EXPIRY_INTERVAL" envDefault:"5s"`
+	// HoldExpiryBatch caps the holds one tenant expires per tick, so one tenant does not hold the loop.
+	HoldExpiryBatch int `env:"KURA_HOLD_EXPIRY_BATCH" envDefault:"500"`
 }

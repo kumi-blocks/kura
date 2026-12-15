@@ -22,6 +22,13 @@ const (
 	HoldStatusCanceled  HoldStatus = "canceled"
 )
 
+type HoldCancelReason string
+
+const (
+	HoldCancelRequested HoldCancelReason = "requested"
+	HoldCancelExpired   HoldCancelReason = "expired"
+)
+
 type HoldRequest struct {
 	LedgerID    ids.UUID
 	AccountID   ids.UUID
@@ -59,6 +66,7 @@ type Hold struct {
 	Amount          int64
 	CommittedAmount int64
 	Status          HoldStatus
+	CancelReason    HoldCancelReason
 	ExternalID      string
 	Description     string
 	Metadata        map[string]string
@@ -105,6 +113,13 @@ func (h Hold) MeasureCommit(account PostingAccount, legs []Leg) (int64, error) {
 		return 0, errs.Newf(ErrCommitExceedsHold, "Commit takes %d and the hold has %d.", committed, h.Amount)
 	}
 	return committed, nil
+}
+
+// Cancel settles the hold as canceled for reason.
+func (h Hold) Cancel(reason HoldCancelReason, now time.Time, balanceVersion int64) Hold {
+	canceled := h.Settle(HoldStatusCanceled, now, balanceVersion)
+	canceled.CancelReason = reason
+	return canceled
 }
 
 func (h Hold) Settle(status HoldStatus, now time.Time, balanceVersion int64) Hold {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -202,6 +203,30 @@ func (t *fakeTx) LockHold(_ context.Context, holdID ids.UUID) (domain.Hold, erro
 		return domain.Hold{}, errs.New(errs.NotFound, "")
 	}
 	return hold, nil
+}
+
+func (t *fakeTx) LockNextExpiredHold(_ context.Context, now time.Time, skip []ids.UUID) (domain.Hold, bool, error) {
+	var next domain.Hold
+	found := false
+	for _, hold := range t.store.holds {
+		if hold.Status != domain.HoldStatusPending || !hold.IsExpired(now) || slices.Contains(skip, hold.ID) {
+			continue
+		}
+		if !found || hold.ExpiresAt.Before(*next.ExpiresAt) {
+			next, found = hold, true
+		}
+	}
+	return next, found, nil
+}
+
+func (t *fakeTx) ReadOldestExpiry(_ context.Context, now time.Time) (*time.Time, error) {
+	var oldest *time.Time
+	for _, hold := range t.store.holds {
+		if hold.Status == domain.HoldStatusPending && hold.IsExpired(now) && (oldest == nil || hold.ExpiresAt.Before(*oldest)) {
+			oldest = hold.ExpiresAt
+		}
+	}
+	return oldest, nil
 }
 
 func (t *fakeTx) InsertHold(_ context.Context, hold domain.Hold) error {

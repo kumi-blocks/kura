@@ -1,0 +1,120 @@
+package expiry
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/kumi-labs/kumi-core/go/clock"
+	"github.com/kumi-labs/kumi-core/go/ids"
+	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	"github.com/kumi-labs/core-kura/internal/ledger/command"
+	"github.com/kumi-labs/core-kura/internal/ledger/domain"
+)
+
+var now = time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+
+type stubStore struct {
+	oldest  *time.Time
+	readErr error
+	tenant  tenancy.Tenant
+}
+
+func (s *stubStore) RunInTx(ctx context.Context, fn func(ctx context.Context, tx domain.PostingTx) error) error {
+	s.tenant, _ = tenancy.FromContext(ctx)
+	return fn(ctx, stubTx{store: s})
+}
+
+type stubTx struct {
+	domain.PostingTx
+	store *stubStore
+}
+
+func (stubTx) LockNextExpiredHold(context.Context, time.Time, []ids.UUID) (domain.Hold, bool, error) {
+	return domain.Hold{}, false, nil
+}
+
+func (t stubTx) ReadOldestExpiry(context.Context, time.Time) (*time.Time, error) {
+	return t.store.oldest, t.store.readErr
+}
+
+func newRunner(t *testing.T, store *stubStore) (*Runner, *sdkmetric.ManualReader) {
+	t.Helper()
+	reader := sdkmetric.NewManualReader()
+	recorder, err := NewMetricRecorder(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := clock.NewFake(now)
+	runner, err := NewRunner(Options{Expire: command.NewExpireHolds(store, c), Batch: 10, Recorder: recorder, Clock: c, Logger: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return runner, reader
+}
+
+func readGauges(t *testing.T, reader *sdkmetric.ManualReader) map[string]float64 {
+	t.Helper()
+	var data metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &data); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]float64{}
+	for _, scope := range data.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			switch g := m.Data.(type) {
+			case metricdata.Gauge[float64]:
+				got[m.Name] = g.DataPoints[0].Value
+			case metricdata.Gauge[int64]:
+				got[m.Name] = float64(g.DataPoints[0].Value)
+			}
+		}
+	}
+	return got
+}
+
+func TestExpireTenantRecordsOverdueAndSuccessInTheTenant(t *testing.T) {
+	oldest := now.Add(-90 * time.Second)
+	store := &stubStore{oldest: &oldest}
+	runner, reader := newRunner(t, store)
+	tenant := tenancy.Tenant{ID: ids.NewV7(), Resources: tenancy.Resources{Schema: "acme"}}
+
+	if err := runner.ExpireTenant(context.Background(), tenant); err != nil {
+		t.Fatal(err)
+	}
+
+	if store.tenant.ID != tenant.ID {
+		t.Fatalf("ran in tenant %s, want %s", store.tenant.ID, tenant.ID)
+	}
+	gauges := readGauges(t, reader)
+	if gauges[overdueMetricName] != 90 || gauges[lastSuccessMetricName] != float64(now.Unix()) {
+		t.Fatalf("gauges %v, want overdue 90 and last success %d", gauges, now.Unix())
+	}
+}
+
+func TestExpireTenantReturnsTheErrorWithoutRecordingSuccess(t *testing.T) {
+	runner, reader := newRunner(t, &stubStore{readErr: errors.New("database down")})
+
+	if err := runner.ExpireTenant(context.Background(), tenancy.Tenant{ID: ids.NewV7(), Resources: tenancy.Resources{Schema: "acme"}}); err == nil {
+		t.Fatal("want the store error")
+	}
+	if _, recorded := readGauges(t, reader)[lastSuccessMetricName]; recorded {
+		t.Fatal("success recorded for a failed run")
+	}
+}
+
+func TestNewRunnerRefusesIncompleteOptions(t *testing.T) {
+	if _, err := NewRunner(Options{}); err == nil {
+		t.Fatal("want an error without dependencies")
+	}
+	c := clock.NewFake(now)
+	recorder, _ := NewMetricRecorder(nil)
+	if _, err := NewRunner(Options{Expire: command.NewExpireHolds(&stubStore{}, c), Recorder: recorder, Clock: c, Logger: slog.New(slog.DiscardHandler)}); err == nil {
+		t.Fatal("want an error for batch 0")
+	}
+}

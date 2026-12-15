@@ -62,7 +62,7 @@ $(SQUAWK):
 	chmod +x $@.tmp
 	mv $@.tmp $@
 
-APITOOLS_VERSION := 0.1.0
+APITOOLS_VERSION := 0.1.1
 APITOOLS_REPO ?= https://github.com/kumi-labs/kumi-tools.git
 APITOOLS_CACHE := $(HOME)/.cache/kumi/tools/apitools-$(APITOOLS_VERSION)
 APITOOLS_DIR ?= $(or $(wildcard ../../tools/kumi-apitools),$(APITOOLS_CACHE)/kumi-apitools)

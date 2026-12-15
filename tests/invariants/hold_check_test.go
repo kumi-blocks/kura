@@ -34,6 +34,11 @@ FROM holds h
 LEFT JOIN transactions t ON t.hold_id = h.id
 GROUP BY h.id, h.status`
 
+	queryCancelReasons = `SELECT id::text, status, coalesce(cancel_reason, '-'), expires_at IS NOT NULL AND settled_at < expires_at
+FROM holds
+WHERE (status = 'canceled') <> (cancel_reason IS NOT NULL)
+    OR (cancel_reason = 'expired' AND (expires_at IS NULL OR settled_at < expires_at))`
+
 	queryOnHoldChains = `SELECT account_id::text || '/' || asset_code || '/' || balance_key, on_hold_before, on_hold_after, balance_version
 FROM operations ORDER BY account_id, asset_code, balance_key, balance_version`
 )
@@ -43,6 +48,7 @@ var holdChecks = []func(context.Context, pgx.Tx) ([]string, error){
 	checkCommitsWithinHolds,
 	checkOneSettlementPerHold,
 	checkOnHoldChains,
+	checkCancelReasons,
 }
 
 func checkOnHoldMatchesPendingHolds(ctx context.Context, tx pgx.Tx) ([]string, error) {
@@ -75,6 +81,18 @@ func checkOneSettlementPerHold(ctx context.Context, tx pgx.Tx) ([]string, error)
 			return fmt.Sprintf("hold %s is %s with %d creations, %d commits and %d cancels", hold, status, created, commits, cancels), nil
 		}
 		return "", nil
+	})
+}
+
+func checkCancelReasons(ctx context.Context, tx pgx.Tx) ([]string, error) {
+	return collectRows(ctx, tx, queryCancelReasons, func(rows pgx.Rows) (string, error) {
+		var hold, status, reason string
+		var early bool
+		err := rows.Scan(&hold, &status, &reason, &early)
+		if early {
+			return fmt.Sprintf("hold %s expired before its deadline", hold), err
+		}
+		return fmt.Sprintf("hold %s is %s with cancel_reason %s", hold, status, reason), err
 	})
 }
 

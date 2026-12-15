@@ -230,6 +230,57 @@ func (HoldStatus) EnumDescriptor() ([]byte, []int) {
 	return file_kumi_kura_ledger_v1_ledger_proto_rawDescGZIP(), []int{3}
 }
 
+type HoldCancelReason int32
+
+const (
+	HoldCancelReason_HOLD_CANCEL_REASON_UNSPECIFIED HoldCancelReason = 0
+	// Canceled by the cancel call.
+	HoldCancelReason_HOLD_CANCEL_REASON_REQUESTED HoldCancelReason = 1
+	// Canceled by the system at expires_at.
+	HoldCancelReason_HOLD_CANCEL_REASON_EXPIRED HoldCancelReason = 2
+)
+
+// Enum value maps for HoldCancelReason.
+var (
+	HoldCancelReason_name = map[int32]string{
+		0: "HOLD_CANCEL_REASON_UNSPECIFIED",
+		1: "HOLD_CANCEL_REASON_REQUESTED",
+		2: "HOLD_CANCEL_REASON_EXPIRED",
+	}
+	HoldCancelReason_value = map[string]int32{
+		"HOLD_CANCEL_REASON_UNSPECIFIED": 0,
+		"HOLD_CANCEL_REASON_REQUESTED":   1,
+		"HOLD_CANCEL_REASON_EXPIRED":     2,
+	}
+)
+
+func (x HoldCancelReason) Enum() *HoldCancelReason {
+	p := new(HoldCancelReason)
+	*p = x
+	return p
+}
+
+func (x HoldCancelReason) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (HoldCancelReason) Descriptor() protoreflect.EnumDescriptor {
+	return file_kumi_kura_ledger_v1_ledger_proto_enumTypes[4].Descriptor()
+}
+
+func (HoldCancelReason) Type() protoreflect.EnumType {
+	return &file_kumi_kura_ledger_v1_ledger_proto_enumTypes[4]
+}
+
+func (x HoldCancelReason) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use HoldCancelReason.Descriptor instead.
+func (HoldCancelReason) EnumDescriptor() ([]byte, []int) {
+	return file_kumi_kura_ledger_v1_ledger_proto_rawDescGZIP(), []int{4}
+}
+
 type Money struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Integer amount in the asset's minor unit; the scale comes from the asset catalog.
@@ -658,8 +709,10 @@ type Hold struct {
 	// Amount taken by the commit; zero while pending or when canceled.
 	CommittedAmount int64                  `protobuf:"varint,15,opt,name=committed_amount,json=committedAmount,proto3" json:"committed_amount,omitempty"`
 	ExpiresAt       *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Set only when status is CANCELED.
+	CancelReason  HoldCancelReason `protobuf:"varint,17,opt,name=cancel_reason,json=cancelReason,proto3,enum=kumi.kura.ledger.v1.HoldCancelReason" json:"cancel_reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Hold) Reset() {
@@ -802,6 +855,13 @@ func (x *Hold) GetExpiresAt() *timestamppb.Timestamp {
 		return x.ExpiresAt
 	}
 	return nil
+}
+
+func (x *Hold) GetCancelReason() HoldCancelReason {
+	if x != nil {
+		return x.CancelReason
+	}
+	return HoldCancelReason_HOLD_CANCEL_REASON_UNSPECIFIED
 }
 
 type PostTransactionRequest struct {
@@ -1509,7 +1569,7 @@ const file_kumi_kura_ledger_v1_ledger_proto_rawDesc = "" +
 	"\rroute_version\x18\x10 \x01(\x03R\frouteVersion\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe9\x05\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb5\x06\n" +
 	"\x04Hold\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tledger_id\x18\x02 \x01(\tR\bledgerId\x12\x1d\n" +
@@ -1533,7 +1593,8 @@ const file_kumi_kura_ledger_v1_ledger_proto_rawDesc = "" +
 	"balanceKey\x12)\n" +
 	"\x10committed_amount\x18\x0f \x01(\x03R\x0fcommittedAmount\x129\n" +
 	"\n" +
-	"expires_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x1a;\n" +
+	"expires_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12J\n" +
+	"\rcancel_reason\x18\x11 \x01(\x0e2%.kumi.kura.ledger.v1.HoldCancelReasonR\fcancelReason\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x84\x05\n" +
@@ -1632,7 +1693,11 @@ const file_kumi_kura_ledger_v1_ledger_proto_rawDesc = "" +
 	"\x17HOLD_STATUS_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13HOLD_STATUS_PENDING\x10\x01\x12\x19\n" +
 	"\x15HOLD_STATUS_COMMITTED\x10\x02\x12\x18\n" +
-	"\x14HOLD_STATUS_CANCELED\x10\x032\x9a\x03\n" +
+	"\x14HOLD_STATUS_CANCELED\x10\x03*x\n" +
+	"\x10HoldCancelReason\x12\"\n" +
+	"\x1eHOLD_CANCEL_REASON_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cHOLD_CANCEL_REASON_REQUESTED\x10\x01\x12\x1e\n" +
+	"\x1aHOLD_CANCEL_REASON_EXPIRED\x10\x022\x9a\x03\n" +
 	"\rLedgerService\x12l\n" +
 	"\x0fPostTransaction\x12+.kumi.kura.ledger.v1.PostTransactionRequest\x1a,.kumi.kura.ledger.v1.PostTransactionResponse\x12]\n" +
 	"\n" +
@@ -1655,78 +1720,80 @@ func file_kumi_kura_ledger_v1_ledger_proto_rawDescGZIP() []byte {
 	return file_kumi_kura_ledger_v1_ledger_proto_rawDescData
 }
 
-var file_kumi_kura_ledger_v1_ledger_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_kumi_kura_ledger_v1_ledger_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
 var file_kumi_kura_ledger_v1_ledger_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_kumi_kura_ledger_v1_ledger_proto_goTypes = []any{
 	(Direction)(0),                  // 0: kumi.kura.ledger.v1.Direction
 	(EntryKind)(0),                  // 1: kumi.kura.ledger.v1.EntryKind
 	(TransactionType)(0),            // 2: kumi.kura.ledger.v1.TransactionType
 	(HoldStatus)(0),                 // 3: kumi.kura.ledger.v1.HoldStatus
-	(*Money)(nil),                   // 4: kumi.kura.ledger.v1.Money
-	(*Leg)(nil),                     // 5: kumi.kura.ledger.v1.Leg
-	(*Entry)(nil),                   // 6: kumi.kura.ledger.v1.Entry
-	(*Transaction)(nil),             // 7: kumi.kura.ledger.v1.Transaction
-	(*Hold)(nil),                    // 8: kumi.kura.ledger.v1.Hold
-	(*PostTransactionRequest)(nil),  // 9: kumi.kura.ledger.v1.PostTransactionRequest
-	(*PostTransactionResponse)(nil), // 10: kumi.kura.ledger.v1.PostTransactionResponse
-	(*CreateHoldRequest)(nil),       // 11: kumi.kura.ledger.v1.CreateHoldRequest
-	(*CreateHoldResponse)(nil),      // 12: kumi.kura.ledger.v1.CreateHoldResponse
-	(*CommitHoldRequest)(nil),       // 13: kumi.kura.ledger.v1.CommitHoldRequest
-	(*CommitHoldResponse)(nil),      // 14: kumi.kura.ledger.v1.CommitHoldResponse
-	(*CancelHoldRequest)(nil),       // 15: kumi.kura.ledger.v1.CancelHoldRequest
-	(*CancelHoldResponse)(nil),      // 16: kumi.kura.ledger.v1.CancelHoldResponse
-	nil,                             // 17: kumi.kura.ledger.v1.Transaction.MetadataEntry
-	nil,                             // 18: kumi.kura.ledger.v1.Hold.MetadataEntry
-	nil,                             // 19: kumi.kura.ledger.v1.PostTransactionRequest.MetadataEntry
-	nil,                             // 20: kumi.kura.ledger.v1.PostTransactionRequest.AccountsEntry
-	nil,                             // 21: kumi.kura.ledger.v1.CreateHoldRequest.MetadataEntry
-	nil,                             // 22: kumi.kura.ledger.v1.CommitHoldRequest.MetadataEntry
-	nil,                             // 23: kumi.kura.ledger.v1.CommitHoldRequest.AccountsEntry
-	(*timestamppb.Timestamp)(nil),   // 24: google.protobuf.Timestamp
+	(HoldCancelReason)(0),           // 4: kumi.kura.ledger.v1.HoldCancelReason
+	(*Money)(nil),                   // 5: kumi.kura.ledger.v1.Money
+	(*Leg)(nil),                     // 6: kumi.kura.ledger.v1.Leg
+	(*Entry)(nil),                   // 7: kumi.kura.ledger.v1.Entry
+	(*Transaction)(nil),             // 8: kumi.kura.ledger.v1.Transaction
+	(*Hold)(nil),                    // 9: kumi.kura.ledger.v1.Hold
+	(*PostTransactionRequest)(nil),  // 10: kumi.kura.ledger.v1.PostTransactionRequest
+	(*PostTransactionResponse)(nil), // 11: kumi.kura.ledger.v1.PostTransactionResponse
+	(*CreateHoldRequest)(nil),       // 12: kumi.kura.ledger.v1.CreateHoldRequest
+	(*CreateHoldResponse)(nil),      // 13: kumi.kura.ledger.v1.CreateHoldResponse
+	(*CommitHoldRequest)(nil),       // 14: kumi.kura.ledger.v1.CommitHoldRequest
+	(*CommitHoldResponse)(nil),      // 15: kumi.kura.ledger.v1.CommitHoldResponse
+	(*CancelHoldRequest)(nil),       // 16: kumi.kura.ledger.v1.CancelHoldRequest
+	(*CancelHoldResponse)(nil),      // 17: kumi.kura.ledger.v1.CancelHoldResponse
+	nil,                             // 18: kumi.kura.ledger.v1.Transaction.MetadataEntry
+	nil,                             // 19: kumi.kura.ledger.v1.Hold.MetadataEntry
+	nil,                             // 20: kumi.kura.ledger.v1.PostTransactionRequest.MetadataEntry
+	nil,                             // 21: kumi.kura.ledger.v1.PostTransactionRequest.AccountsEntry
+	nil,                             // 22: kumi.kura.ledger.v1.CreateHoldRequest.MetadataEntry
+	nil,                             // 23: kumi.kura.ledger.v1.CommitHoldRequest.MetadataEntry
+	nil,                             // 24: kumi.kura.ledger.v1.CommitHoldRequest.AccountsEntry
+	(*timestamppb.Timestamp)(nil),   // 25: google.protobuf.Timestamp
 }
 var file_kumi_kura_ledger_v1_ledger_proto_depIdxs = []int32{
 	0,  // 0: kumi.kura.ledger.v1.Leg.direction:type_name -> kumi.kura.ledger.v1.Direction
-	4,  // 1: kumi.kura.ledger.v1.Leg.money:type_name -> kumi.kura.ledger.v1.Money
+	5,  // 1: kumi.kura.ledger.v1.Leg.money:type_name -> kumi.kura.ledger.v1.Money
 	0,  // 2: kumi.kura.ledger.v1.Entry.direction:type_name -> kumi.kura.ledger.v1.Direction
-	4,  // 3: kumi.kura.ledger.v1.Entry.money:type_name -> kumi.kura.ledger.v1.Money
+	5,  // 3: kumi.kura.ledger.v1.Entry.money:type_name -> kumi.kura.ledger.v1.Money
 	1,  // 4: kumi.kura.ledger.v1.Entry.kind:type_name -> kumi.kura.ledger.v1.EntryKind
 	2,  // 5: kumi.kura.ledger.v1.Transaction.type:type_name -> kumi.kura.ledger.v1.TransactionType
-	6,  // 6: kumi.kura.ledger.v1.Transaction.entries:type_name -> kumi.kura.ledger.v1.Entry
-	17, // 7: kumi.kura.ledger.v1.Transaction.metadata:type_name -> kumi.kura.ledger.v1.Transaction.MetadataEntry
-	24, // 8: kumi.kura.ledger.v1.Transaction.created_at:type_name -> google.protobuf.Timestamp
-	4,  // 9: kumi.kura.ledger.v1.Hold.money:type_name -> kumi.kura.ledger.v1.Money
+	7,  // 6: kumi.kura.ledger.v1.Transaction.entries:type_name -> kumi.kura.ledger.v1.Entry
+	18, // 7: kumi.kura.ledger.v1.Transaction.metadata:type_name -> kumi.kura.ledger.v1.Transaction.MetadataEntry
+	25, // 8: kumi.kura.ledger.v1.Transaction.created_at:type_name -> google.protobuf.Timestamp
+	5,  // 9: kumi.kura.ledger.v1.Hold.money:type_name -> kumi.kura.ledger.v1.Money
 	3,  // 10: kumi.kura.ledger.v1.Hold.status:type_name -> kumi.kura.ledger.v1.HoldStatus
-	18, // 11: kumi.kura.ledger.v1.Hold.metadata:type_name -> kumi.kura.ledger.v1.Hold.MetadataEntry
-	24, // 12: kumi.kura.ledger.v1.Hold.created_at:type_name -> google.protobuf.Timestamp
-	24, // 13: kumi.kura.ledger.v1.Hold.settled_at:type_name -> google.protobuf.Timestamp
-	24, // 14: kumi.kura.ledger.v1.Hold.expires_at:type_name -> google.protobuf.Timestamp
-	5,  // 15: kumi.kura.ledger.v1.PostTransactionRequest.legs:type_name -> kumi.kura.ledger.v1.Leg
-	19, // 16: kumi.kura.ledger.v1.PostTransactionRequest.metadata:type_name -> kumi.kura.ledger.v1.PostTransactionRequest.MetadataEntry
-	20, // 17: kumi.kura.ledger.v1.PostTransactionRequest.accounts:type_name -> kumi.kura.ledger.v1.PostTransactionRequest.AccountsEntry
-	7,  // 18: kumi.kura.ledger.v1.PostTransactionResponse.transaction:type_name -> kumi.kura.ledger.v1.Transaction
-	4,  // 19: kumi.kura.ledger.v1.CreateHoldRequest.money:type_name -> kumi.kura.ledger.v1.Money
-	21, // 20: kumi.kura.ledger.v1.CreateHoldRequest.metadata:type_name -> kumi.kura.ledger.v1.CreateHoldRequest.MetadataEntry
-	24, // 21: kumi.kura.ledger.v1.CreateHoldRequest.expires_at:type_name -> google.protobuf.Timestamp
-	8,  // 22: kumi.kura.ledger.v1.CreateHoldResponse.hold:type_name -> kumi.kura.ledger.v1.Hold
-	5,  // 23: kumi.kura.ledger.v1.CommitHoldRequest.legs:type_name -> kumi.kura.ledger.v1.Leg
-	22, // 24: kumi.kura.ledger.v1.CommitHoldRequest.metadata:type_name -> kumi.kura.ledger.v1.CommitHoldRequest.MetadataEntry
-	23, // 25: kumi.kura.ledger.v1.CommitHoldRequest.accounts:type_name -> kumi.kura.ledger.v1.CommitHoldRequest.AccountsEntry
-	8,  // 26: kumi.kura.ledger.v1.CommitHoldResponse.hold:type_name -> kumi.kura.ledger.v1.Hold
-	7,  // 27: kumi.kura.ledger.v1.CommitHoldResponse.transaction:type_name -> kumi.kura.ledger.v1.Transaction
-	8,  // 28: kumi.kura.ledger.v1.CancelHoldResponse.hold:type_name -> kumi.kura.ledger.v1.Hold
-	9,  // 29: kumi.kura.ledger.v1.LedgerService.PostTransaction:input_type -> kumi.kura.ledger.v1.PostTransactionRequest
-	11, // 30: kumi.kura.ledger.v1.LedgerService.CreateHold:input_type -> kumi.kura.ledger.v1.CreateHoldRequest
-	13, // 31: kumi.kura.ledger.v1.LedgerService.CommitHold:input_type -> kumi.kura.ledger.v1.CommitHoldRequest
-	15, // 32: kumi.kura.ledger.v1.LedgerService.CancelHold:input_type -> kumi.kura.ledger.v1.CancelHoldRequest
-	10, // 33: kumi.kura.ledger.v1.LedgerService.PostTransaction:output_type -> kumi.kura.ledger.v1.PostTransactionResponse
-	12, // 34: kumi.kura.ledger.v1.LedgerService.CreateHold:output_type -> kumi.kura.ledger.v1.CreateHoldResponse
-	14, // 35: kumi.kura.ledger.v1.LedgerService.CommitHold:output_type -> kumi.kura.ledger.v1.CommitHoldResponse
-	16, // 36: kumi.kura.ledger.v1.LedgerService.CancelHold:output_type -> kumi.kura.ledger.v1.CancelHoldResponse
-	33, // [33:37] is the sub-list for method output_type
-	29, // [29:33] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	19, // 11: kumi.kura.ledger.v1.Hold.metadata:type_name -> kumi.kura.ledger.v1.Hold.MetadataEntry
+	25, // 12: kumi.kura.ledger.v1.Hold.created_at:type_name -> google.protobuf.Timestamp
+	25, // 13: kumi.kura.ledger.v1.Hold.settled_at:type_name -> google.protobuf.Timestamp
+	25, // 14: kumi.kura.ledger.v1.Hold.expires_at:type_name -> google.protobuf.Timestamp
+	4,  // 15: kumi.kura.ledger.v1.Hold.cancel_reason:type_name -> kumi.kura.ledger.v1.HoldCancelReason
+	6,  // 16: kumi.kura.ledger.v1.PostTransactionRequest.legs:type_name -> kumi.kura.ledger.v1.Leg
+	20, // 17: kumi.kura.ledger.v1.PostTransactionRequest.metadata:type_name -> kumi.kura.ledger.v1.PostTransactionRequest.MetadataEntry
+	21, // 18: kumi.kura.ledger.v1.PostTransactionRequest.accounts:type_name -> kumi.kura.ledger.v1.PostTransactionRequest.AccountsEntry
+	8,  // 19: kumi.kura.ledger.v1.PostTransactionResponse.transaction:type_name -> kumi.kura.ledger.v1.Transaction
+	5,  // 20: kumi.kura.ledger.v1.CreateHoldRequest.money:type_name -> kumi.kura.ledger.v1.Money
+	22, // 21: kumi.kura.ledger.v1.CreateHoldRequest.metadata:type_name -> kumi.kura.ledger.v1.CreateHoldRequest.MetadataEntry
+	25, // 22: kumi.kura.ledger.v1.CreateHoldRequest.expires_at:type_name -> google.protobuf.Timestamp
+	9,  // 23: kumi.kura.ledger.v1.CreateHoldResponse.hold:type_name -> kumi.kura.ledger.v1.Hold
+	6,  // 24: kumi.kura.ledger.v1.CommitHoldRequest.legs:type_name -> kumi.kura.ledger.v1.Leg
+	23, // 25: kumi.kura.ledger.v1.CommitHoldRequest.metadata:type_name -> kumi.kura.ledger.v1.CommitHoldRequest.MetadataEntry
+	24, // 26: kumi.kura.ledger.v1.CommitHoldRequest.accounts:type_name -> kumi.kura.ledger.v1.CommitHoldRequest.AccountsEntry
+	9,  // 27: kumi.kura.ledger.v1.CommitHoldResponse.hold:type_name -> kumi.kura.ledger.v1.Hold
+	8,  // 28: kumi.kura.ledger.v1.CommitHoldResponse.transaction:type_name -> kumi.kura.ledger.v1.Transaction
+	9,  // 29: kumi.kura.ledger.v1.CancelHoldResponse.hold:type_name -> kumi.kura.ledger.v1.Hold
+	10, // 30: kumi.kura.ledger.v1.LedgerService.PostTransaction:input_type -> kumi.kura.ledger.v1.PostTransactionRequest
+	12, // 31: kumi.kura.ledger.v1.LedgerService.CreateHold:input_type -> kumi.kura.ledger.v1.CreateHoldRequest
+	14, // 32: kumi.kura.ledger.v1.LedgerService.CommitHold:input_type -> kumi.kura.ledger.v1.CommitHoldRequest
+	16, // 33: kumi.kura.ledger.v1.LedgerService.CancelHold:input_type -> kumi.kura.ledger.v1.CancelHoldRequest
+	11, // 34: kumi.kura.ledger.v1.LedgerService.PostTransaction:output_type -> kumi.kura.ledger.v1.PostTransactionResponse
+	13, // 35: kumi.kura.ledger.v1.LedgerService.CreateHold:output_type -> kumi.kura.ledger.v1.CreateHoldResponse
+	15, // 36: kumi.kura.ledger.v1.LedgerService.CommitHold:output_type -> kumi.kura.ledger.v1.CommitHoldResponse
+	17, // 37: kumi.kura.ledger.v1.LedgerService.CancelHold:output_type -> kumi.kura.ledger.v1.CancelHoldResponse
+	34, // [34:38] is the sub-list for method output_type
+	30, // [30:34] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_kumi_kura_ledger_v1_ledger_proto_init() }
@@ -1739,7 +1806,7 @@ func file_kumi_kura_ledger_v1_ledger_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kumi_kura_ledger_v1_ledger_proto_rawDesc), len(file_kumi_kura_ledger_v1_ledger_proto_rawDesc)),
-			NumEnums:      4,
+			NumEnums:      5,
 			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,

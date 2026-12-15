@@ -178,6 +178,9 @@ func TestCancelReleasesAndReplays(t *testing.T) {
 		t.Fatalf("balance after cancel: %+v", b)
 	}
 	second, err := f.cancel.Execute(context.Background(), in)
+	if first.Hold.CancelReason != domain.HoldCancelRequested {
+		t.Fatalf("cancel reason %q, want requested", first.Hold.CancelReason)
+	}
 	if err != nil || !second.Replayed || second.Hold.Version != first.Hold.Version || second.Hold.Status != domain.HoldStatusCanceled {
 		t.Fatalf("replay: %+v %v", second, err)
 	}
@@ -196,8 +199,8 @@ func TestCommitOfExpiredHoldCancelsIt(t *testing.T) {
 	if !errs.HasCode(err, domain.ErrHoldAlreadySettled) {
 		t.Fatalf("got %v, want KURA-0003", err)
 	}
-	if got := f.store.holds[hold.ID]; got.Status != domain.HoldStatusCanceled {
-		t.Fatalf("expired hold is %s, want canceled", got.Status)
+	if got := f.store.holds[hold.ID]; got.Status != domain.HoldStatusCanceled || got.CancelReason != domain.HoldCancelExpired {
+		t.Fatalf("expired hold is %s (%q), want canceled (expired)", got.Status, got.CancelReason)
 	}
 	if b := f.store.balances[f.ref(f.payer)]; b.OnHold != 0 || b.Posted != 1000 {
 		t.Fatalf("balance after expiry: %+v", b)

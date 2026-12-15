@@ -1,6 +1,6 @@
 # core-kura
 
-Binário do bloco Kura (ledger, fees, titulares). Um binário, quatro deployments (ADR-0004); `RUN_MODE=all` com os dois seletores completos serve para dev e BYOC pequeno.
+Binário do bloco Kura (ledger, fees, titulares). Um binário, vários deployments (ADR-0004); `RUN_MODE=all` com os dois seletores completos serve para dev e BYOC pequeno.
 
 | Deployment | `RUN_MODE` | Seletor | O que roda |
 |---|---|---|---|
@@ -8,6 +8,7 @@ Binário do bloco Kura (ledger, fees, titulares). Um binário, quatro deployment
 | `core-kura-query-api` | `api` | `KURA_API_SURFACES=query` | rotas `query` do contrato (todo GET), lidas do `<base>_read` |
 | `core-kura-outbox-worker` | `worker` | `KURA_WORKERS=relay` | relay da outbox de cada tenant para o Redpanda |
 | `core-kura-projector-worker` | `worker` | `KURA_WORKERS=projector` | projetor: consome os tópicos e grava o `<base>_read` |
+| `core-kura-holds-worker` | `worker` | `KURA_WORKERS=holds` | cancela os holds vencidos e devolve o saldo ([Expiração de holds](#expiração-de-holds)) |
 | `core-kura-partitions-worker` | `worker` | `KURA_WORKERS=partitions` | cria as partições mensais à frente do relógio ([Partições mensais](#partições-mensais)) |
 | `core-kura-provisioner-worker` | `worker` | `KURA_WORKERS=provisioner` | prepara tenant novo pedido pelo Hashira ([Tenants pelo Hashira](#tenants-pelo-hashira-kum-14)) |
 
@@ -116,7 +117,7 @@ O worker roda um relay de outbox por tenant (`kumi-events`). Os tópicos precisa
 |---|---|
 | `kura.ledger.v1`, `kura.asset.v1`, `kura.account.v1`, `kura.balance_key.v1` | catálogo |
 | `kura.transaction.v1` | lançamentos: `kura.transaction.created.v1`, `kura.transaction.reversed.v1` |
-| `kura.hold.v1` | holds: `kura.hold.created.v1`, `kura.hold.committed.v1`, `kura.hold.canceled.v1` |
+| `kura.hold.v1` | holds: `kura.hold.created.v1`, `kura.hold.committed.v1`, `kura.hold.canceled.v1` (cancel pedido), `kura.hold.expired.v1` (cancelado no prazo; `status = canceled`, `cancel_reason = expired`) |
 | `kura.fee_package.v1` | pacotes de tarifa: `kura.fee_package.created.v1`, `kura.fee_package.updated.v1`, `kura.fee_package.deactivated.v1` |
 | `kura.route.v1` | rotas: `kura.route.created.v1`, `kura.route.updated.v1`, `kura.route.deactivated.v1` |
 | `kura.holder.v1` | titulares: `kura.holder.created.v1`, `kura.holder.updated.v1` |
@@ -133,9 +134,28 @@ No compose, `make up-app` sobe o modo `shared` com os tenants `tenant_acme` e `t
 
 - Lock em ordem fixa: hold (`FOR UPDATE`), contas (`FOR SHARE`, por id), saldos (`FOR UPDATE`, por conta, asset e chave). Um lançamento comum não trava hold, então não há ciclo com ele.
 - Criar e cancelar gravam uma transação interna (`hold`, `hold_cancel`) e uma operation sem entry, com `on_hold_before/after` e a versão do saldo. O commit soma a liberação na operation da primeira perna sobre o saldo reservado.
-- Hold com `expires_at` vencido e ainda `pending`: commit ou cancel o cancelam na hora, publicam `kura.hold.canceled.v1` e respondem `KURA-0003`. A varredura automática é do KUM-42.
+- Hold cancelado tem `cancel_reason`: `requested` (pelo `POST .../cancel`) ou `expired` (no prazo). A coluna `holds.cancel_reason` guarda o motivo na verdade (migrações `ledger/00004` e `00005`); holds cancelados antes dela ficam sem motivo.
+- Hold com `expires_at` vencido e ainda `pending`: commit ou cancel o cancelam na hora com `cancel_reason = expired`, publicam `kura.hold.expired.v1` e respondem `KURA-0003`. Sem chamada, o worker `holds` faz o mesmo ([Expiração de holds](#expiração-de-holds)).
 - O commit publica também `kura.transaction.created.v1` da transação `hold_commit`.
 - Commit por rota: `route_code` + `amount` (+ `route_version`, `accounts`) no lugar de `legs`, resolvido na mesma transação depois do lock do hold. As pernas da rota que levam o `amount` no sentido que diminui o saldo reservado (mesmo asset e balance_key) consomem o hold: o `account_param` delas que faltar em `accounts` recebe a conta do hold. Sem nenhuma dessas pernas na conta do hold, ou rota em outro asset, é `KURA-0022`. Taxa que debita a conta do hold sai do valor reservado (e conta para o limite `KURA-0012`); taxa em outra conta sai dela.
+
+## Expiração de holds
+
+O worker `KURA_WORKERS=holds` (ADR-0018) roda um loop por tenant (estáticos mais os marcados no banco; tenant novo entra sem reiniciar, a cada `KURA_TENANT_SCAN_INTERVAL`). A cada `KURA_HOLD_EXPIRY_INTERVAL`, o loop pega um hold `pending` com `expires_at <= agora` por vez, com `FOR UPDATE SKIP LOCKED`, e o cancela pelo mesmo caminho do `POST /v1/holds/{hold_id}/cancel`, numa transação própria, até não sobrar nenhum ou chegar a `KURA_HOLD_EXPIRY_BATCH`.
+
+- Commit ou cancel em andamento travam o hold antes; o worker pula esse hold e quem chegou primeiro liquida. O saldo só muda na transação que viu o hold `pending` com a linha travada, então volta uma vez só.
+- Tudo está no banco: se o processo morre no meio, a transação volta atrás e a próxima volta (deste ou de outro processo) pega o hold. Duas réplicas não colidem.
+- Um hold que falha (erro no log com `hold_id`) é pulado na rodada e tentado de novo na próxima; os outros seguem.
+
+| Variável | Uso |
+|---|---|
+| `KURA_HOLD_EXPIRY_INTERVAL` | intervalo entre rodadas de cada tenant, padrão `5s` |
+| `KURA_HOLD_EXPIRY_BATCH` | máximo de holds por tenant por rodada, padrão 500 |
+
+Métricas (OTLP), por `db_schema`: `kura_holds_expired_total`, `kura_hold_expiry_overdue_seconds` (há quanto tempo venceu o hold mais antigo ainda `pending`; 0 sem nenhum) e `kura_hold_expiry_last_success_timestamp_seconds`. Alertas em `deploy/observability/prometheus/rules/kura-holds.yaml`:
+
+- `KuraHoldExpiryOverdue` (atraso acima de 60s por 5m): veja no log do `core-kura-holds-worker` o `expire hold failed` com o `hold_id`. Erro de conta ou saldo do hold é bug: abra card com o `hold_id`. Banco fora do ar some sozinho quando ele volta.
+- `KuraHoldExpiryStale` (nenhuma rodada sem erro em 10 minutos, ou métrica ausente): o worker parou, não sobe ou não alcança o banco. Confira o pod e o `DATABASE_URL`.
 
 ## Tarifas (KUM-25)
 

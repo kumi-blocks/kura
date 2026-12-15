@@ -163,7 +163,7 @@ func (uc *CancelHold) Execute(ctx context.Context, in CancelHoldInput) (out Hold
 		if hold.IsExpired(uc.keeper.readNow()) {
 			return uc.keeper.expireHold(ctx, tx, hold)
 		}
-		canceled, cancelErr := uc.keeper.cancelHold(ctx, tx, hold)
+		canceled, cancelErr := uc.keeper.cancelHold(ctx, tx, hold, domain.HoldCancelRequested)
 		return canceled, nil, cancelErr
 	})
 	return HoldOutput{Hold: hold, Replayed: replayed}, err

@@ -1642,8 +1642,11 @@ paths:
       summary: Reserve an amount of an account
       description: |
         Moves the amount from `available` to `on_hold`. The hold starts `pending`. With
-        `expires_at`, a hold still pending at that time is canceled by the system, and
-        committing it is `KURA-0003`.
+        `expires_at`, a hold still pending at that time is canceled by the system with
+        `cancel_reason: expired` and its amount goes back to `available`, usually within
+        seconds after `expires_at`. A commit or cancel at or after `expires_at` is always
+        refused with `KURA-0003`, even before the system has canceled the hold. Reads may
+        still show the hold `pending` until the read model catches up (see `min_version`).
       x-kumi-surface: write
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0006, KUMI-0007, KUMI-0008, KUMI-0009, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015, KURA-0001, KURA-0002, KURA-0008, KURA-0009, KURA-0013, KURA-0014, KURA-0016]
       parameters:
@@ -2232,6 +2235,10 @@ components:
     HoldStatus:
       type: string
       enum: [pending, committed, canceled]
+    HoldCancelReason:
+      type: string
+      enum: [requested, expired]
+      description: "`requested`: canceled by `POST /v1/holds/{hold_id}/cancel`. `expired`: canceled by the system at `expires_at`."
     AccountStatus:
       type: string
       enum: [active, blocked, closed]
@@ -2924,6 +2931,9 @@ components:
           $ref: "#/components/schemas/Amount"
           description: Amount taken by the commit; zero while pending or when canceled
         status: {$ref: "#/components/schemas/HoldStatus"}
+        cancel_reason:
+          $ref: "#/components/schemas/HoldCancelReason"
+          description: Why the hold was canceled. Present only when `status` is `canceled`; absent on holds canceled before this field existed.
         external_id: {$ref: "#/components/schemas/ExternalId"}
         description: {$ref: "#/components/schemas/Description"}
         transaction_id:

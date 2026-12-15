@@ -23,6 +23,10 @@ func ToHold(h domain.Hold) ledgerrest.Hold {
 		CreatedAt:       contractkit.ToTimestamp(h.CreatedAt),
 		Metadata:        contractkit.ToMetadata(h.Metadata),
 	}
+	if h.CancelReason != "" {
+		reason := ledgerrest.HoldCancelReason(h.CancelReason)
+		out.CancelReason = &reason
+	}
 	if h.ExternalID != "" {
 		out.ExternalId = &h.ExternalID
 	}

@@ -76,6 +76,14 @@ func TestParseHoldEventMovesOnHold(t *testing.T) {
 	}
 }
 
+func TestParseExpiredHoldEventReleasesOnHold(t *testing.T) {
+	expired := `{"id":"01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0b","ledger_id":"01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01","account_id":"01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03","amount":"20000","asset":"BRL","balance_key":"default","committed_amount":"0","version":2,"created_at":"2026-12-13T18:55:54.079Z","status":"canceled","cancel_reason":"expired","balance_version":8,"settled_at":"2026-12-13T19:00:00Z"}`
+	event, err := ParseHoldEvent([]byte(expired))
+	if err != nil || event.Change.OnHoldDelta != -20000 || event.Change.ChangedAt.Hour() != 19 || string(event.Hold.Body) != expired {
+		t.Fatalf("expired hold event: %+v, %v", event, err)
+	}
+}
+
 func TestParseOverdraftLimitEvent(t *testing.T) {
 	limit, err := ParseOverdraftLimitEvent([]byte(`{"account_id":"01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03","asset":"BRL","balance_key":"default","overdraft_limit":"500"}`), 4)
 	if err != nil {

@@ -104,6 +104,8 @@ type PostingTx interface {
 	SaveTransaction(ctx context.Context, transaction Transaction, balances []Balance) error
 	PublishTransactionCreated(ctx context.Context, transaction Transaction) error
 	LockHold(ctx context.Context, holdID ids.UUID) (Hold, error)
+	LockNextExpiredHold(ctx context.Context, now time.Time, skip []ids.UUID) (Hold, bool, error)
+	ReadOldestExpiry(ctx context.Context, now time.Time) (*time.Time, error)
 	InsertHold(ctx context.Context, hold Hold) error
 	UpdateHold(ctx context.Context, hold Hold) error
 	PublishHoldEvent(ctx context.Context, hold Hold) error

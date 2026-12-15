@@ -69,7 +69,7 @@ type selection struct {
 }
 
 func (s selection) usesWriteDB() bool {
-	return (s.api && s.surfaces.Write) || (s.worker && s.workers.Relay)
+	return (s.api && s.surfaces.Write) || (s.worker && (s.workers.Relay || s.workers.Holds))
 }
 
 func (s selection) usesReadDB() bool {
@@ -181,10 +181,8 @@ func addWorkers(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases
 	if (workers.Relay || workers.Projector || workers.Provisioner) && len(cfg.KafkaBrokers) == 0 {
 		return nil, errors.New("KAFKA_BROKERS is required to run the relay, projector and provisioner workers")
 	}
-	if workers.Partitions {
-		if err := addPartitionMaintainer(a, cfg); err != nil {
-			return nil, err
-		}
+	if err := addDatabaseWorkers(a, cfg, dbs, workers); err != nil {
+		return nil, err
 	}
 	closeAll := func() {}
 	if workers.Relay {
@@ -213,6 +211,19 @@ func addWorkers(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases
 		a.AddWorker(projector)
 	}
 	return closeAll, nil
+}
+
+// addDatabaseWorkers adds the workers that only talk to Postgres.
+func addDatabaseWorkers(a *app.App, cfg Config, dbs databases, workers Workers) error {
+	if workers.Partitions {
+		if err := addPartitionMaintainer(a, cfg); err != nil {
+			return err
+		}
+	}
+	if workers.Holds {
+		return addHoldExpiry(a, cfg, dbs.write)
+	}
+	return nil
 }
 
 func buildAuthentication(cfg auth.Config, resolver tenancy.Resolver, logger *slog.Logger) (func(http.Handler) http.Handler, *auth.RemoteKeySet, error) {

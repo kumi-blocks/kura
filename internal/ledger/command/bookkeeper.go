@@ -298,7 +298,7 @@ func loadHoldAccount(ctx context.Context, tx domain.PostingTx, hold domain.Hold)
 	return account, nil
 }
 
-func (k bookkeeper) cancelHold(ctx context.Context, tx domain.PostingTx, hold domain.Hold) (domain.Hold, error) {
+func (k bookkeeper) cancelHold(ctx context.Context, tx domain.PostingTx, hold domain.Hold, reason domain.HoldCancelReason) (domain.Hold, error) {
 	account, err := loadHoldAccount(ctx, tx, hold)
 	if err != nil {
 		return domain.Hold{}, err
@@ -307,7 +307,7 @@ func (k bookkeeper) cancelHold(ctx context.Context, tx domain.PostingTx, hold do
 	if err != nil {
 		return domain.Hold{}, err
 	}
-	canceled := hold.Settle(domain.HoldStatusCanceled, transaction.CreatedAt, balance.Version)
+	canceled := hold.Cancel(reason, transaction.CreatedAt, balance.Version)
 	if err := tx.UpdateHold(ctx, canceled); err != nil {
 		return domain.Hold{}, err
 	}
@@ -318,7 +318,7 @@ func (k bookkeeper) cancelHold(ctx context.Context, tx domain.PostingTx, hold do
 }
 
 func (k bookkeeper) expireHold(ctx context.Context, tx domain.PostingTx, hold domain.Hold) (domain.Hold, error, error) {
-	canceled, err := k.cancelHold(ctx, tx, hold)
+	canceled, err := k.cancelHold(ctx, tx, hold, domain.HoldCancelExpired)
 	if err != nil {
 		return domain.Hold{}, nil, err
 	}

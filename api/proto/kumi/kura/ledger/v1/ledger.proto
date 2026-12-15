@@ -49,6 +49,14 @@ enum HoldStatus {
   HOLD_STATUS_CANCELED = 3;
 }
 
+enum HoldCancelReason {
+  HOLD_CANCEL_REASON_UNSPECIFIED = 0;
+  // Canceled by the cancel call.
+  HOLD_CANCEL_REASON_REQUESTED = 1;
+  // Canceled by the system at expires_at.
+  HOLD_CANCEL_REASON_EXPIRED = 2;
+}
+
 message Money {
   // Integer amount in the asset's minor unit; the scale comes from the asset catalog.
   int64 amount = 1;
@@ -122,6 +130,8 @@ message Hold {
   // Amount taken by the commit; zero while pending or when canceled.
   int64 committed_amount = 15;
   google.protobuf.Timestamp expires_at = 16;
+  // Set only when status is CANCELED.
+  HoldCancelReason cancel_reason = 17;
 }
 
 message PostTransactionRequest {

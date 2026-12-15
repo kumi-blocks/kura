@@ -12,6 +12,7 @@ const (
 	workerProjector   = "projector"
 	workerPartitions  = "partitions"
 	workerProvisioner = "provisioner"
+	workerHolds       = "holds"
 )
 
 // Surfaces says which routes the API exposes (KURA_API_SURFACES, ADR-0004).
@@ -26,6 +27,7 @@ type Workers struct {
 	Projector   bool
 	Partitions  bool
 	Provisioner bool
+	Holds       bool
 }
 
 func ParseSurfaces(values []string) (Surfaces, error) {
@@ -58,11 +60,13 @@ func ParseWorkers(values []string) (Workers, error) {
 			w.Partitions = true
 		case workerProvisioner:
 			w.Provisioner = true
+		case workerHolds:
+			w.Holds = true
 		default:
-			return Workers{}, fmt.Errorf("invalid KURA_WORKERS value %q, expected a list of relay, projector, partitions and provisioner", value)
+			return Workers{}, fmt.Errorf("invalid KURA_WORKERS value %q, expected a list of relay, projector, partitions, provisioner and holds", value)
 		}
 	}
-	if !w.Relay && !w.Projector && !w.Partitions && !w.Provisioner {
+	if !w.Relay && !w.Projector && !w.Partitions && !w.Provisioner && !w.Holds {
 		return Workers{}, fmt.Errorf("KURA_WORKERS names no worker")
 	}
 	return w, nil

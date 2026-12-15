@@ -243,6 +243,9 @@ func TestCancelReleasesTheHold(t *testing.T) {
 		t.Fatalf("cancel: %d %s", first.Code, first.Body.String())
 	}
 	canceled := decodeBody[ledgerrest.Hold](t, first)
+	if canceled.CancelReason == nil || *canceled.CancelReason != ledgerrest.Requested {
+		t.Fatalf("cancel_reason %v, want requested", canceled.CancelReason)
+	}
 	if canceled.Status != ledgerrest.Canceled || canceled.CommittedAmount != "0" || canceled.Version != 2 || canceled.BalanceVersion != 3 || canceled.SettledAt == nil {
 		t.Fatalf("unexpected hold: %+v", canceled)
 	}
@@ -284,5 +287,5 @@ func TestCommitOfExpiredHoldCancelsIt(t *testing.T) {
 	}
 	expectEvents(t, h.listOutbox(hold.Id.String()),
 		ledgerpg.HoldCreatedV1+" "+ledgerpg.HoldTopicV1+" v1",
-		ledgerpg.HoldCanceledV1+" "+ledgerpg.HoldTopicV1+" v2")
+		ledgerpg.HoldExpiredV1+" "+ledgerpg.HoldTopicV1+" v2")
 }
