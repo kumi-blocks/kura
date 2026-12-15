@@ -86,8 +86,8 @@ github.com/jackc/puddle/v2 v2.2.3/go.mod h1:vriiEXHvEE654aYKXXjOvZM39qJ0q+azkZFr
 github.com/juju/gnuflag v0.0.0-20171113085948-2ce1bb71843d/go.mod h1:2PavIy+JPciBPrBUjwbNvtwB6RQlve+hkpll6QSNmOE=
 github.com/klauspost/compress v1.20.5 h1:rJj5VjH4xQxbnLphg6eqUcDxRFCw1jpMdDY9qXlrwSs=
 github.com/klauspost/compress v1.20.5/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
-github.com/kumi-labs/kumi-auth/go v0.1.0 h1:LkxxVNacV47X3rbvU0AZiIQ6eiPWQhlOUKESlLVxMKQ=
-github.com/kumi-labs/kumi-auth/go v0.1.0/go.mod h1:1XXZfJefX22p+zecvcBvoP1PDPLVQvT1aJXE1G9phoQ=
+github.com/kumi-labs/kumi-auth/go v0.2.0 h1:3D/cCgV0WcPjXg8WYSs0TrPrJaWZCEUpPE8RfvxGVZg=
+github.com/kumi-labs/kumi-auth/go v0.2.0/go.mod h1:+riAcIeoCtuVaIqE4yyG4SbohWZAHzhPAfwuu8dIb9M=
 github.com/kumi-labs/kumi-core/go v0.1.0 h1:63e3npK70QN0iqwCiTnhXNdJd3gvus2bRpHPzSulbPM=
 github.com/kumi-labs/kumi-core/go v0.1.0/go.mod h1:fpxQYwdfuIEinTKgA7tFW5KXyZ0RgVTqUuSG8nLleb4=
 github.com/kumi-labs/kumi-events/go v0.1.0 h1:XngHowi/TgKqo+TH6T44pjirEQlFVc9/u3FWuKoDI54=

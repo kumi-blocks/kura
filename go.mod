@@ -6,10 +6,11 @@ toolchain go1.27.5
 
 require (
 	github.com/getkin/kin-openapi v0.154.0
+	github.com/go-jose/go-jose/v4 v4.1.5
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/kumi-labs/core-kura/api/gen/go v0.1.0
-	github.com/kumi-labs/kumi-auth/go v0.1.0
+	github.com/kumi-labs/kumi-auth/go v0.2.0
 	github.com/kumi-labs/kumi-core/go v0.1.0
 	github.com/kumi-labs/kumi-events/go v0.1.0
 	github.com/kumi-labs/kumi-runtime/go v0.2.0
@@ -17,6 +18,7 @@ require (
 	github.com/kumi-labs/kumi-tenancy/go v0.1.0
 	github.com/kumi-labs/kumi-testkit/go v0.1.0
 	github.com/kumi-labs/platform-hashira/api/gen/go v0.1.0
+	github.com/oapi-codegen/runtime v1.10.0
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/testcontainers/testcontainers-go/modules/postgres v0.45.0
 	github.com/twmb/franz-go v1.22.4
@@ -48,7 +50,6 @@ require (
 	github.com/ebitengine/purego v0.10.1 // indirect
 	github.com/exaring/otelpgx v0.14.0 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
-	github.com/go-jose/go-jose/v4 v4.1.5 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
@@ -71,7 +72,6 @@ require (
 	github.com/moby/sys/user v0.4.1 // indirect
 	github.com/moby/sys/userns v0.1.0 // indirect
 	github.com/moby/term v0.5.2 // indirect
-	github.com/oapi-codegen/runtime v1.10.0 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/opencontainers/image-spec v1.1.1 // indirect
 	github.com/pierrec/lz4/v4 v4.1.34 // indirect

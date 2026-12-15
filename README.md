@@ -33,7 +33,17 @@ Erro novo: acrescente `{name, status, grpc, title}` no fim de `api/errors.yaml`,
 
 ## Autenticação e escopos
 
-Toda rota `/v1/*`, exceto `/v1/ping`, exige `Authorization: Bearer <JWT>`, validado localmente com o `kumi-auth` contra o JWKS configurado, em qualquer ambiente (não há mais leitura sem assinatura). Só `EdDSA` e `ES256`; `iss`, `aud`, `exp` (obrigatório) e `nbf` são conferidos com folga de `AUTH_LEEWAY`. O tenant vem só do claim `tid`.
+Toda rota `/v1/*`, exceto `/v1/ping`, exige `Authorization: Bearer <JWT>`, validado localmente com o `kumi-auth` contra o JWKS configurado, em qualquer ambiente (não há mais leitura sem assinatura). No perfil `kumi` (padrão), só `EdDSA` e `ES256`; `iss`, `aud`, `exp` (obrigatório) e `nbf` são conferidos com folga de `AUTH_LEEWAY`. O tenant vem só do claim `tid`.
+
+### Emissor externo (BYOC)
+
+Com `AUTH_PROFILE=external`, o Kura aceita tokens do IdP do cliente (Keycloak, Auth0, Entra ID, Cognito), conforme o ADR-0024. As regras do perfil e as variáveis `AUTH_TENANT_CLAIM`, `AUTH_SCOPE_CLAIMS`, `AUTH_SCOPE_PREFIX` e `AUTH_EXTERNAL_SHARED_TENANCY` estão no README do `kumi-auth`.
+
+- Com `TENANCY_MODE=single`, todo token vale para `TENANCY_TENANT_ID`. Um token sem a claim de tenant recebe esse tenant, e um token com outro tenant é recusado (401 `KUMI-0002`).
+- Com `TENANCY_MODE=shared`, o perfil `external` só sobe com `AUTH_EXTERNAL_SHARED_TENANCY=true`.
+- O emissor externo não publica `kagi.key.rotated`. Por isso, `AUTH_ROTATION_BROKERS` com `AUTH_PROFILE=external` é erro de configuração.
+
+O teste `tests/integration/external_issuer_test.go` sobe um emissor com JWKS próprio (RS256, `kid` opaco) e prova o modo `single`.
 
 | Situação | Resposta |
 |---|---|
@@ -101,6 +111,7 @@ make run
 | `AUTH_ISSUER` | valor exato do claim `iss` |
 | `AUTH_AUDIENCE` | valor que o claim `aud` precisa conter (no compose, `kura`) |
 | `AUTH_LEEWAY` | folga de relógio para `exp`/`nbf`, padrão `30s`, máximo `5m` |
+| `AUTH_PROFILE` | `kumi` (padrão, tokens do Kagi) ou `external` (IdP do cliente, ver "Emissor externo") |
 | `AUTH_JWKS_REFRESH_EVERY` / `AUTH_JWKS_MIN_REFRESH_WAIT` | cache do JWKS (padrão `10m`) e intervalo mínimo entre buscas por `kid` desconhecido (padrão `30s`) |
 | `DATABASE_URL` | role da aplicação, sem superuser e sem `BYPASSRLS` |
 | `READ_DATABASE_URL` | lado de leitura (query-api, projetor, `reproject`); vazia = `DATABASE_URL` |

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kumi-labs/kumi-auth/go/auth"
 	"github.com/kumi-labs/kumi-auth/go/rotation"
+	"github.com/kumi-labs/kumi-core/go/ids"
 	"github.com/kumi-labs/kumi-events/go/relay"
 	"github.com/kumi-labs/kumi-runtime/go/app"
 	"github.com/kumi-labs/kumi-runtime/go/config"
@@ -154,7 +155,10 @@ func sharesWritePool(cfg Config) bool {
 }
 
 func addAPI(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases, surfaces Surfaces) error {
-	authenticate, keys, err := buildAuthentication(cfg.Auth, resolver, a.Logger())
+	if err := validateRotationBrokers(cfg); err != nil {
+		return err
+	}
+	authenticate, keys, err := BuildAuthentication(cfg.Auth, cfg.Tenancy, resolver, a.Logger())
 	if err != nil {
 		return err
 	}
@@ -239,18 +243,43 @@ func addDatabaseWorkers(a *app.App, cfg Config, dbs databases, workers Workers) 
 	return nil
 }
 
-func buildAuthentication(cfg auth.Config, resolver tenancy.Resolver, logger *slog.Logger) (func(http.Handler) http.Handler, *auth.RemoteKeySet, error) {
+// BuildAuthentication validates tokens against the configured issuer. With AUTH_PROFILE=external and
+// TENANCY_MODE=single, every token belongs to TENANCY_TENANT_ID.
+func BuildAuthentication(cfg auth.Config, tenancyCfg tenancy.Config, resolver tenancy.Resolver, logger *slog.Logger) (func(http.Handler) http.Handler, *auth.RemoteKeySet, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, nil, fmt.Errorf("token validation: %w", err)
 	}
-	keys := auth.NewRemoteKeySet(cfg.JWKSURL, auth.WithRefresh(cfg.JWKSRefreshEvery, cfg.JWKSMinRefreshWait))
-	verifier, err := auth.NewVerifier(keys, cfg.Issuer, cfg.Audience, cfg.Leeway)
+	opts, err := buildVerifierOptions(cfg, tenancyCfg)
 	if err != nil {
 		return nil, nil, fmt.Errorf("token validation: %w", err)
 	}
-	logger.Info("validating tokens against jwks", "jwks_url", cfg.JWKSURL, "issuer", cfg.Issuer, "audience", cfg.Audience)
+	keys := auth.NewRemoteKeySet(cfg.JWKSURL, auth.WithRefresh(cfg.JWKSRefreshEvery, cfg.JWKSMinRefreshWait))
+	verifier, err := auth.NewVerifier(keys, cfg.Issuer, cfg.Audience, cfg.Leeway, opts...)
+	if err != nil {
+		return nil, nil, fmt.Errorf("token validation: %w", err)
+	}
+	logger.Info("validating tokens against jwks", "jwks_url", cfg.JWKSURL, "issuer", cfg.Issuer, "audience", cfg.Audience, "profile", cfg.Profile)
 	authenticate, err := httpkit.NewAuthentication(verifier, resolver, logger)
 	return authenticate, keys, err
+}
+
+func buildVerifierOptions(cfg auth.Config, tenancyCfg tenancy.Config) ([]auth.VerifierOption, error) {
+	opts := cfg.BuildVerifierOptions()
+	if tenancyCfg.Mode != tenancy.ModeSingle {
+		return opts, nil
+	}
+	tenantID, err := ids.Parse(tenancyCfg.TenantID)
+	if err != nil {
+		return nil, fmt.Errorf("TENANCY_TENANT_ID: %w", err)
+	}
+	return append(opts, auth.WithSingleTenant(tenantID)), nil
+}
+
+func validateRotationBrokers(cfg Config) error {
+	if cfg.Auth.Profile == auth.ProfileExternal && len(cfg.AuthRotationBrokers) > 0 {
+		return errors.New("AUTH_ROTATION_BROKERS only applies to AUTH_PROFILE=kumi: an external issuer does not publish kagi.key.rotated")
+	}
+	return nil
 }
 
 // addKeyRotationWatcher drops the JWKS cache as soon as Kagi announces a rotation; without it, a new kid is fetched on first sight.
