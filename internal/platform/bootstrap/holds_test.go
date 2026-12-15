@@ -91,3 +91,15 @@ func TestTenantSupervisorStartsOneLoopPerTenantIncludingLateOnes(t *testing.T) {
 		t.Fatal("a tenant whose loop failed to build is marked running")
 	}
 }
+
+func TestHoldExpiryWorkerIsNamedAfterItsLoops(t *testing.T) {
+	worker, err := NewHoldExpiryWorker(nil, &changingTenants{}, HoldExpiryOptions{
+		Scan: time.Second, Interval: time.Second, Batch: 10, Logger: slog.New(slog.DiscardHandler),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := worker.Name(); got != "hold-expiries" {
+		t.Fatalf("worker name %q, want hold-expiries", got)
+	}
+}

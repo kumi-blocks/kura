@@ -15,7 +15,10 @@ import (
 	"github.com/kumi-labs/core-kura/internal/ledger/expiry"
 )
 
-const holdExpiryComponent = "hold-expiry"
+const (
+	holdExpiryComponent      = "hold-expiry"
+	holdExpirySupervisorName = "hold-expiries"
+)
 
 func addHoldExpiry(a *app.App, cfg Config, db *pgstore.DB) error {
 	if err := validateHoldExpiryConfig(cfg); err != nil {
@@ -62,7 +65,7 @@ func NewHoldExpiryWorker(db *pgstore.DB, tenants tenantLister, opts HoldExpiryOp
 	build := func(tenant tenancy.Tenant) (func(context.Context) error, error) {
 		return func(ctx context.Context) error { return runner.ExpireTenant(ctx, tenant) }, nil
 	}
-	return newTenantSupervisor(holdExpiryComponent+"s", holdExpiryComponent, tenants, opts.Scan, opts.Interval, build, opts.Logger), nil
+	return newTenantSupervisor(holdExpirySupervisorName, holdExpiryComponent, tenants, opts.Scan, opts.Interval, build, opts.Logger), nil
 }
 
 func validateHoldExpiryConfig(cfg Config) error {
