@@ -110,6 +110,11 @@ paths:
       operationId: createLedger
       security: [{bearerAuth: ["ledger:ledgers:write"]}]
       summary: Create a ledger
+      description: |
+        A ledger groups the accounts, routes and transactions that post together. The name is
+        unique per tenant: a second ledger with the same name is `409` `KUMI-0006`. Every account
+        belongs to exactly one ledger, and a transaction only moves money between accounts of the
+        same ledger.
       x-kumi-surface: write
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0006, KUMI-0008, KUMI-0009, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
       parameters:
@@ -147,6 +152,8 @@ paths:
       operationId: listLedgers
       security: [{bearerAuth: ["ledger:ledgers:read"]}]
       summary: List ledgers
+      description: |
+        Newest first. Page with `limit` and `page.next_cursor`.
       x-kumi-surface: query
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0011, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
       parameters:
@@ -181,6 +188,9 @@ paths:
       operationId: getLedger
       security: [{bearerAuth: ["ledger:ledgers:read"]}]
       summary: Get a ledger
+      description: |
+        Send the `version` a write returned as `min_version` to read your own write (see
+        Reading after a write).
       x-kumi-surface: query
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0005, KUMI-0006, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
       parameters:
@@ -311,6 +321,9 @@ paths:
       operationId: getRoute
       security: [{bearerAuth: ["ledger:routes:read"]}]
       summary: Get the latest version of a route
+      description: |
+        Answers the latest version, active or inactive. Use getRouteVersion to read a version that
+        a transaction pinned or recorded in `route_version`.
       x-kumi-surface: query
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0005, KUMI-0006, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
       parameters:
@@ -437,6 +450,9 @@ paths:
       operationId: getRouteVersion
       security: [{bearerAuth: ["ledger:routes:read"]}]
       summary: Get one version of a route
+      description: |
+        A version never changes once published, so this read takes no `min_version`; a version
+        the projection has not reached yet answers `404`.
       x-kumi-surface: query
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0005, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
       responses:
@@ -467,6 +483,9 @@ paths:
       operationId: getFeePackage
       security: [{bearerAuth: ["ledger:fees:read"]}]
       summary: Get the latest version of a route's fee package
+      description: |
+        Answers the latest version, active or inactive. A route without a fee package answers
+        `404`.
       x-kumi-surface: query
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0005, KUMI-0006, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
       parameters:
@@ -624,6 +643,9 @@ paths:
       operationId: getFeePackageVersion
       security: [{bearerAuth: ["ledger:fees:read"]}]
       summary: Get one version of a route's fee package
+      description: |
+        A version never changes once published, so this read takes no `min_version`; a version
+        the projection has not reached yet answers `404`.
       x-kumi-surface: query
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0005, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
       responses:
@@ -738,6 +760,8 @@ paths:
       operationId: listAssets
       security: [{bearerAuth: ["ledger:assets:read"]}]
       summary: List assets
+      description: |
+        Newest first. Page with `limit` and `page.next_cursor`.
       x-kumi-surface: query
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0011, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
       parameters:
@@ -772,6 +796,9 @@ paths:
       operationId: getAsset
       security: [{bearerAuth: ["ledger:assets:read"]}]
       summary: Get an asset by code
+      description: |
+        Read by the asset code (`BRL`). `scale` is the number of decimal places of the minor unit
+        in which every `amount` of the asset is written.
       x-kumi-surface: query
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0005, KUMI-0006, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
       parameters:
@@ -802,6 +829,14 @@ paths:
       operationId: createAccount
       security: [{bearerAuth: ["ledger:accounts:write"]}]
       summary: Open an account
+      description: |
+        The account opens `active` in the ledger of `ledger_id`. `alias` is unique within the
+        ledger and `external_id` is unique: a repeated one is `409` `KUMI-0006`.
+        `normal_side` defaults to `credit` and cannot be changed later; `allow_overdraft` defaults
+        to `false`. An unknown ledger is `KURA-0014` and an unknown holder is `KURA-0021`.
+        
+        An account holds no asset by itself: a balance appears per asset and `balance_key` on its
+        first use.
       x-kumi-surface: write
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0006, KUMI-0008, KUMI-0009, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015, KURA-0014, KURA-0021]
       parameters:
@@ -849,6 +884,9 @@ paths:
       operationId: listAccounts
       security: [{bearerAuth: ["ledger:accounts:read"]}]
       summary: List accounts
+      description: |
+        Newest first. The filters combine: `ledger_id` with `alias` finds one account by its alias.
+        Page with `limit` and `page.next_cursor`.
       x-kumi-surface: query
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0011, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
       parameters:
@@ -889,6 +927,9 @@ paths:
       operationId: getAccount
       security: [{bearerAuth: ["ledger:accounts:read"]}]
       summary: Get an account
+      description: |
+        Answers the account, not its money: read balances with listBalances or getBalance. Send
+        the `version` a write returned as `min_version` to read your own write.
       x-kumi-surface: query
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0005, KUMI-0006, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
       parameters:
@@ -1188,6 +1229,10 @@ paths:
       operationId: createHolder
       security: [{bearerAuth: ["ledger:holders:write"]}]
       summary: Register a holder
+      description: |
+        The holder starts `active`. `document` is a CPF for `individual` and a CNPJ for `company`,
+        validated by its check digits and unique per tenant: a second holder with the same document
+        is `409` `KUMI-0006`. Link accounts to it with `holder_id` on createAccount.
       x-kumi-surface: write
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0006, KUMI-0008, KUMI-0009, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
       parameters:
@@ -1227,6 +1272,8 @@ paths:
       operationId: listHolders
       security: [{bearerAuth: ["ledger:holders:read"]}]
       summary: List holders
+      description: |
+        Newest first, filtered by `type` and `status`. Page with `limit` and `page.next_cursor`.
       x-kumi-surface: query
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0011, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
       parameters:
@@ -1267,6 +1314,9 @@ paths:
       operationId: getHolder
       security: [{bearerAuth: ["ledger:holders:read"]}]
       summary: Get a holder
+      description: |
+        Send the `version` a write returned as `min_version` to read your own write. List its
+        accounts with listHolderAccounts.
       x-kumi-surface: query
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0005, KUMI-0006, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
       parameters:
@@ -1482,6 +1532,9 @@ paths:
       operationId: listTransactions
       security: [{bearerAuth: ["ledger:transactions:read"]}]
       summary: List transactions
+      description: |
+        Newest first, filtered by `ledger_id` and `external_id`. Page with `limit` and
+        `page.next_cursor`. Reversals are transactions too, with `type: reversal`.
       x-kumi-surface: query
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0011, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
       parameters:
@@ -1516,6 +1569,9 @@ paths:
       operationId: getTransaction
       security: [{bearerAuth: ["ledger:transactions:read"]}]
       summary: Get a transaction
+      description: |
+        `version` starts at 1 and grows by one with each reversal, so `min_version` can wait for a
+        reversal as well as for the posting itself.
       x-kumi-surface: query
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0005, KUMI-0006, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
       parameters:
@@ -1697,6 +1753,10 @@ paths:
       operationId: listHolds
       security: [{bearerAuth: ["ledger:holds:read"]}]
       summary: List holds
+      description: |
+        Newest first, filtered by `account_id`, `status` and `external_id`. A hold the system
+        canceled at `expires_at` has `status: canceled` and `cancel_reason: expired`. Page with
+        `limit` and `page.next_cursor`.
       x-kumi-surface: query
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0011, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
       parameters:
@@ -1736,6 +1796,11 @@ paths:
       operationId: getHold
       security: [{bearerAuth: ["ledger:holds:read"]}]
       summary: Get a hold
+      description: |
+        A canceled hold carries `cancel_reason`: `requested` when canceled through cancelHold,
+        `expired` when the system canceled it after `expires_at`. Until the read model catches up, a
+        hold past `expires_at` may still read `pending`; send the `version` a write returned as
+        `min_version` to read your own write.
       x-kumi-surface: query
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0005, KUMI-0006, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
       parameters:
