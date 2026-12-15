@@ -542,9 +542,11 @@ type Transaction struct {
 	// Reversals of this transaction, oldest first. reversed_by is set only once fully reversed.
 	Reversals []string `protobuf:"bytes,15,rep,name=reversals,proto3" json:"reversals,omitempty"`
 	// Version of the route the legs came from; zero when not posted by route.
-	RouteVersion  int64 `protobuf:"varint,16,opt,name=route_version,json=routeVersion,proto3" json:"route_version,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	RouteVersion int64 `protobuf:"varint,16,opt,name=route_version,json=routeVersion,proto3" json:"route_version,omitempty"`
+	// Scheduled transaction this transaction was posted for; empty otherwise.
+	ScheduledTransactionId string `protobuf:"bytes,17,opt,name=scheduled_transaction_id,json=scheduledTransactionId,proto3" json:"scheduled_transaction_id,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *Transaction) Reset() {
@@ -687,6 +689,13 @@ func (x *Transaction) GetRouteVersion() int64 {
 		return x.RouteVersion
 	}
 	return 0
+}
+
+func (x *Transaction) GetScheduledTransactionId() string {
+	if x != nil {
+		return x.ScheduledTransactionId
+	}
+	return ""
 }
 
 type Hold struct {
@@ -1543,7 +1552,7 @@ const file_kumi_kura_ledger_v1_ledger_proto_rawDesc = "" +
 	"\vbalance_key\x18\t \x01(\tR\n" +
 	"balanceKey\x12'\n" +
 	"\x0freversed_amount\x18\n" +
-	" \x01(\x03R\x0ereversedAmount\"\xa3\x05\n" +
+	" \x01(\x03R\x0ereversedAmount\"\xdd\x05\n" +
 	"\vTransaction\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tledger_id\x18\x02 \x01(\tR\bledgerId\x128\n" +
@@ -1566,7 +1575,8 @@ const file_kumi_kura_ledger_v1_ledger_proto_rawDesc = "" +
 	"created_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x19\n" +
 	"\bgroup_id\x18\x0e \x01(\tR\agroupId\x12\x1c\n" +
 	"\treversals\x18\x0f \x03(\tR\treversals\x12#\n" +
-	"\rroute_version\x18\x10 \x01(\x03R\frouteVersion\x1a;\n" +
+	"\rroute_version\x18\x10 \x01(\x03R\frouteVersion\x128\n" +
+	"\x18scheduled_transaction_id\x18\x11 \x01(\tR\x16scheduledTransactionId\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb5\x06\n" +

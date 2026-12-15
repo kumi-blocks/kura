@@ -108,6 +108,8 @@ type StatementFilter struct {
 
 type Projector interface {
 	CatalogProjector
+	ScheduledTransactionProjector
+	DailyCloseProjector
 	SaveTransaction(ctx context.Context, transaction Transaction) error
 	SaveHold(ctx context.Context, hold Hold) error
 	AddStatementEntries(ctx context.Context, entries []StatementEntry) error

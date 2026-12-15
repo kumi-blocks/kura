@@ -120,9 +120,9 @@ func ParseHoldEvent(data []byte) (HoldEvent, error) {
 		ChangedAt:  hold.CreatedAt,
 	}
 	switch hold.Status {
-	case ledgerrest.Pending:
+	case ledgerrest.HoldStatusPending:
 		change.OnHoldDelta = amount
-	case ledgerrest.Committed, ledgerrest.Canceled:
+	case ledgerrest.HoldStatusCommitted, ledgerrest.HoldStatusCanceled:
 		change.OnHoldDelta = -amount
 		if hold.SettledAt != nil {
 			change.ChangedAt = *hold.SettledAt

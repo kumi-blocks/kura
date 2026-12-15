@@ -9,16 +9,16 @@ import (
 	"github.com/kumi-labs/core-kura/internal/catalog/domain"
 )
 
-const ledgerColumns = "id, name, metadata, version, created_at"
+const ledgerColumns = "id, name, timezone, metadata, version, created_at"
 
 func (s *Store) CreateLedger(ctx context.Context, ledger domain.Ledger) (domain.Ledger, error) {
 	var created domain.Ledger
 	err := s.runOperation(ctx, "create_ledger", func(ctx context.Context, tx pgx.Tx) error {
 		row := tx.QueryRow(ctx,
-			`INSERT INTO ledgers (id, tenant_id, name, metadata)
-			 VALUES ($1, current_setting('kumi.tenant_id')::uuid, $2, $3)
+			`INSERT INTO ledgers (id, tenant_id, name, timezone, metadata)
+			 VALUES ($1, current_setting('kumi.tenant_id')::uuid, $2, $3, $4)
 			 RETURNING `+ledgerColumns,
-			ledger.ID, ledger.Name, nonNilMetadata(ledger.Metadata))
+			ledger.ID, ledger.Name, ledger.Timezone, nonNilMetadata(ledger.Metadata))
 		var err error
 		created, err = scanLedger(row)
 		if isPgError(err, codeUniqueViolation) {
@@ -31,6 +31,6 @@ func (s *Store) CreateLedger(ctx context.Context, ledger domain.Ledger) (domain.
 
 func scanLedger(row pgx.Row) (domain.Ledger, error) {
 	var l domain.Ledger
-	err := row.Scan(&l.ID, &l.Name, &l.Metadata, &l.Version, &l.CreatedAt)
+	err := row.Scan(&l.ID, &l.Name, &l.Timezone, &l.Metadata, &l.Version, &l.CreatedAt)
 	return l, err
 }

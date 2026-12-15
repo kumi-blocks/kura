@@ -6,16 +6,17 @@ import (
 )
 
 var (
-	ErrInsufficientFunds          = define(errcodes.InsufficientFunds)
-	ErrHoldAlreadySettled         = define(errcodes.HoldAlreadySettled)
-	ErrUnbalancedTransaction      = define(errcodes.UnbalancedTransaction)
-	ErrAssetMismatch              = define(errcodes.AssetMismatch)
-	ErrTransactionAlreadyReversed = define(errcodes.TransactionAlreadyReversed)
-	ErrTransactionNotReversible   = define(errcodes.TransactionNotReversible)
-	ErrCommitExceedsHold          = define(errcodes.CommitExceedsHold)
-	ErrAmountOverflow             = define(errcodes.AmountOverflow)
-	ErrReversalExceedsOriginal    = define(errcodes.ReversalExceedsOriginal)
-	ErrRouteDoesNotConsumeHold    = define(errcodes.RouteDoesNotConsumeHold)
+	ErrInsufficientFunds              = define(errcodes.InsufficientFunds)
+	ErrHoldAlreadySettled             = define(errcodes.HoldAlreadySettled)
+	ErrUnbalancedTransaction          = define(errcodes.UnbalancedTransaction)
+	ErrAssetMismatch                  = define(errcodes.AssetMismatch)
+	ErrTransactionAlreadyReversed     = define(errcodes.TransactionAlreadyReversed)
+	ErrTransactionNotReversible       = define(errcodes.TransactionNotReversible)
+	ErrCommitExceedsHold              = define(errcodes.CommitExceedsHold)
+	ErrAmountOverflow                 = define(errcodes.AmountOverflow)
+	ErrReversalExceedsOriginal        = define(errcodes.ReversalExceedsOriginal)
+	ErrRouteDoesNotConsumeHold        = define(errcodes.RouteDoesNotConsumeHold)
+	ErrScheduledTransactionNotPending = define(errcodes.ScheduledTransactionNotPending)
 )
 
 func define(d errcodes.Definition) errs.Definition {

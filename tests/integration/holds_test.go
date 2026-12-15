@@ -145,7 +145,7 @@ func expectEvents(t *testing.T, got []string, want ...string) {
 
 func expectCommitted(t *testing.T, hold ledgerrest.Hold, result ledgerrest.CommitHoldResult, amount string) {
 	t.Helper()
-	if result.Hold.Status != ledgerrest.Committed || result.Hold.CommittedAmount != amount || result.Hold.Version != 2 ||
+	if result.Hold.Status != ledgerrest.HoldStatusCommitted || result.Hold.CommittedAmount != amount || result.Hold.Version != 2 ||
 		result.Hold.SettledAt == nil || result.Hold.TransactionId == nil || *result.Hold.TransactionId != result.Transaction.Id {
 		t.Fatalf("unexpected hold: %+v", result.Hold)
 	}
@@ -163,7 +163,7 @@ func TestCreateHoldReservesAndReplays(t *testing.T) {
 		t.Fatalf("create: %d %s", first.Code, first.Body.String())
 	}
 	hold := decodeBody[ledgerrest.Hold](t, first)
-	if hold.Status != ledgerrest.Pending || hold.Amount != "300" || hold.CommittedAmount != "0" || hold.Version != 1 || hold.BalanceVersion != 2 {
+	if hold.Status != ledgerrest.HoldStatusPending || hold.Amount != "300" || hold.CommittedAmount != "0" || hold.Version != 1 || hold.BalanceVersion != 2 {
 		t.Fatalf("unexpected hold: %+v", hold)
 	}
 	if posted, onHold, version := h.readBalance(h.payer); posted != 1000 || onHold != 300 || version != 2 {
@@ -246,7 +246,7 @@ func TestCancelReleasesTheHold(t *testing.T) {
 	if canceled.CancelReason == nil || *canceled.CancelReason != ledgerrest.Requested {
 		t.Fatalf("cancel_reason %v, want requested", canceled.CancelReason)
 	}
-	if canceled.Status != ledgerrest.Canceled || canceled.CommittedAmount != "0" || canceled.Version != 2 || canceled.BalanceVersion != 3 || canceled.SettledAt == nil {
+	if canceled.Status != ledgerrest.HoldStatusCanceled || canceled.CommittedAmount != "0" || canceled.Version != 2 || canceled.BalanceVersion != 3 || canceled.SettledAt == nil {
 		t.Fatalf("unexpected hold: %+v", canceled)
 	}
 	if posted, onHold, version := h.readBalance(h.payer); posted != 1000 || onHold != 0 || version != 3 {

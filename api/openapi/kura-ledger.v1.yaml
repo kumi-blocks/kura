@@ -102,6 +102,7 @@ tags:
   - name: holders
   - name: routes
   - name: fees
+  - name: closes
 
 paths:
   /v1/ledgers:
@@ -1981,6 +1982,351 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
+  /v1/scheduled-transactions:
+    post:
+      tags: [transactions]
+      operationId: createScheduledTransaction
+      security: [{bearerAuth: ["ledger:transactions:write"]}]
+      summary: Schedule a transaction for a future time
+      description: |
+        Records a transaction to be posted at `execute_at`, which must be in the future and at
+        most 366 days ahead. The body is the body of createTransaction plus `execute_at`; `noted`
+        is not accepted. The scheduled transaction starts `scheduled`.
+
+        What does not depend on balances is checked now, with the errors of createTransaction:
+        the legs balance per asset, the ledger, assets and accounts exist and the accounts are
+        active, and a route exists, is active and gets the accounts it asks for. Everything is
+        checked again when the transaction is posted, because it can change until then; funds,
+        overdraft and fees are only checked then. With a route and no `route_version`, the
+        version used is the latest at posting time.
+
+        Nothing is reserved: the balance is only checked when the transaction is posted.
+
+        `execute_at` is "not before": the system posts the transaction within seconds after it.
+        The posted transaction has `created_at` set to when it was actually posted and carries
+        `scheduled_transaction_id`. When posting fails on a business rule (for example
+        `KURA-0001` insufficient funds), the scheduled transaction becomes `failed` with the
+        `failure` code and detail, and nothing is posted. It is not retried: schedule it again if
+        needed. `external_id` is unique per tenant among scheduled transactions; the posted
+        transaction gets the same `external_id`, so a transaction that already uses it makes the
+        posting fail with `KUMI-0006`.
+      x-kumi-surface: write
+      x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0006, KUMI-0007, KUMI-0008, KUMI-0009, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015, KURA-0002, KURA-0004, KURA-0008, KURA-0009, KURA-0010, KURA-0011, KURA-0013, KURA-0014, KURA-0016, KURA-0019]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CreateScheduledTransactionRequest"}
+            examples:
+              rent:
+                value:
+                  ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+                  external_id: rent-2027-01
+                  description: Rent January
+                  execute_at: "2027-01-05T12:00:00.000Z"
+                  legs:
+                    - {account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03, direction: debit, amount: "250000", asset: BRL}
+                    - {account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04, direction: credit, amount: "250000", asset: BRL}
+      responses:
+        "201":
+          description: Transaction scheduled
+          headers:
+            Idempotent-Replayed: {$ref: "#/components/headers/IdempotentReplayed"}
+            RateLimit: {$ref: "#/components/headers/RateLimit"}
+            RateLimit-Policy: {$ref: "#/components/headers/RateLimitPolicy"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ScheduledTransaction"}
+              examples:
+                scheduled: {$ref: "#/components/examples/ScheduledTransaction"}
+        "400":
+          description: Invalid request or missing Idempotency-Key
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+              examples:
+                validation_failed: {$ref: "#/components/examples/ValidationFailed"}
+                field_from_route_template: {$ref: "#/components/examples/FieldFromRouteTemplate"}
+                idempotency_key_required: {$ref: "#/components/examples/IdempotencyKeyRequired"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422":
+          description: Business rule refused the scheduled transaction
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+              examples:
+                account_blocked: {$ref: "#/components/examples/AccountBlocked"}
+                account_closed: {$ref: "#/components/examples/AccountClosed"}
+                unbalanced_transaction: {$ref: "#/components/examples/UnbalancedTransaction"}
+                unknown_account: {$ref: "#/components/examples/UnknownAccount"}
+                unknown_asset: {$ref: "#/components/examples/UnknownAsset"}
+                unknown_route: {$ref: "#/components/examples/UnknownRoute"}
+                route_mismatch: {$ref: "#/components/examples/RouteMismatch"}
+                route_inactive: {$ref: "#/components/examples/RouteInactive"}
+                amount_overflow: {$ref: "#/components/examples/AmountOverflow"}
+                unknown_ledger: {$ref: "#/components/examples/UnknownLedger"}
+                idempotency_key_reused: {$ref: "#/components/examples/IdempotencyKeyReused"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalError"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+    get:
+      tags: [transactions]
+      operationId: listScheduledTransactions
+      security: [{bearerAuth: ["ledger:transactions:read"]}]
+      summary: List scheduled transactions
+      description: |
+        Newest first, filtered by `ledger_id`, `status` and `external_id`. Page with `limit` and
+        `page.next_cursor`.
+      x-kumi-surface: query
+      x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0011, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
+      parameters:
+        - $ref: "#/components/parameters/LedgerIdFilter"
+        - name: status
+          in: query
+          schema: {$ref: "#/components/schemas/ScheduledTransactionStatus"}
+        - $ref: "#/components/parameters/ExternalIdFilter"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page of scheduled transactions, newest first
+          headers:
+            RateLimit: {$ref: "#/components/headers/RateLimit"}
+            RateLimit-Policy: {$ref: "#/components/headers/RateLimitPolicy"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ScheduledTransactionList"}
+              examples:
+                empty:
+                  value: {data: [], page: {has_more: false}}
+        "400": {$ref: "#/components/responses/ListBadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalError"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+
+  /v1/scheduled-transactions/{scheduled_transaction_id}:
+    parameters:
+      - $ref: "#/components/parameters/ScheduledTransactionId"
+    get:
+      tags: [transactions]
+      operationId: getScheduledTransaction
+      security: [{bearerAuth: ["ledger:transactions:read"]}]
+      summary: Get a scheduled transaction
+      description: |
+        `version` starts at 1 and grows by one when the scheduled transaction is posted, fails or
+        is canceled. Once `posted`, `transaction_id` is the posted transaction.
+      x-kumi-surface: query
+      x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0005, KUMI-0006, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
+      parameters:
+        - $ref: "#/components/parameters/MinVersion"
+      responses:
+        "200":
+          description: The scheduled transaction
+          headers:
+            RateLimit: {$ref: "#/components/headers/RateLimit"}
+            RateLimit-Policy: {$ref: "#/components/headers/RateLimitPolicy"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ScheduledTransaction"}
+              examples:
+                scheduled: {$ref: "#/components/examples/ScheduledTransaction"}
+                failed: {$ref: "#/components/examples/FailedScheduledTransaction"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/ProjectionBehind"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalError"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+
+  /v1/scheduled-transactions/{scheduled_transaction_id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/ScheduledTransactionId"
+    post:
+      tags: [transactions]
+      operationId: cancelScheduledTransaction
+      security: [{bearerAuth: ["ledger:transactions:write"]}]
+      summary: Cancel a scheduled transaction
+      description: |
+        Only a `scheduled` transaction can be canceled; it becomes `canceled` and is never posted.
+        One that was already posted, failed or canceled answers `409` `KURA-0024`. A cancel that
+        races the posting waits for it and then answers `KURA-0024` if the posting won.
+      x-kumi-surface: write
+      x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0005, KUMI-0007, KUMI-0008, KUMI-0009, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015, KURA-0024]
+      parameters:
+        - $ref: "#/components/parameters/OptionalIdempotencyKey"
+      responses:
+        "200":
+          description: Scheduled transaction canceled
+          headers:
+            Idempotent-Replayed: {$ref: "#/components/headers/IdempotentReplayed"}
+            RateLimit: {$ref: "#/components/headers/RateLimit"}
+            RateLimit-Policy: {$ref: "#/components/headers/RateLimitPolicy"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ScheduledTransaction"}
+              examples:
+                canceled: {$ref: "#/components/examples/CanceledScheduledTransaction"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Scheduled transaction no longer pending, or Idempotency-Key in progress
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+              examples:
+                scheduled_transaction_not_pending: {$ref: "#/components/examples/ScheduledTransactionNotPending"}
+                idempotency_in_progress: {$ref: "#/components/examples/IdempotencyInProgress"}
+        "422": {$ref: "#/components/responses/IdempotencyKeyReused"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalError"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+
+  /v1/ledgers/{ledger_id}/closes:
+    parameters:
+      - $ref: "#/components/parameters/LedgerId"
+    get:
+      tags: [closes]
+      operationId: listDailyCloses
+      security: [{bearerAuth: ["ledger:statements:read"]}]
+      summary: List the daily closes of a ledger
+      description: |
+        Newest day first. Every day of the ledger is closed, from the day it was created, a few
+        minutes after the day ends in the ledger's `timezone`; days without movement have an
+        empty close. `from` and `to` bound `day`, both inclusive. Page with `limit` and
+        `page.next_cursor`.
+      x-kumi-surface: query
+      x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0011, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
+      parameters:
+        - name: from
+          in: query
+          description: First day to list (inclusive)
+          schema: {type: string, format: date}
+        - name: to
+          in: query
+          description: Last day to list (inclusive)
+          schema: {type: string, format: date}
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page of daily closes, newest first
+          headers:
+            RateLimit: {$ref: "#/components/headers/RateLimit"}
+            RateLimit-Policy: {$ref: "#/components/headers/RateLimitPolicy"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DailyCloseList"}
+              examples:
+                empty:
+                  value: {data: [], page: {has_more: false}}
+        "400": {$ref: "#/components/responses/ListBadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalError"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+
+  /v1/ledgers/{ledger_id}/closes/{day}:
+    parameters:
+      - $ref: "#/components/parameters/LedgerId"
+      - $ref: "#/components/parameters/DayPath"
+    get:
+      tags: [closes]
+      operationId: getDailyClose
+      security: [{bearerAuth: ["ledger:statements:read"]}]
+      summary: Get the close of one day of a ledger
+      description: |
+        The close of `day` (`YYYY-MM-DD`) in the ledger's `timezone`, covering every transaction
+        with `created_at` in `[starts_at, ends_at)`. It is computed once from the source of truth
+        and never changes: no transaction can be posted into a past day.
+
+        `status` is `balanced` when every check passed: for each asset, debits equal credits;
+        for each balance, the entries of the day match the balance changes; the versions of each
+        balance follow each other; and each balance opens where it closed on its previous day.
+        Otherwise it is `unbalanced` and `discrepancies` lists each failed check.
+
+        The balances that moved on the day are listed by listDailyCloseBalances. A day not
+        closed yet answers `404`.
+      x-kumi-surface: query
+      x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0005, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
+      responses:
+        "200":
+          description: The close of the day
+          headers:
+            RateLimit: {$ref: "#/components/headers/RateLimit"}
+            RateLimit-Policy: {$ref: "#/components/headers/RateLimitPolicy"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DailyClose"}
+              examples:
+                balanced: {$ref: "#/components/examples/DailyClose"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalError"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+
+  /v1/ledgers/{ledger_id}/closes/{day}/balances:
+    parameters:
+      - $ref: "#/components/parameters/LedgerId"
+      - $ref: "#/components/parameters/DayPath"
+    get:
+      tags: [closes]
+      operationId: listDailyCloseBalances
+      security: [{bearerAuth: ["ledger:statements:read"]}]
+      summary: List the balances that moved on a closed day
+      description: |
+        One item per (account, asset, balance_key) balance with any change on the day: where it
+        opened and closed (`posted` and `on_hold`), the debits and credits posted to it, and the
+        first and last `version` of the day. A balance with no change on the day is not listed;
+        its balance is the closing balance of the last day it moved (or see getBalance with `at`).
+        Ordered by `account_id`, `asset` and `balance_key`. A day not closed yet answers `404`.
+      x-kumi-surface: query
+      x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0005, KUMI-0011, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
+      parameters:
+        - name: account_id
+          in: query
+          schema: {$ref: "#/components/schemas/Id"}
+        - name: asset
+          in: query
+          schema: {$ref: "#/components/schemas/AssetCode"}
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page of the balances of the day
+          headers:
+            RateLimit: {$ref: "#/components/headers/RateLimit"}
+            RateLimit-Policy: {$ref: "#/components/headers/RateLimitPolicy"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DailyCloseBalanceList"}
+              examples:
+                page:
+                  value:
+                    data:
+                      - {account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03, asset: BRL, balance_key: default, opening_posted: "200000", opening_on_hold: "0", closing_posted: "150000", closing_on_hold: "20000", debits: "50000", credits: "0", first_version: 5, last_version: 7, operations_count: 3}
+                    page: {has_more: false}
+        "400": {$ref: "#/components/responses/ListBadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalError"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2015,6 +2361,17 @@ components:
       in: path
       required: true
       schema: {$ref: "#/components/schemas/Id"}
+    ScheduledTransactionId:
+      name: scheduled_transaction_id
+      in: path
+      required: true
+      schema: {$ref: "#/components/schemas/Id"}
+    DayPath:
+      name: day
+      in: path
+      required: true
+      description: Day in the ledger's `timezone`, `YYYY-MM-DD`
+      schema: {type: string, format: date}
     RouteCodePath:
       name: route_code
       in: path
@@ -2322,6 +2679,9 @@ components:
       required: [name]
       properties:
         name: {type: string, minLength: 1, maxLength: 255}
+        timezone:
+          $ref: "#/components/schemas/Timezone"
+          description: Time zone of the ledger's days for the daily close; `UTC` when absent. It cannot be changed later.
         metadata: {$ref: "#/components/schemas/Metadata"}
     Ledger:
       type: object
@@ -2329,6 +2689,9 @@ components:
       properties:
         id: {$ref: "#/components/schemas/Id"}
         name: {type: string}
+        timezone:
+          $ref: "#/components/schemas/Timezone"
+          description: Time zone of the ledger's days for the daily close. Ledgers created before this field existed read `UTC`.
         metadata: {$ref: "#/components/schemas/Metadata"}
         version: {type: integer, format: int64}
         created_at: {type: string, format: date-time}
@@ -2922,6 +3285,9 @@ components:
           type: array
           description: Reversals of this transaction, oldest first; absent when there are none
           items: {$ref: "#/components/schemas/Id"}
+        scheduled_transaction_id:
+          $ref: "#/components/schemas/Id"
+          description: The scheduled transaction this transaction was posted for; absent otherwise
         entries:
           type: array
           items: {$ref: "#/components/schemas/Entry"}
@@ -3027,6 +3393,210 @@ components:
       properties:
         hold: {$ref: "#/components/schemas/Hold"}
         transaction: {$ref: "#/components/schemas/Transaction"}
+
+    ScheduledTransactionStatus:
+      type: string
+      enum: [scheduled, posted, failed, canceled]
+      description: "`scheduled` until `execute_at`; then `posted` or `failed`. `canceled` by cancelScheduledTransaction. The last three are final."
+    CreateScheduledTransactionRequest:
+      type: object
+      required: [ledger_id, execute_at]
+      description: |
+        The body of createTransaction without `noted`, plus `execute_at`. Either `legs`, or
+        `route_code` with `amount` and `accounts`.
+      properties:
+        ledger_id: {$ref: "#/components/schemas/Id"}
+        execute_at:
+          type: string
+          format: date-time
+          description: When to post the transaction. In the future and at most 366 days ahead.
+        external_id: {$ref: "#/components/schemas/ExternalId"}
+        description: {$ref: "#/components/schemas/Description"}
+        route_code: {$ref: "#/components/schemas/RouteCode"}
+        route_version:
+          $ref: "#/components/schemas/RouteVersion"
+          description: Version of the route to use; the latest at posting time when absent. Only with `route_code`.
+        amount:
+          $ref: "#/components/schemas/PositiveAmount"
+          description: Amount the route distributes. Required with `route_code`.
+        accounts:
+          type: object
+          maxProperties: 100
+          description: Accounts of the route's `account_param` legs, by parameter name. Only with `route_code`.
+          additionalProperties: {$ref: "#/components/schemas/Id"}
+        group_id: {$ref: "#/components/schemas/GroupId"}
+        legs:
+          type: array
+          minItems: 2
+          maxItems: 100
+          description: Required without `route_code`, absent with it.
+          items: {$ref: "#/components/schemas/Leg"}
+        metadata: {$ref: "#/components/schemas/Metadata"}
+    ScheduledTransactionFailure:
+      type: object
+      required: [code]
+      description: Why posting failed; the same `code` and `detail` createTransaction would have answered.
+      properties:
+        code: {type: string, pattern: "^[A-Z][A-Z0-9]*-[0-9]{4}$"}
+        detail: {type: string}
+    ScheduledTransaction:
+      type: object
+      required: [id, ledger_id, status, execute_at, version, created_at]
+      properties:
+        id: {$ref: "#/components/schemas/Id"}
+        ledger_id: {$ref: "#/components/schemas/Id"}
+        status: {$ref: "#/components/schemas/ScheduledTransactionStatus"}
+        execute_at: {type: string, format: date-time}
+        external_id: {$ref: "#/components/schemas/ExternalId"}
+        description: {$ref: "#/components/schemas/Description"}
+        route_code: {$ref: "#/components/schemas/RouteCode"}
+        route_version: {$ref: "#/components/schemas/RouteVersion"}
+        amount: {$ref: "#/components/schemas/PositiveAmount"}
+        accounts:
+          type: object
+          additionalProperties: {$ref: "#/components/schemas/Id"}
+        group_id: {$ref: "#/components/schemas/GroupId"}
+        legs:
+          type: array
+          items: {$ref: "#/components/schemas/Leg"}
+        metadata: {$ref: "#/components/schemas/Metadata"}
+        transaction_id:
+          $ref: "#/components/schemas/Id"
+          description: The posted transaction; present when `posted`
+        failure: {$ref: "#/components/schemas/ScheduledTransactionFailure"}
+        executed_at:
+          type: string
+          format: date-time
+          description: When the system posted it or found it could not; present when `posted` or `failed`
+        canceled_at: {type: string, format: date-time}
+        version: {type: integer, format: int64}
+        created_at: {type: string, format: date-time}
+    ScheduledTransactionList:
+      type: object
+      required: [data, page]
+      properties:
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/ScheduledTransaction"}
+        page: {$ref: "#/components/schemas/Page"}
+
+    DailyCloseStatus:
+      type: string
+      enum: [balanced, unbalanced]
+    DailyCloseCheck:
+      type: string
+      enum: [zero_sum, entries_match_operations, version_chain, opening_matches_previous_close]
+      description: |
+        `zero_sum`: per asset, debits equal credits. `entries_match_operations`: per balance, the
+        posted entries of the day add up to the change of `posted`. `version_chain`: per balance,
+        the versions of the day follow each other and each change starts where the previous ended.
+        `opening_matches_previous_close`: per balance, the day opens where its previous close ended.
+    DailyCloseAsset:
+      type: object
+      required: [asset, debits, credits, noted_debits, noted_credits, entries_count]
+      properties:
+        asset: {$ref: "#/components/schemas/AssetCode"}
+        debits:
+          $ref: "#/components/schemas/Amount"
+          description: Sum of the debit entries posted on the day
+        credits: {$ref: "#/components/schemas/Amount"}
+        noted_debits:
+          $ref: "#/components/schemas/Amount"
+          description: Sum of the debit entries of `noted` transactions, which move no balance
+        noted_credits: {$ref: "#/components/schemas/Amount"}
+        entries_count: {type: integer, format: int64}
+    DailyCloseDiscrepancy:
+      type: object
+      required: [check, expected, actual]
+      properties:
+        check: {$ref: "#/components/schemas/DailyCloseCheck"}
+        asset: {$ref: "#/components/schemas/AssetCode"}
+        account_id: {$ref: "#/components/schemas/Id"}
+        balance_key: {$ref: "#/components/schemas/BalanceKey"}
+        expected: {type: string}
+        actual: {type: string}
+        detail: {type: string}
+    DailyClose:
+      type: object
+      required: [ledger_id, day, timezone, starts_at, ends_at, status, transactions_count, operations_count, balances_count, assets, discrepancies, closed_at]
+      properties:
+        ledger_id: {$ref: "#/components/schemas/Id"}
+        day: {type: string, format: date}
+        timezone: {$ref: "#/components/schemas/Timezone"}
+        starts_at:
+          type: string
+          format: date-time
+          description: Start of the day in `timezone`, inclusive
+        ends_at:
+          type: string
+          format: date-time
+          description: End of the day in `timezone`, exclusive
+        status: {$ref: "#/components/schemas/DailyCloseStatus"}
+        transactions_count: {type: integer, format: int64}
+        operations_count:
+          type: integer
+          format: int64
+          description: Balance changes of the day, including those of holds
+        balances_count:
+          type: integer
+          format: int64
+          description: Balances that moved on the day; listed by listDailyCloseBalances
+        assets:
+          type: array
+          description: Totals per asset, by asset code
+          items: {$ref: "#/components/schemas/DailyCloseAsset"}
+        discrepancies:
+          type: array
+          description: Failed checks; empty when `balanced`
+          items: {$ref: "#/components/schemas/DailyCloseDiscrepancy"}
+        closed_at: {type: string, format: date-time}
+    DailyCloseList:
+      type: object
+      required: [data, page]
+      properties:
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/DailyClose"}
+        page: {$ref: "#/components/schemas/Page"}
+    DailyCloseBalance:
+      type: object
+      required: [account_id, asset, balance_key, opening_posted, opening_on_hold, closing_posted, closing_on_hold, debits, credits, first_version, last_version, operations_count]
+      properties:
+        account_id: {$ref: "#/components/schemas/Id"}
+        asset: {$ref: "#/components/schemas/AssetCode"}
+        balance_key: {$ref: "#/components/schemas/BalanceKey"}
+        opening_posted: {$ref: "#/components/schemas/Amount"}
+        opening_on_hold: {$ref: "#/components/schemas/Amount"}
+        closing_posted: {$ref: "#/components/schemas/Amount"}
+        closing_on_hold: {$ref: "#/components/schemas/Amount"}
+        debits:
+          $ref: "#/components/schemas/Amount"
+          description: Sum of the debit entries posted to this balance on the day
+        credits: {$ref: "#/components/schemas/Amount"}
+        first_version:
+          type: integer
+          format: int64
+          description: Version of the balance after its first change of the day
+        last_version:
+          type: integer
+          format: int64
+          description: Version of the balance after its last change of the day
+        operations_count: {type: integer, format: int64}
+    DailyCloseBalanceList:
+      type: object
+      required: [data, page]
+      properties:
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/DailyCloseBalance"}
+        page: {$ref: "#/components/schemas/Page"}
+    Timezone:
+      type: string
+      minLength: 1
+      maxLength: 64
+      pattern: "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*$"
+      description: IANA time zone name, such as `America/Sao_Paulo` or `UTC`
+      example: America/Sao_Paulo
 
     FieldError:
       type: object
@@ -3211,3 +3781,59 @@ components:
       value: {type: "https://kumi.dev/errors/KURA-0021", title: Unknown holder, status: 422, code: KURA-0021}
     Holder:
       value: {id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0a, document: "52998224725", type: individual, name: Maria Silva, status: active, version: 1, created_at: "2026-12-13T18:55:54.079Z"}
+    ScheduledTransaction:
+      value:
+        id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d20
+        ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+        status: scheduled
+        execute_at: "2027-01-05T12:00:00.000Z"
+        external_id: rent-2027-01
+        description: Rent January
+        legs:
+          - {account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03, direction: debit, amount: "250000", asset: BRL, balance_key: default}
+          - {account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04, direction: credit, amount: "250000", asset: BRL, balance_key: default}
+        version: 1
+        created_at: "2026-12-15T18:55:54.079Z"
+    FailedScheduledTransaction:
+      value:
+        id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d20
+        ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+        status: failed
+        execute_at: "2027-01-05T12:00:00.000Z"
+        external_id: rent-2027-01
+        legs:
+          - {account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03, direction: debit, amount: "250000", asset: BRL, balance_key: default}
+          - {account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04, direction: credit, amount: "250000", asset: BRL, balance_key: default}
+        failure: {code: KURA-0001, detail: "BRL default balance has 120000 available and the transaction takes 250000."}
+        executed_at: "2027-01-05T12:00:01.204Z"
+        version: 2
+        created_at: "2026-12-15T18:55:54.079Z"
+    CanceledScheduledTransaction:
+      value:
+        id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d20
+        ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+        status: canceled
+        execute_at: "2027-01-05T12:00:00.000Z"
+        legs:
+          - {account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03, direction: debit, amount: "250000", asset: BRL, balance_key: default}
+          - {account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04, direction: credit, amount: "250000", asset: BRL, balance_key: default}
+        canceled_at: "2026-12-20T10:00:00.000Z"
+        version: 2
+        created_at: "2026-12-15T18:55:54.079Z"
+    ScheduledTransactionNotPending:
+      value: {type: "https://kumi.dev/errors/KURA-0024", title: Scheduled transaction not pending, status: 409, code: KURA-0024, detail: Scheduled transaction 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d20 is posted.}
+    DailyClose:
+      value:
+        ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+        day: "2026-12-14"
+        timezone: America/Sao_Paulo
+        starts_at: "2026-12-14T03:00:00.000Z"
+        ends_at: "2026-12-15T03:00:00.000Z"
+        status: balanced
+        transactions_count: 2
+        operations_count: 5
+        balances_count: 3
+        assets:
+          - {asset: BRL, debits: "50150", credits: "50150", noted_debits: "0", noted_credits: "0", entries_count: 4}
+        discrepancies: []
+        closed_at: "2026-12-15T03:05:12.310Z"

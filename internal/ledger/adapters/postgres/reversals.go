@@ -17,7 +17,7 @@ const (
 	lockReversal = `SELECT pg_advisory_xact_lock(hashtextextended('kura.reversal ' || $1 || ' ' || $2, 0))`
 
 	selectTransaction = `SELECT id, ledger_id, type, coalesce(external_id, ''), description, coalesce(route_code, ''),
-    coalesce(route_version, 0), hold_id, reversal_of, group_id, metadata, version, created_at
+    coalesce(route_version, 0), hold_id, reversal_of, group_id, scheduled_transaction_id, metadata, version, created_at
 FROM transactions
 WHERE id = $1`
 
@@ -51,12 +51,12 @@ func (p *postingTx) LoadTransaction(ctx context.Context, transactionID ids.UUID)
 	defer func() { endSpan(span, err) }()
 
 	var (
-		kind                        string
-		metadata                    []byte
-		holdID, reversalOf, groupID *ids.UUID
+		kind                                                string
+		metadata                                            []byte
+		holdID, reversalOf, groupID, scheduledTransactionID *ids.UUID
 	)
 	err = p.tx.QueryRow(ctx, selectTransaction, transactionID).Scan(&t.ID, &t.LedgerID, &kind, &t.ExternalID, &t.Description,
-		&t.RouteCode, &t.RouteVersion, &holdID, &reversalOf, &groupID, &metadata, &t.Version, &t.CreatedAt)
+		&t.RouteCode, &t.RouteVersion, &holdID, &reversalOf, &groupID, &scheduledTransactionID, &metadata, &t.Version, &t.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Transaction{}, errs.Newf(errs.NotFound, "Transaction %s does not exist.", transactionID)
 	}
@@ -65,6 +65,7 @@ func (p *postingTx) LoadTransaction(ctx context.Context, transactionID ids.UUID)
 	}
 	t.Type = domain.TransactionType(kind)
 	t.HoldID, t.ReversalOf, t.GroupID = readOptionalID(holdID), readOptionalID(reversalOf), readOptionalID(groupID)
+	t.ScheduledTransactionID = readOptionalID(scheduledTransactionID)
 	if err = json.Unmarshal(metadata, &t.Metadata); err != nil {
 		return domain.Transaction{}, fmt.Errorf("postgres: decode transaction metadata: %w", err)
 	}

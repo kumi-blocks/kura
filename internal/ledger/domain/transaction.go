@@ -30,23 +30,24 @@ const (
 )
 
 type Transaction struct {
-	ID             ids.UUID
-	LedgerID       ids.UUID
-	Type           TransactionType
-	ExternalID     string
-	Description    string
-	RouteCode      string
-	RouteVersion   int64
-	HoldID         ids.UUID
-	GroupID        ids.UUID
-	ReversalOf     ids.UUID
-	ReversedBy     ids.UUID
-	Reversals      []ids.UUID
-	Metadata       map[string]string
-	Entries        []Entry
-	BalanceChanges []BalanceChange
-	Version        int64
-	CreatedAt      time.Time
+	ID                     ids.UUID
+	LedgerID               ids.UUID
+	Type                   TransactionType
+	ExternalID             string
+	Description            string
+	RouteCode              string
+	RouteVersion           int64
+	HoldID                 ids.UUID
+	GroupID                ids.UUID
+	ReversalOf             ids.UUID
+	ReversedBy             ids.UUID
+	Reversals              []ids.UUID
+	ScheduledTransactionID ids.UUID
+	Metadata               map[string]string
+	Entries                []Entry
+	BalanceChanges         []BalanceChange
+	Version                int64
+	CreatedAt              time.Time
 }
 
 type Entry struct {
@@ -112,4 +113,10 @@ type PostingTx interface {
 	LockReversal(ctx context.Context, transactionID ids.UUID) error
 	LoadTransaction(ctx context.Context, transactionID ids.UUID) (Transaction, error)
 	PublishTransactionReversed(ctx context.Context, original Transaction) error
+	InsertScheduledTransaction(ctx context.Context, scheduled ScheduledTransaction) error
+	LockScheduledTransaction(ctx context.Context, id ids.UUID) (ScheduledTransaction, error)
+	LockNextDueScheduledTransaction(ctx context.Context, now time.Time, skip []ids.UUID) (ScheduledTransaction, bool, error)
+	ReadOldestDueExecution(ctx context.Context, now time.Time) (*time.Time, error)
+	UpdateScheduledTransaction(ctx context.Context, scheduled ScheduledTransaction) error
+	PublishScheduledTransactionEvent(ctx context.Context, scheduled ScheduledTransaction) error
 }

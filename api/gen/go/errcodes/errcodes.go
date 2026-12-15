@@ -34,6 +34,7 @@ var (
 	UnknownHolder                   = Definition{Code: "KURA-0021", Name: "unknown_holder", Status: 422, GRPCCode: 9, Title: "Unknown holder"}
 	RouteDoesNotConsumeHold         = Definition{Code: "KURA-0022", Name: "route_does_not_consume_hold", Status: 422, GRPCCode: 3, Title: "Route does not consume the hold"}
 	FeePackageMismatch              = Definition{Code: "KURA-0023", Name: "fee_package_mismatch", Status: 422, GRPCCode: 3, Title: "Fee package does not match the route"}
+	ScheduledTransactionNotPending  = Definition{Code: "KURA-0024", Name: "scheduled_transaction_not_pending", Status: 409, GRPCCode: 9, Title: "Scheduled transaction not pending"}
 )
 
 var All = []Definition{
@@ -60,4 +61,5 @@ var All = []Definition{
 	UnknownHolder,
 	RouteDoesNotConsumeHold,
 	FeePackageMismatch,
+	ScheduledTransactionNotPending,
 }

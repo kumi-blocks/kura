@@ -79,6 +79,21 @@ func ParseHolderEvent(data []byte) (domain.Holder, error) {
 	return domain.Holder{Snapshot: snapshot, Type: string(body.Type), Status: string(body.Status)}, err
 }
 
+func ParseScheduledTransactionEvent(data []byte) (domain.ScheduledTransaction, error) {
+	var body ledgerrest.ScheduledTransaction
+	snapshot, err := decodeSnapshot(data, &body, "scheduled transaction", func() (ledgerrest.Id, int64) { return body.Id, body.Version })
+	if err != nil {
+		return domain.ScheduledTransaction{}, err
+	}
+	scheduled := domain.ScheduledTransaction{
+		Snapshot: snapshot, LedgerID: contractkit.FromID(body.LedgerId), Status: string(body.Status), ExternalID: body.ExternalId,
+	}
+	if scheduled.LedgerID.IsNil() || !body.Status.Valid() {
+		return domain.ScheduledTransaction{}, errors.New("scheduled transaction payload without ledger_id or a known status")
+	}
+	return scheduled, nil
+}
+
 func decodeSnapshot(data []byte, body any, name string, readIdentity func() (ledgerrest.Id, int64)) (domain.Snapshot, error) {
 	if err := json.Unmarshal(data, body); err != nil {
 		return domain.Snapshot{}, fmt.Errorf("decode %s payload: %w", name, err)

@@ -56,17 +56,19 @@ func startKura(t *testing.T) string {
 		t.Fatal(err)
 	}
 	for key, value := range map[string]string{
-		"RUN_MODE":             "all",
-		"KURA_API_SURFACES":    "write,query",
-		"KURA_WORKERS":         "relay,projector",
-		"DATABASE_URL":         shared.appURL,
-		"TENANCY_MODE":         string(sharedTenancy.Mode),
-		"TENANCY_TENANTS":      sharedTenancy.Tenants,
-		"KAFKA_BROKERS":        strings.Join(broker.Seeds, ","),
-		"HTTP_ADDR":            addr,
-		"ADMIN_ADDR":           "127.0.0.1:0",
-		"OTEL_SDK_DISABLED":    "true",
-		"SHUTDOWN_DRAIN_DELAY": "0s",
+		"RUN_MODE":              "all",
+		"KURA_API_SURFACES":     "write,query",
+		"KURA_WORKERS":          "relay,projector,closing",
+		"KURA_CLOSING_INTERVAL": "200ms",
+		"KURA_CLOSING_DELAY":    "0s",
+		"DATABASE_URL":          shared.appURL,
+		"TENANCY_MODE":          string(sharedTenancy.Mode),
+		"TENANCY_TENANTS":       sharedTenancy.Tenants,
+		"KAFKA_BROKERS":         strings.Join(broker.Seeds, ","),
+		"HTTP_ADDR":             addr,
+		"ADMIN_ADDR":            "127.0.0.1:0",
+		"OTEL_SDK_DISABLED":     "true",
+		"SHUTDOWN_DRAIN_DELAY":  "0s",
 	} {
 		t.Setenv(key, value)
 	}

@@ -10,6 +10,7 @@ import (
 
 type CreateLedgerInput struct {
 	Name     string
+	Timezone string
 	Metadata map[string]string
 }
 
@@ -32,8 +33,12 @@ func (uc *CreateLedger) Execute(ctx context.Context, in CreateLedgerInput) (ledg
 	if err != nil {
 		return domain.Ledger{}, err
 	}
+	timezone := in.Timezone
+	if timezone == "" {
+		timezone = domain.DefaultTimezone
+	}
 	err = uc.uow.RunInTx(ctx, func(ctx context.Context) error {
-		created, createErr := uc.ledgers.CreateLedger(ctx, domain.Ledger{ID: id, Name: in.Name, Metadata: in.Metadata})
+		created, createErr := uc.ledgers.CreateLedger(ctx, domain.Ledger{ID: id, Name: in.Name, Timezone: timezone, Metadata: in.Metadata})
 		if createErr != nil {
 			return createErr
 		}

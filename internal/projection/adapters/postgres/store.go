@@ -28,9 +28,10 @@ type Store struct {
 }
 
 var (
-	_ domain.Projector = (*Store)(nil)
-	_ domain.ReadModel = (*Store)(nil)
-	_ consumer.Deduper = (*Store)(nil)
+	_ domain.Projector                     = (*Store)(nil)
+	_ domain.ReadModel                     = (*Store)(nil)
+	_ domain.ScheduledTransactionReadModel = (*Store)(nil)
+	_ consumer.Deduper                     = (*Store)(nil)
 )
 
 func NewStore(db *pgstore.DB) *Store {
@@ -61,7 +62,8 @@ func (s *Store) ProcessOnce(ctx context.Context, consumerName string, eventID id
 
 var readModelTables = []string{
 	"inbox", "transactions", "holds", "statement_entries", "balance_changes", "balances",
-	"ledgers", "assets", "accounts", "route_versions", "fee_package_versions", "holders",
+	"ledgers", "assets", "accounts", "route_versions", "fee_package_versions", "holders", "scheduled_transactions",
+	"daily_closes", "daily_close_parts", "daily_close_balances",
 }
 
 // Clear deletes the whole read model of the tenant in ctx, inbox included, so that it can be rebuilt. The

@@ -33,3 +33,9 @@ func NewHoldRoutes(db *pgstore.DB, logger *slog.Logger) *httpapi.HoldRoutes {
 func NewReversalRoutes(db *pgstore.DB, logger *slog.Logger) *httpapi.ReversalRoutes {
 	return httpapi.NewReversalRoutes(logger, command.NewReverseTransaction(NewPostingStore(db), clock.System()))
 }
+
+func NewScheduledTransactionRoutes(db *pgstore.DB, logger *slog.Logger) *httpapi.ScheduledTransactionRoutes {
+	store := NewPostingStore(db)
+	c := clock.System()
+	return httpapi.NewScheduledTransactionRoutes(logger, command.NewCreateScheduledTransaction(store, c), command.NewCancelScheduledTransaction(store, c))
+}

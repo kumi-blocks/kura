@@ -27,13 +27,18 @@ const readSchemaSuffix = "read"
 func NewQueryRoutes(readDB *pgstore.DB, logger *slog.Logger) *httpapi.QueryRoutes {
 	store := projectionpg.NewStore(readDB)
 	return httpapi.NewQueryRoutes(httpapi.QueryUseCases{
-		GetTransaction:   query.NewGetTransaction(store),
-		ListTransactions: query.NewListTransactions(store),
-		GetHold:          query.NewGetHold(store),
-		ListHolds:        query.NewListHolds(store),
-		GetBalance:       query.NewGetBalance(store),
-		ListBalances:     query.NewListBalances(store),
-		GetStatement:     query.NewGetStatement(store),
+		GetTransaction:            query.NewGetTransaction(store),
+		ListTransactions:          query.NewListTransactions(store),
+		GetHold:                   query.NewGetHold(store),
+		ListHolds:                 query.NewListHolds(store),
+		GetBalance:                query.NewGetBalance(store),
+		ListBalances:              query.NewListBalances(store),
+		GetStatement:              query.NewGetStatement(store),
+		GetScheduledTransaction:   query.NewGetScheduledTransaction(store),
+		ListScheduledTransactions: query.NewListScheduledTransactions(store),
+		GetDailyClose:             query.NewGetDailyClose(store),
+		ListDailyCloses:           query.NewListDailyCloses(store),
+		ListDailyCloseBalances:    query.NewListDailyCloseBalances(store),
 	}, httpapi.CatalogUseCases{
 		GetLedger:          query.NewGetLedger(store),
 		ListLedgers:        query.NewListLedgers(store),

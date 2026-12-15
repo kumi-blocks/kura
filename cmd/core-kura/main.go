@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 	"text/tabwriter"
+	_ "time/tzdata"
 
 	"github.com/kumi-labs/kumi-runtime/go/config"
 	"github.com/kumi-labs/kumi-tenancy/go/tenancy"

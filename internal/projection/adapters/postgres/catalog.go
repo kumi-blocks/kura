@@ -26,6 +26,9 @@ const (
 		) latest
 		WHERE ($2::text IS NULL OR code COLLATE "C" > $2::text COLLATE "C")
 		ORDER BY code COLLATE "C" LIMIT $3`
+	// ledgerBody reads a ledger projected before ledgers had a timezone as UTC, the zone its days were always in.
+	ledgerBody = `jsonb_build_object('timezone', 'UTC') || body`
+
 	selectLatestFeePackage = `SELECT route_code, version, body FROM fee_package_versions
 		WHERE ledger_id = $1 AND route_code = $2 AND ($3::bigint = 0 OR version = $3)
 		ORDER BY version DESC LIMIT 1`
@@ -97,12 +100,12 @@ func (s *Store) saveSnapshot(ctx context.Context, operation, statement string, a
 
 func (s *Store) GetLedger(ctx context.Context, id ids.UUID) (domain.Snapshot, error) {
 	return s.getSnapshot(ctx, "get_ledger", fmt.Sprintf("ledger %s", id),
-		`SELECT id, '', version, body FROM ledgers WHERE id = $1`, id)
+		`SELECT id, '', version, `+ledgerBody+` FROM ledgers WHERE id = $1`, id)
 }
 
 func (s *Store) ListLedgers(ctx context.Context, req page.Request) ([]domain.Snapshot, error) {
 	return s.listSnapshots(ctx, "list_ledgers",
-		`SELECT id, '', version, body FROM ledgers
+		`SELECT id, '', version, `+ledgerBody+` FROM ledgers
 		 WHERE ($1::uuid IS NULL OR id < $1)
 		 ORDER BY id DESC LIMIT $2`,
 		readAfterID(req), req.FetchLimit())

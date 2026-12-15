@@ -11,9 +11,11 @@ import (
 )
 
 func ToLedger(l domain.Ledger) ledgerrest.Ledger {
+	timezone := l.Timezone
 	return ledgerrest.Ledger{
 		Id:        contractkit.ToID(l.ID),
 		Name:      l.Name,
+		Timezone:  &timezone,
 		Metadata:  contractkit.ToMetadata(l.Metadata),
 		Version:   l.Version,
 		CreatedAt: contractkit.ToTimestamp(l.CreatedAt),

@@ -20,32 +20,36 @@ import (
 )
 
 type fakeStore struct {
-	ledgerID   ids.UUID
-	assets     map[money.Asset]bool
-	accounts   map[ids.UUID]domain.PostingAccount
-	balances   map[domain.BalanceRef]domain.Balance
-	idem       map[string]domain.StoredResponse
-	inProgress bool
-	saved      []domain.Transaction
-	published  []domain.Transaction
-	holds      map[ids.UUID]domain.Hold
-	holdEvents []domain.Hold
-	reversed   []domain.Transaction
-	failSave   error
-	routes     []catalogapi.Route
-	fees       map[string]feesapi.Assessment
-	feeErr     error
-	charges    []feesapi.Charge
+	ledgerID        ids.UUID
+	assets          map[money.Asset]bool
+	accounts        map[ids.UUID]domain.PostingAccount
+	balances        map[domain.BalanceRef]domain.Balance
+	idem            map[string]domain.StoredResponse
+	inProgress      bool
+	saved           []domain.Transaction
+	published       []domain.Transaction
+	holds           map[ids.UUID]domain.Hold
+	holdEvents      []domain.Hold
+	reversed        []domain.Transaction
+	failSave        error
+	routes          []catalogapi.Route
+	fees            map[string]feesapi.Assessment
+	feeErr          error
+	charges         []feesapi.Charge
+	scheduled       map[ids.UUID]domain.ScheduledTransaction
+	scheduledEvents []domain.ScheduledTransaction
+	brokenScheduled ids.UUID
 }
 
 func newFakeStore() *fakeStore {
 	return &fakeStore{
-		ledgerID: ids.NewV7(),
-		assets:   map[money.Asset]bool{"BRL": true},
-		accounts: map[ids.UUID]domain.PostingAccount{},
-		balances: map[domain.BalanceRef]domain.Balance{},
-		idem:     map[string]domain.StoredResponse{},
-		holds:    map[ids.UUID]domain.Hold{},
+		ledgerID:  ids.NewV7(),
+		assets:    map[money.Asset]bool{"BRL": true},
+		accounts:  map[ids.UUID]domain.PostingAccount{},
+		balances:  map[domain.BalanceRef]domain.Balance{},
+		idem:      map[string]domain.StoredResponse{},
+		holds:     map[ids.UUID]domain.Hold{},
+		scheduled: map[ids.UUID]domain.ScheduledTransaction{},
 	}
 }
 
@@ -67,32 +71,36 @@ func (f *fakeStore) RunInTx(ctx context.Context, fn func(ctx context.Context, tx
 }
 
 type fakeState struct {
-	balances   map[domain.BalanceRef]domain.Balance
-	idem       map[string]domain.StoredResponse
-	holds      map[ids.UUID]domain.Hold
-	saved      []domain.Transaction
-	published  []domain.Transaction
-	holdEvents []domain.Hold
-	reversed   []domain.Transaction
-	charges    []feesapi.Charge
+	balances        map[domain.BalanceRef]domain.Balance
+	idem            map[string]domain.StoredResponse
+	holds           map[ids.UUID]domain.Hold
+	saved           []domain.Transaction
+	published       []domain.Transaction
+	holdEvents      []domain.Hold
+	reversed        []domain.Transaction
+	charges         []feesapi.Charge
+	scheduled       map[ids.UUID]domain.ScheduledTransaction
+	scheduledEvents []domain.ScheduledTransaction
 }
 
 func (f *fakeStore) copyState() fakeState {
 	return fakeState{
-		balances:   maps.Clone(f.balances),
-		idem:       maps.Clone(f.idem),
-		holds:      maps.Clone(f.holds),
-		saved:      f.saved,
-		published:  f.published,
-		holdEvents: f.holdEvents,
-		reversed:   f.reversed,
-		charges:    f.charges,
+		balances:        maps.Clone(f.balances),
+		idem:            maps.Clone(f.idem),
+		holds:           maps.Clone(f.holds),
+		saved:           f.saved,
+		published:       f.published,
+		holdEvents:      f.holdEvents,
+		reversed:        f.reversed,
+		charges:         f.charges,
+		scheduled:       maps.Clone(f.scheduled),
+		scheduledEvents: f.scheduledEvents,
 	}
 }
 
 func (f *fakeStore) restore(s fakeState) {
 	f.balances, f.idem, f.holds, f.saved, f.published, f.holdEvents = s.balances, s.idem, s.holds, s.saved, s.published, s.holdEvents
-	f.reversed, f.charges = s.reversed, s.charges
+	f.reversed, f.charges, f.scheduled, f.scheduledEvents = s.reversed, s.charges, s.scheduled, s.scheduledEvents
 }
 
 type fakeTx struct{ store *fakeStore }

@@ -13,6 +13,8 @@ const (
 	workerPartitions  = "partitions"
 	workerProvisioner = "provisioner"
 	workerHolds       = "holds"
+	workerScheduler   = "scheduler"
+	workerClosing     = "closing"
 )
 
 // Surfaces says which routes the API exposes (KURA_API_SURFACES, ADR-0004).
@@ -28,6 +30,8 @@ type Workers struct {
 	Partitions  bool
 	Provisioner bool
 	Holds       bool
+	Scheduler   bool
+	Closing     bool
 }
 
 func ParseSurfaces(values []string) (Surfaces, error) {
@@ -50,23 +54,25 @@ func ParseSurfaces(values []string) (Surfaces, error) {
 
 func ParseWorkers(values []string) (Workers, error) {
 	var w Workers
-	for _, value := range values {
-		switch strings.TrimSpace(value) {
-		case workerRelay:
-			w.Relay = true
-		case workerProjector:
-			w.Projector = true
-		case workerPartitions:
-			w.Partitions = true
-		case workerProvisioner:
-			w.Provisioner = true
-		case workerHolds:
-			w.Holds = true
-		default:
-			return Workers{}, fmt.Errorf("invalid KURA_WORKERS value %q, expected a list of relay, projector, partitions, provisioner and holds", value)
-		}
+	flags := map[string]*bool{
+		workerRelay:       &w.Relay,
+		workerProjector:   &w.Projector,
+		workerPartitions:  &w.Partitions,
+		workerProvisioner: &w.Provisioner,
+		workerHolds:       &w.Holds,
+		workerScheduler:   &w.Scheduler,
+		workerClosing:     &w.Closing,
 	}
-	if !w.Relay && !w.Projector && !w.Partitions && !w.Provisioner && !w.Holds {
+	named := false
+	for _, value := range values {
+		flag, ok := flags[strings.TrimSpace(value)]
+		if !ok {
+			return Workers{}, fmt.Errorf("invalid KURA_WORKERS value %q, expected a list of relay, projector, partitions, provisioner, holds, scheduler and closing", value)
+		}
+		*flag = true
+		named = true
+	}
+	if !named {
 		return Workers{}, fmt.Errorf("KURA_WORKERS names no worker")
 	}
 	return w, nil

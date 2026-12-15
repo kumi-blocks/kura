@@ -33,8 +33,12 @@ const (
 	aggregateRoute       = "route"
 	aggregateFeePackage  = "fee_package"
 	aggregateHolder      = "holder"
+	aggregateScheduled   = "scheduled_transaction"
+	aggregateDailyClose  = "daily_close"
 
 	eventTransactionReversed = "kura.transaction.reversed.v1"
+	eventDailyCloseBalances  = "kura.daily_close.balances.v1"
+	eventDailyCloseCompleted = "kura.daily_close.completed.v1"
 )
 
 // ErrInvalidEvent marks an event whose payload cannot be applied; retrying it never succeeds.
@@ -43,6 +47,8 @@ var ErrInvalidEvent = errors.New("invalid event payload")
 var Topics = []string{
 	"kura.transaction.v1", "kura.hold.v1", "kura.balance_key.v1",
 	"kura.ledger.v1", "kura.asset.v1", "kura.account.v1", "kura.route.v1", "kura.fee_package.v1", "kura.holder.v1",
+	"kura.scheduled_transaction.v1",
+	"kura.daily_close.v1",
 }
 
 var tracer = otel.Tracer(instrumentationName)
@@ -95,6 +101,10 @@ func (p *Projector) HandleEvent(ctx context.Context, event cloudevent.Event) (er
 		err = applySnapshot(ctx, event, contract.ParseFeePackageEvent, p.store.SaveFeePackage)
 	case aggregateHolder:
 		err = applySnapshot(ctx, event, contract.ParseHolderEvent, p.store.SaveHolder)
+	case aggregateScheduled:
+		err = applySnapshot(ctx, event, contract.ParseScheduledTransactionEvent, p.store.SaveScheduledTransaction)
+	case aggregateDailyClose:
+		err = p.applyDailyClose(ctx, event)
 	default:
 		p.logger.DebugContext(ctx, "event ignored by the projector", "event_id", event.ID.String(), "event_type", event.Type)
 		return nil
@@ -140,6 +150,20 @@ func (p *Projector) applyOverdraftLimit(ctx context.Context, event cloudevent.Ev
 		return consumer.MarkPermanent(fmt.Errorf("event %s: %w: %w", event.ID, ErrInvalidEvent, err))
 	}
 	return p.store.SetOverdraftLimit(ctx, limit)
+}
+
+// applyDailyClose stores the summary and the balance parts of a close, which may arrive in any order and more
+// than once; the store shows the close only when the summary and every part are in.
+func (p *Projector) applyDailyClose(ctx context.Context, event cloudevent.Event) error {
+	switch event.Type {
+	case eventDailyCloseBalances:
+		return applySnapshot(ctx, event, contract.ParseDailyCloseBalancesEvent, p.store.SaveDailyCloseBalances)
+	case eventDailyCloseCompleted:
+		return applySnapshot(ctx, event, contract.ParseDailyCloseCompletedEvent, p.store.SaveDailyClose)
+	default:
+		p.logger.DebugContext(ctx, "event ignored by the projector", "event_id", event.ID.String(), "event_type", event.Type)
+		return nil
+	}
 }
 
 // applySnapshot stores a resource whose event carries its whole state at the event's version.

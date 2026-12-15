@@ -15,10 +15,11 @@ import (
 
 // stubCatalog answers every read with one snapshot at version 1 and records the last filter and route asked for.
 type stubCatalog struct {
-	accounts domain.AccountFilter
-	holders  domain.HolderFilter
-	route    domain.RouteRef
-	missing  bool
+	accounts  domain.AccountFilter
+	holders   domain.HolderFilter
+	route     domain.RouteRef
+	scheduled domain.ScheduledTransactionFilter
+	missing   bool
 }
 
 var stubSnapshot = domain.Snapshot{ID: ids.NewV7(), Key: "pix.out", Version: 1, Body: []byte(`{"id":"s"}`)}

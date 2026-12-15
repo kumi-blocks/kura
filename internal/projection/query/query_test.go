@@ -165,3 +165,47 @@ func TestListTransactionsAndHoldsPageById(t *testing.T) {
 		t.Fatalf("holds = %+v %v", holds, err)
 	}
 }
+
+type fakeScheduledReadModel struct {
+	snapshot *domain.Snapshot
+}
+
+func (f fakeScheduledReadModel) GetScheduledTransaction(context.Context, ids.UUID) (domain.Snapshot, error) {
+	if f.snapshot == nil {
+		return domain.Snapshot{}, errs.New(errs.NotFound, "missing")
+	}
+	return *f.snapshot, nil
+}
+
+func (f fakeScheduledReadModel) ListScheduledTransactions(context.Context, domain.ScheduledTransactionFilter, page.Request) ([]domain.Snapshot, error) {
+	if f.snapshot == nil {
+		return nil, nil
+	}
+	return []domain.Snapshot{*f.snapshot, *f.snapshot}, nil
+}
+
+func TestGetScheduledTransactionComparesMinVersion(t *testing.T) {
+	ctx := context.Background()
+	found := fakeScheduledReadModel{snapshot: &domain.Snapshot{ID: ids.NewV7(), Version: 2}}
+	if _, err := NewGetScheduledTransaction(found).Execute(ctx, GetScheduledTransactionInput{MinVersion: new(int64(2))}); err != nil {
+		t.Errorf("version reached: %v", err)
+	}
+	if _, err := NewGetScheduledTransaction(found).Execute(ctx, GetScheduledTransactionInput{MinVersion: new(int64(3))}); !errs.HasCode(err, errs.Conflict) {
+		t.Errorf("want conflict when behind, got %v", err)
+	}
+	if _, err := NewGetScheduledTransaction(fakeScheduledReadModel{}).Execute(ctx, GetScheduledTransactionInput{MinVersion: new(int64(1))}); !errs.HasCode(err, errs.Conflict) {
+		t.Errorf("want conflict when not projected with min_version, got %v", err)
+	}
+}
+
+func TestListScheduledTransactionsPagesById(t *testing.T) {
+	snapshot := domain.Snapshot{ID: ids.NewV7(), Version: 1}
+	result, err := NewListScheduledTransactions(fakeScheduledReadModel{snapshot: &snapshot}).Execute(context.Background(),
+		ListScheduledTransactionsInput{Request: page.Request{Limit: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Items) != 1 || !result.Info().HasMore || result.Info().NextCursor == nil {
+		t.Fatalf("page = %+v", result.Info())
+	}
+}

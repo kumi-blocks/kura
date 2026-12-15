@@ -66,9 +66,27 @@ func TestParseCatalogEventsRejectBadPayloads(t *testing.T) {
 		},
 		"fee package not json": func() error { _, err := ParseFeePackageEvent([]byte(`[`)); return err },
 		"holder without id":    func() error { _, err := ParseHolderEvent([]byte(`{"version":1}`)); return err },
+		"scheduled without ledger": func() error {
+			_, err := ParseScheduledTransactionEvent([]byte(`{` + withID + `,"status":"scheduled"}`))
+			return err
+		},
+		"scheduled with unknown status": func() error {
+			_, err := ParseScheduledTransactionEvent([]byte(`{` + withID + `,"ledger_id":"` + catalogLedger + `","status":"done"}`))
+			return err
+		},
 	} {
 		if parse() == nil {
 			t.Errorf("%s: want error", name)
 		}
+	}
+}
+
+func TestParseScheduledTransactionEventReadsItsFilters(t *testing.T) {
+	scheduled, err := ParseScheduledTransactionEvent([]byte(`{"id":"` + catalogID + `","ledger_id":"` + catalogLedger + `","status":"posted","external_id":"rent","version":2}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if scheduled.Version != 2 || scheduled.LedgerID.String() != catalogLedger || scheduled.Status != "posted" || *scheduled.ExternalID != "rent" || len(scheduled.Body) == 0 {
+		t.Errorf("scheduled = %+v", scheduled)
 	}
 }

@@ -16,6 +16,7 @@ type APIServer struct {
 	*ledgerhttp.TransactionRoutes
 	*ledgerhttp.HoldRoutes
 	*ledgerhttp.ReversalRoutes
+	*ledgerhttp.ScheduledTransactionRoutes
 	*cataloghttp.CatalogRoutes
 	*holdershttp.HolderRoutes
 	*feeshttp.FeeRoutes

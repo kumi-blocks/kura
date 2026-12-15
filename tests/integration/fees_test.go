@@ -358,7 +358,7 @@ func TestFeeOnHoldCommitByRoute(t *testing.T) {
 		http.StatusUnprocessableEntity, domain.ErrInsufficientFunds)
 	var pending ledgerrest.Hold
 	f.queryTenant(&pending.Status, `SELECT status FROM holds WHERE id = $1`, second.Id)
-	if pending.Status != ledgerrest.Pending {
+	if pending.Status != ledgerrest.HoldStatusPending {
 		t.Fatalf("hold is %s after the refused commit", pending.Status)
 	}
 	f.expectPosted(map[ledgerrest.Id]int64{payer: 670, f.revenue: 30})

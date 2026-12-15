@@ -23,3 +23,4 @@ errors:
   - {code: KURA-0021, name: unknown_holder, status: 422, grpc: 9, title: "Unknown holder"}
   - {code: KURA-0022, name: route_does_not_consume_hold, status: 422, grpc: 3, title: "Route does not consume the hold"}
   - {code: KURA-0023, name: fee_package_mismatch, status: 422, grpc: 3, title: "Fee package does not match the route"}
+  - {code: KURA-0024, name: scheduled_transaction_not_pending, status: 409, grpc: 9, title: "Scheduled transaction not pending"}

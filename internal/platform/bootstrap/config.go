@@ -36,4 +36,15 @@ type Config struct {
 	HoldExpiryInterval time.Duration `env:"KURA_HOLD_EXPIRY_INTERVAL" envDefault:"5s"`
 	// HoldExpiryBatch caps the holds one tenant expires per tick, so one tenant does not hold the loop.
 	HoldExpiryBatch int `env:"KURA_HOLD_EXPIRY_BATCH" envDefault:"500"`
+	// SchedulerInterval is how often the scheduler worker looks for due scheduled transactions in each tenant.
+	SchedulerInterval time.Duration `env:"KURA_SCHEDULER_INTERVAL" envDefault:"5s"`
+	// SchedulerBatch caps the scheduled transactions one tenant posts per tick, so one tenant does not hold the loop.
+	SchedulerBatch int `env:"KURA_SCHEDULER_BATCH" envDefault:"500"`
+	// ClosingInterval is how often the closing worker looks for days to close in each tenant.
+	ClosingInterval time.Duration `env:"KURA_CLOSING_INTERVAL" envDefault:"1m"`
+	// ClosingDelay is how long after a day ends the worker waits to close it, so transactions stamped before
+	// midnight and committed after it are in.
+	ClosingDelay time.Duration `env:"KURA_CLOSING_DELAY" envDefault:"5m"`
+	// ClosingTimeout bounds each statement of the close of one day.
+	ClosingTimeout time.Duration `env:"KURA_CLOSING_TIMEOUT" envDefault:"5m"`
 }

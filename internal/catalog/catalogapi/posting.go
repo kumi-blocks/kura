@@ -2,6 +2,7 @@ package catalogapi
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/kumi-labs/kumi-core/go/ids"
@@ -60,4 +61,17 @@ type PostingRules interface {
 	CheckAssetsExist(ctx context.Context, tx pgx.Tx, codes []string) error
 	LockPostingAccounts(ctx context.Context, tx pgx.Tx, ledgerID ids.UUID, accountIDs []ids.UUID) (map[ids.UUID]PostingAccount, error)
 	LoadRoute(ctx context.Context, tx pgx.Tx, ledgerID ids.UUID, code string, version int64) (Route, error)
+}
+
+// LedgerCalendar is what the daily close reads of a ledger: its days are civil days in Timezone from CreatedAt on.
+type LedgerCalendar struct {
+	ID        ids.UUID
+	Timezone  string
+	CreatedAt time.Time
+}
+
+// ClosingRules reads what the daily close needs from the catalog inside the caller's transaction.
+type ClosingRules interface {
+	ListLedgerCalendars(ctx context.Context, tx pgx.Tx) ([]LedgerCalendar, error)
+	ReadNormalSides(ctx context.Context, tx pgx.Tx, accountIDs []ids.UUID) (map[ids.UUID]NormalSide, error)
 }

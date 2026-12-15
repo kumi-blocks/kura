@@ -113,7 +113,7 @@ func newMigrator(adminURL, appRole string, schemas []string) (*migrate.Migrator,
 func listKuraTopics() []string {
 	base := []string{
 		"kura.ledger.v1", "kura.asset.v1", "kura.account.v1", "kura.balance_key.v1", "kura.transaction.v1", "kura.hold.v1",
-		"kura.holder.v1", "kura.route.v1", "kura.fee_package.v1", relayTopic,
+		"kura.holder.v1", "kura.route.v1", "kura.fee_package.v1", "kura.scheduled_transaction.v1", "kura.daily_close.v1", relayTopic,
 	}
 	topics := append([]string{}, base...)
 	for _, topic := range base {

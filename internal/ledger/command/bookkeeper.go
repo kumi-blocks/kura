@@ -34,6 +34,7 @@ type postingDraft struct {
 	kind       domain.TransactionType
 	holdID     ids.UUID
 	reversalOf ids.UUID
+	scheduled  ids.UUID
 	release    *heldAmount
 }
 
@@ -202,6 +203,7 @@ func (k bookkeeper) applyLegs(draft postingDraft, accounts map[ids.UUID]domain.P
 	transaction.RouteCode = posting.RouteCode
 	transaction.RouteVersion = posting.RouteVersion
 	transaction.ReversalOf = draft.reversalOf
+	transaction.ScheduledTransactionID = draft.scheduled
 	transaction.GroupID = posting.GroupID
 	transaction.Metadata = posting.Metadata
 	transaction.Entries = make([]domain.Entry, 0, len(posting.Legs))

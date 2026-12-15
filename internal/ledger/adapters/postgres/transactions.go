@@ -19,8 +19,9 @@ const (
 	TransactionCreatedV1     = "kura.transaction.created.v1"
 	TransactionReversedV1    = "kura.transaction.reversed.v1"
 	TransactionTopicV1       = "kura.transaction.v1"
-	insertTransaction        = `INSERT INTO transactions (id, created_at, tenant_id, ledger_id, type, external_id, description, route_code, metadata, version, hold_id, reversal_of, group_id, route_version)
-VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), $7, NULLIF($8, ''), $9, $10, $11, $12, $13, NULLIF($14, 0))`
+	insertTransaction        = `INSERT INTO transactions (id, created_at, tenant_id, ledger_id, type, external_id, description, route_code, metadata, version, hold_id, reversal_of, group_id, route_version,
+    scheduled_transaction_id)
+VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), $7, NULLIF($8, ''), $9, $10, $11, $12, $13, NULLIF($14, 0), $15)`
 	insertExternalID = `INSERT INTO transaction_external_ids (tenant_id, external_id, transaction_id)
 VALUES ($1, $2, $3)
 ON CONFLICT (tenant_id, external_id) DO NOTHING`
@@ -51,7 +52,8 @@ func (p *postingTx) SaveTransaction(ctx context.Context, t domain.Transaction, b
 		return fmt.Errorf("postgres: encode metadata: %w", err)
 	}
 	if _, err := p.tx.Exec(ctx, insertTransaction, t.ID, t.CreatedAt, p.tenantID, t.LedgerID, string(t.Type),
-		t.ExternalID, t.Description, t.RouteCode, metadata, t.Version, toNullableID(t.HoldID), toNullableID(t.ReversalOf), toNullableID(t.GroupID), t.RouteVersion); err != nil {
+		t.ExternalID, t.Description, t.RouteCode, metadata, t.Version, toNullableID(t.HoldID), toNullableID(t.ReversalOf), toNullableID(t.GroupID), t.RouteVersion,
+		toNullableID(t.ScheduledTransactionID)); err != nil {
 		return fmt.Errorf("postgres: insert transaction: %w", err)
 	}
 	if err := p.claimExternalID(ctx, t); err != nil {

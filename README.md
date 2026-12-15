@@ -9,6 +9,8 @@ Binário do bloco Kura (ledger, fees, titulares). Um binário, vários deploymen
 | `core-kura-outbox-worker` | `worker` | `KURA_WORKERS=relay` | relay da outbox de cada tenant para o Redpanda |
 | `core-kura-projector-worker` | `worker` | `KURA_WORKERS=projector` | projetor: consome os tópicos e grava o `<base>_read` |
 | `core-kura-holds-worker` | `worker` | `KURA_WORKERS=holds` | cancela os holds vencidos e devolve o saldo ([Expiração de holds](#expiração-de-holds)) |
+| `core-kura-scheduler-worker` | `worker` | `KURA_WORKERS=scheduler` | lança as transações agendadas na data ([Lançamentos agendados](#lançamentos-agendados)) |
+| `core-kura-closing-worker` | `worker` | `KURA_WORKERS=closing` | fecha cada dia de cada ledger e publica o relatório ([Fechamento diário](#fechamento-diário)) |
 | `core-kura-partitions-worker` | `worker` | `KURA_WORKERS=partitions` | cria as partições mensais à frente do relógio ([Partições mensais](#partições-mensais)) |
 | `core-kura-provisioner-worker` | `worker` | `KURA_WORKERS=provisioner` | prepara tenant novo pedido pelo Hashira ([Tenants pelo Hashira](#tenants-pelo-hashira-kum-14)) |
 
@@ -54,8 +56,8 @@ Escopos (claim `scope`, separados por espaço), definidos em `internal/platform/
 | `ledger:balances:read` | `GET /v1/accounts/{account_id}/balances`, `GET /v1/accounts/{account_id}/balances/{asset}` |
 | `ledger:balances:write` | `PUT /v1/accounts/{account_id}/balances/{asset}` (limite de cheque especial) |
 | `ledger:statements:read` | `GET /v1/accounts/{account_id}/statement` |
-| `ledger:transactions:read` | `GET /v1/transactions`, `GET /v1/transactions/{transaction_id}` |
-| `ledger:transactions:write` | `POST /v1/transactions`, `POST /v1/transactions/{transaction_id}/reversal` |
+| `ledger:transactions:read` | `GET /v1/transactions`, `GET /v1/transactions/{transaction_id}`, `GET /v1/scheduled-transactions`, `GET /v1/scheduled-transactions/{scheduled_transaction_id}` |
+| `ledger:transactions:write` | `POST /v1/transactions`, `POST /v1/transactions/{transaction_id}/reversal`, `POST /v1/scheduled-transactions`, `POST /v1/scheduled-transactions/{scheduled_transaction_id}/cancel` |
 | `ledger:holds:read` | `GET /v1/holds`, `GET /v1/holds/{hold_id}` |
 | `ledger:holds:write` | `POST /v1/holds`, `POST /v1/holds/{hold_id}/commit`, `POST /v1/holds/{hold_id}/cancel` |
 | `ledger:routes:read` | `GET /v1/ledgers/{ledger_id}/routes`, `GET /v1/ledgers/{ledger_id}/routes/{route_code}`, `GET /v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version}` |
@@ -105,7 +107,7 @@ make run
 | `READ_DATABASE_URL` | lado de leitura (query-api, projetor, `reproject`); vazia = `DATABASE_URL` |
 | `KAFKA_BROKERS` | obrigatória nos workers `relay` e `projector`, separada por vírgula |
 | `KURA_API_SURFACES` | `write` (padrão), `query` ou `write,query` |
-| `KURA_WORKERS` | `relay` (padrão), `projector`, `partitions`, `provisioner` ou uma lista deles |
+| `KURA_WORKERS` | `relay` (padrão), `projector`, `partitions`, `provisioner`, `holds`, `scheduler`, `closing` ou uma lista deles |
 | `KAFKA_GROUP_SUFFIX` | sufixo dos consumer groups (`projector`, `provisioner`); só no perfil `local` |
 | `TENANCY_*` | ver abaixo |
 
@@ -118,9 +120,11 @@ O worker roda um relay de outbox por tenant (`kumi-events`). Os tópicos precisa
 | `kura.ledger.v1`, `kura.asset.v1`, `kura.account.v1`, `kura.balance_key.v1` | catálogo |
 | `kura.transaction.v1` | lançamentos: `kura.transaction.created.v1`, `kura.transaction.reversed.v1` |
 | `kura.hold.v1` | holds: `kura.hold.created.v1`, `kura.hold.committed.v1`, `kura.hold.canceled.v1` (cancel pedido), `kura.hold.expired.v1` (cancelado no prazo; `status = canceled`, `cancel_reason = expired`) |
+| `kura.scheduled_transaction.v1` | transações agendadas: `kura.scheduled_transaction.created.v1`, `kura.scheduled_transaction.posted.v1`, `kura.scheduled_transaction.failed.v1`, `kura.scheduled_transaction.canceled.v1` |
 | `kura.fee_package.v1` | pacotes de tarifa: `kura.fee_package.created.v1`, `kura.fee_package.updated.v1`, `kura.fee_package.deactivated.v1` |
 | `kura.route.v1` | rotas: `kura.route.created.v1`, `kura.route.updated.v1`, `kura.route.deactivated.v1` |
 | `kura.holder.v1` | titulares: `kura.holder.created.v1`, `kura.holder.updated.v1` |
+| `kura.daily_close.v1` | fechamento diário: `kura.daily_close.balances.v1` (partes de até 500 saldos) e depois `kura.daily_close.completed.v1` ([Fechamento diário](#fechamento-diário)) |
 
 No compose, o one-shot `core-kura-topics` cria esses tópicos com `rpk topic create --if-not-exists` (3 partições, 1 réplica, `cleanup.policy=delete`, retenção de 7 dias) antes da API e do worker subirem ([`deploy/compose/config/kura-topics.sh`](../../deploy/compose/config/kura-topics.sh)). O projetor consome todos os tópicos acima, e o consumer do `kumi-events` manda para `<tópico>.dlq` o evento que não consegue aplicar; o script cria um `.dlq` para cada um.
 
@@ -156,6 +160,53 @@ Métricas (OTLP), por `db_schema`: `kura_holds_expired_total`, `kura_hold_expiry
 
 - `KuraHoldExpiryOverdue` (atraso acima de 60s por 5m): veja no log do `core-kura-holds-worker` o `expire hold failed` com o `hold_id`. Erro de conta ou saldo do hold é bug: abra card com o `hold_id`. Banco fora do ar some sozinho quando ele volta.
 - `KuraHoldExpiryStale` (nenhuma rodada sem erro em 10 minutos, ou métrica ausente): o worker parou, não sobe ou não alcança o banco. Confira o pod e o `DATABASE_URL`.
+
+## Lançamentos agendados
+
+`POST /v1/scheduled-transactions` (exige `Idempotency-Key`) guarda um lançamento para `execute_at`: o mesmo corpo do `POST /v1/transactions` (pernas, ou `route_code` + `amount` + `accounts`) mais `execute_at`, que precisa estar no futuro e no máximo 366 dias à frente (`KUMI-0001` no campo `execute_at`). Na criação o Kura valida o lançamento como se fosse lançar agora (contas, ledger, rota, tarifas, balanceamento) e recusa com o mesmo erro, sem mexer em saldo; saldo suficiente só é visto na execução. O agendamento guarda o pedido como veio: rota sem `route_version` usa a versão ativa na hora de lançar. `external_id` é único por tenant entre os agendamentos (`KUMI-0006`) e passa para a transação lançada.
+
+- Estados: `scheduled` → `posted` | `failed` | `canceled`. A `version` começa em 1 e sobe a cada mudança.
+- `POST /v1/scheduled-transactions/{scheduled_transaction_id}/cancel` só cancela `scheduled`; nos outros estados responde 409 `KURA-0024`. `Idempotency-Key` é opcional: com a mesma chave, a repetição devolve a primeira resposta (`Idempotent-Replayed: true`); sem chave, o segundo cancel recebe o 409.
+- `GET /v1/scheduled-transactions` (filtros `ledger_id`, `status`, `external_id`; mais novo primeiro, com cursor) e `GET /v1/scheduled-transactions/{scheduled_transaction_id}` (com `min_version`) são da superfície query.
+- A transação lançada traz `scheduled_transaction_id` e é publicada como qualquer lançamento (`kura.transaction.created.v1`).
+
+O worker `KURA_WORKERS=scheduler` segue o desenho da [Expiração de holds](#expiração-de-holds) (ADR-0026): um loop por tenant que, a cada `KURA_SCHEDULER_INTERVAL`, pega um agendamento `scheduled` com `execute_at <= agora` por vez, com `FOR UPDATE SKIP LOCKED`, e o lança pelo mesmo núcleo do `POST /v1/transactions`, numa transação própria, até não sobrar nenhum ou chegar a `KURA_SCHEDULER_BATCH`.
+
+- Cancel em andamento trava o agendamento antes; o worker pula e quem chegou primeiro decide. Duas réplicas não lançam o mesmo agendamento duas vezes.
+- Erro de negócio no lançamento (saldo insuficiente, conta bloqueada, rota desativada, `external_id` já usado...) marca o agendamento `failed` com `failure.code` e `failure.detail`, sem mexer em saldo. Não há nova tentativa: agende de novo.
+- Erro de infraestrutura (banco fora do ar) deixa o agendamento `scheduled`; ele é pulado na rodada e tentado na próxima.
+
+| Variável | Uso |
+|---|---|
+| `KURA_SCHEDULER_INTERVAL` | intervalo entre rodadas de cada tenant, padrão `5s` |
+| `KURA_SCHEDULER_BATCH` | máximo de agendamentos por tenant por rodada, padrão 500 |
+
+Métricas (OTLP), por `db_schema`: `kura_scheduled_transactions_total{outcome}` (`posted` ou `failed`), `kura_scheduled_overdue_seconds` (há quanto tempo venceu o agendamento mais antigo ainda `scheduled`; 0 sem nenhum) e `kura_scheduler_last_success_timestamp_seconds`. Alertas em `deploy/observability/prometheus/rules/kura-scheduler.yaml`:
+
+- `KuraScheduledOverdue` (atraso acima de 60s por 5m): veja no log do `core-kura-scheduler-worker` o `post scheduled transaction failed` com o `scheduled_transaction_id`. Banco fora do ar some sozinho quando ele volta; outro erro é bug: abra card com o id.
+- `KuraSchedulerStale` (nenhuma rodada sem erro em 10 minutos, ou métrica ausente): o worker parou, não sobe ou não alcança o banco. Confira o pod e o `DATABASE_URL`.
+## Fechamento diário
+
+Cada ledger tem um fuso IANA (`timezone` no `POST /v1/ledgers`, padrão `UTC`, imutável; migração `catalog/00009`). Nome fora da base IANA, ou `Local`, é `KUMI-0001` no campo `timezone`. O binário embute a base (`time/tzdata`), então não depende do sistema da imagem. Ledger anterior à coluna fica em `UTC`, e o lado de leitura responde `UTC` para o evento antigo sem o campo.
+
+O worker `KURA_WORKERS=closing` (ADR-0026) roda um loop por tenant, como o `holds`. A cada `KURA_CLOSING_INTERVAL`, fecha de cada ledger o próximo dia ainda aberto cujo fim, no fuso do ledger, passou há pelo menos `KURA_CLOSING_DELAY`. O primeiro dia é o da criação do ledger; dias sem movimento fecham também, `balanced` e vazios. Atrasado, o worker alcança um dia por vez, do mais antigo, até chegar no presente. O dia tem 23 ou 25 horas na troca de horário.
+
+- Um dia por transação (`REPEATABLE READ`, `statement_timeout` de `KURA_CLOSING_TIMEOUT`), com `pg_try_advisory_xact_lock` por tenant e ledger: duas réplicas não fecham o mesmo ledger juntas; quem perde pula para a próxima volta. A chave `(tenant, ledger, dia)` de `daily_closes` nunca é recalculada: dia fechado fica fechado.
+- O fechamento lê a verdade (`transactions`, `entries`, `operations` do intervalo do dia) e confere: `zero_sum` (débitos iguais a créditos por asset, `noted` à parte), `entries_match_operations` (o que as entries movem bate com o delta das operations de cada saldo), `version_chain` (versões contíguas, cada `before` igual ao `after` anterior) e `opening_matches_previous_close` (abertura igual ao fechamento anterior do saldo). Qualquer divergência deixa o dia `unbalanced` e grava cada uma em `daily_close_discrepancies`. O dia fecha mesmo assim: a divergência é o relatório, não um erro.
+- Grava `daily_closes`, `daily_close_assets`, `daily_close_balances` (um por saldo movido no dia, com abertura, fechamento, débitos, créditos e versões) e `daily_close_discrepancies` (migração `ledger/00009`), e publica na mesma transação os eventos do tópico `kura.daily_close.v1` (`aggregate_id = <ledger_id>:<dia>`).
+- O lado de leitura (migração `read/00005`) só mostra um dia quando chegaram o resumo e todas as partes de saldos, em qualquer ordem. `GET /v1/ledgers/{ledger_id}/closes` (`from`/`to` inclusivos, do mais novo para o mais antigo), `GET /v1/ledgers/{ledger_id}/closes/{day}` (404 enquanto o dia não fechou) e `GET .../closes/{day}/balances` (`account_id`, `asset`) são da superfície query.
+
+| Variável | Uso |
+|---|---|
+| `KURA_CLOSING_INTERVAL` | intervalo entre rodadas de cada tenant, padrão `1m` |
+| `KURA_CLOSING_DELAY` | espera depois do fim do dia antes de fechar, padrão `5m`, para o lançamento em voo terminar |
+| `KURA_CLOSING_TIMEOUT` | `statement_timeout` de cada dia, padrão `5m` |
+
+Métricas (OTLP), por `db_schema`: `kura_daily_close_lag_seconds` (há quanto tempo o ledger mais atrasado deveria ter fechado o próximo dia; 0 em dia), `kura_daily_close_unbalanced_total` e `kura_closing_last_success_timestamp_seconds`. Alertas em `deploy/observability/prometheus/rules/kura-closing.yaml`:
+
+- `KuraDailyCloseLate` (atraso acima de 1h por 5m): veja no log do `core-kura-closing-worker` o `daily close failed` com `ledger_id`. Timeout num dia muito grande: suba `KURA_CLOSING_TIMEOUT`. Banco fora do ar some sozinho quando ele volta.
+- `KuraDailyCloseUnbalanced` (algum dia fechou `unbalanced`): a verdade diverge. Leia `GET .../closes/{day}` ou `daily_close_discrepancies` do dia, e abra incidente com o ledger, o dia e as divergências. Não corrija o dia: ele não é recalculado.
+- `KuraClosingStale` (nenhuma rodada sem erro em 10 minutos, ou métrica ausente): o worker parou, não sobe ou não alcança o banco. Confira o pod e o `DATABASE_URL`.
 
 ## Tarifas (KUM-25)
 
@@ -230,6 +281,7 @@ Módulo `internal/projection`. O projetor consome com o consumer do `kumi-events
 | `balance_changes` | cada efeito de um evento num saldo, por versão e horário: base do saldo em data |
 | `balances` | saldo atual: `posted`, `on_hold`, `version`, `overdraft_limit` |
 | `holds` | o payload do hold por id, com `account_id`, `status` e `external_id` para os filtros; só troca por uma `version` maior |
+| `scheduled_transactions` | o payload do agendamento por id, com `ledger_id`, `status` e `external_id` para os filtros; só troca por uma `version` maior |
 | `ledgers`, `assets`, `accounts`, `holders` | o payload do evento do recurso, com as colunas dos filtros de `GET`; só troca por uma `version` maior |
 | `route_versions`, `fee_package_versions` | uma linha por versão de rota e de pacote de tarifas; a atual é a maior |
 
@@ -238,7 +290,7 @@ Módulo `internal/projection`. O projetor consome com o consumer do `kumi-events
 - No commit de hold, a mesma versão recebe dois eventos: `posted` vem de `kura.transaction.created.v1` e a liberação do `on_hold`, de `kura.hold.committed.v1`. Entre a chegada de um e do outro, a versão já aparece e um dos dois campos ainda está atrasado. Criar e cancelar hold sobem a versão só com o evento de hold (a transação interna não é publicada). Num commit com mais de uma perna no saldo reservado, a liberação entra na versão da última perna (`hold.balance_version`), não na da primeira; como todas têm o mesmo horário, o saldo atual e o saldo em data não mudam.
 - `min_version` compara com a `version` do saldo (saldos, extrato) ou do recurso (transação, hold, ledger, asset, conta, rota, pacote de tarifas, titular). Abaixo dela, ou recurso ainda não projetado, a resposta é 409 `KUMI-0006` com `Retry-After: 1`. Sem `min_version`, um recurso ainda não projetado responde 404.
 - Ler o que acabou de escrever: use o corpo da resposta da escrita ou mande a `version` dela como `min_version` (descrito no contrato, seção *Reading after a write*).
-- As listas por id (`ledgers`, `assets`, `accounts`, `holders`, `transactions`, `holds`) vêm da mais nova para a mais antiga (ids UUIDv7); `routes` vem por código.
+- As listas por id (`ledgers`, `assets`, `accounts`, `holders`, `transactions`, `holds`, `scheduled_transactions`) vêm da mais nova para a mais antiga (ids UUIDv7); `routes` vem por código.
 - `?at=` (RFC 3339) em `GET /balances` e `GET /balances/{asset}` responde o saldo naquele instante. O `overdraft_limit` é sempre o atual. O parâmetro entra no contrato por outra sessão; até lá, o extrato com `to` também mostra o saldo histórico (`balance_after` da entrada mais nova).
 - `kura_projection_lag_seconds{aggregate_type}`: tempo entre a gravação do evento na outbox (`ce_time`) e a aplicação. Exportado por OTLP para o Prometheus.
 

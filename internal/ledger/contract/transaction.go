@@ -41,6 +41,10 @@ func ToTransaction(t domain.Transaction) ledgerrest.Transaction {
 		reversedBy := contractkit.ToID(t.ReversedBy)
 		out.ReversedBy = &reversedBy
 	}
+	if !t.ScheduledTransactionID.IsNil() {
+		scheduledTransactionID := contractkit.ToID(t.ScheduledTransactionID)
+		out.ScheduledTransactionId = &scheduledTransactionID
+	}
 	out.Metadata = contractkit.ToMetadata(t.Metadata)
 	if !t.GroupID.IsNil() {
 		groupID := contractkit.ToID(t.GroupID)

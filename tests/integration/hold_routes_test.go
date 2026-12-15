@@ -109,7 +109,7 @@ func (h *holdRouteAPI) expectRouteCommit(hold ledgerrest.Hold, response catalogR
 	h.t.Helper()
 	var result ledgerrest.CommitHoldResult
 	h.expect(response, http.StatusOK, &result)
-	if result.Hold.Status != ledgerrest.Committed || result.Hold.CommittedAmount != committed || result.Hold.Version != 2 ||
+	if result.Hold.Status != ledgerrest.HoldStatusCommitted || result.Hold.CommittedAmount != committed || result.Hold.Version != 2 ||
 		result.Hold.TransactionId == nil || *result.Hold.TransactionId != result.Transaction.Id {
 		h.t.Fatalf("unexpected hold: %+v", result.Hold)
 	}

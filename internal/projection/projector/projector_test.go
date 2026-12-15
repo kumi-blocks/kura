@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,6 +22,24 @@ type fakeProjector struct {
 	changes      []domain.BalanceChange
 	limits       []domain.OverdraftLimit
 	snapshots    []domain.Snapshot
+	scheduled    []domain.ScheduledTransaction
+	closes       []domain.DailyClose
+	parts        []domain.DailyCloseBalancesPart
+}
+
+func (f *fakeProjector) SaveScheduledTransaction(_ context.Context, s domain.ScheduledTransaction) error {
+	f.scheduled = append(f.scheduled, s)
+	return nil
+}
+
+func (f *fakeProjector) SaveDailyClose(_ context.Context, c domain.DailyClose) error {
+	f.closes = append(f.closes, c)
+	return nil
+}
+
+func (f *fakeProjector) SaveDailyCloseBalances(_ context.Context, p domain.DailyCloseBalancesPart) error {
+	f.parts = append(f.parts, p)
+	return nil
 }
 
 func (f *fakeProjector) SaveLedger(_ context.Context, l domain.Ledger) error {
@@ -113,11 +132,53 @@ func TestHandleEventRoutesByAggregate(t *testing.T) {
 
 func TestHandleEventMarksUnreadablePayloads(t *testing.T) {
 	p, _ := newTestProjector(t)
-	for _, aggregate := range []string{"transaction", "hold", "balance_key", "ledger", "asset", "account", "route", "fee_package", "holder"} {
+	for _, aggregate := range []string{"transaction", "hold", "balance_key", "ledger", "asset", "account", "route", "fee_package", "holder", "scheduled_transaction"} {
 		err := p.HandleEvent(context.Background(), cloudevent.Event{ID: ids.NewV7(), AggregateType: aggregate, Data: []byte(`{`)})
 		if !errors.Is(err, ErrInvalidEvent) {
 			t.Errorf("%s: want ErrInvalidEvent, got %v", aggregate, err)
 		}
+	}
+	const ledgerDay = `"ledger_id":"01937e1a-7b20-7c10-8a5e-1f6a2b3c4d02","day":"2027-01-15"`
+	for eventType, payloads := range map[string][]string{
+		eventDailyCloseBalances:  {`{`, `{` + ledgerDay + `,"part":2,"parts":1}`, `{` + ledgerDay + `,"part":1,"parts":1,"balances":[{"asset":"BRL"}]}`},
+		eventDailyCloseCompleted: {`{`, `{` + ledgerDay + `}`, `{"day":"2027-01-15","parts":0}`},
+	} {
+		for _, payload := range payloads {
+			err := p.HandleEvent(context.Background(), cloudevent.Event{ID: ids.NewV7(), AggregateType: "daily_close", Type: eventType, Data: []byte(payload)})
+			if !errors.Is(err, ErrInvalidEvent) {
+				t.Errorf("%s %s: want ErrInvalidEvent, got %v", eventType, payload, err)
+			}
+		}
+	}
+}
+
+func TestHandleEventStoresTheSummaryAndTheBalancesOfADailyClose(t *testing.T) {
+	p, store := newTestProjector(t)
+	const ledger, account = "01937e1a-7b20-7c10-8a5e-1f6a2b3c4d02", "01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03"
+	events := []cloudevent.Event{
+		{ID: ids.NewV7(), AggregateType: "daily_close", Type: eventDailyCloseCompleted, Time: time.Now(),
+			Data: []byte(`{"ledger_id":"` + ledger + `","day":"2027-01-15","timezone":"UTC","status":"balanced","parts":1,"assets":[],"discrepancies":[]}`)},
+		{ID: ids.NewV7(), AggregateType: "daily_close", Type: eventDailyCloseBalances, Time: time.Now(),
+			Data: []byte(`{"ledger_id":"` + ledger + `","day":"2027-01-15","part":1,"parts":1,"balances":[
+				{"account_id":"` + account + `","asset":"BRL","balance_key":"default","closing_posted":"5"}]}`)},
+		{ID: ids.NewV7(), AggregateType: "daily_close", Type: "kura.daily_close.reopened.v9", Data: []byte(`not read`)},
+	}
+	for _, event := range events {
+		if err := p.HandleEvent(context.Background(), event); err != nil {
+			t.Fatalf("%s: %v", event.Type, err)
+		}
+	}
+	if len(store.closes) != 1 || len(store.parts) != 1 {
+		t.Fatalf("closes %+v parts %+v", store.closes, store.parts)
+	}
+	summary := store.closes[0]
+	if summary.Parts != 1 || summary.Day.Format("2006-01-02") != "2027-01-15" || strings.Contains(string(summary.Body), `"parts"`) {
+		t.Fatalf("summary %+v body %s", summary, summary.Body)
+	}
+	part := store.parts[0]
+	if part.Part != 1 || part.Parts != 1 || len(part.Balances) != 1 || part.Balances[0].Asset != "BRL" ||
+		!strings.Contains(string(part.Balances[0].Body), `"closing_posted":"5"`) {
+		t.Fatalf("part %+v", part)
 	}
 }
 
@@ -165,5 +226,27 @@ func TestHandleEventStoresCatalogSnapshots(t *testing.T) {
 	}
 	if len(store.snapshots) != len(payloads) {
 		t.Fatalf("snapshots = %+v", store.snapshots)
+	}
+}
+
+func TestHandleEventStoresScheduledTransactions(t *testing.T) {
+	p, store := newTestProjector(t)
+	const id, ledger = "01937e1a-7b20-7c10-8a5e-1f6a2b3c4d20", "01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01"
+	for _, event := range []cloudevent.Event{
+		{ID: ids.NewV7(), AggregateType: "scheduled_transaction", Type: "kura.scheduled_transaction.created.v1", Time: time.Now(),
+			Data: []byte(`{"id":"` + id + `","ledger_id":"` + ledger + `","status":"scheduled","execute_at":"2027-01-05T12:00:00Z","version":1,"created_at":"2026-12-15T12:00:00Z"}`)},
+		{ID: ids.NewV7(), AggregateType: "scheduled_transaction", Type: "kura.scheduled_transaction.failed.v1", Time: time.Now(),
+			Data: []byte(`{"id":"` + id + `","ledger_id":"` + ledger + `","status":"failed","external_id":"rent","execute_at":"2027-01-05T12:00:00Z","failure":{"code":"KURA-0001"},"version":2,"created_at":"2026-12-15T12:00:00Z"}`)},
+	} {
+		if err := p.HandleEvent(context.Background(), event); err != nil {
+			t.Fatalf("%s: %v", event.Type, err)
+		}
+	}
+	if len(store.scheduled) != 2 {
+		t.Fatalf("scheduled = %+v", store.scheduled)
+	}
+	failed := store.scheduled[1]
+	if failed.Status != "failed" || failed.Version != 2 || failed.LedgerID.String() != ledger || *failed.ExternalID != "rent" {
+		t.Fatalf("failed = %+v", failed)
 	}
 }

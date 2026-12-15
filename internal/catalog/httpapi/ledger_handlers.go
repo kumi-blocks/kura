@@ -21,11 +21,14 @@ func (c *CatalogRoutes) createLedger(w http.ResponseWriter, r *http.Request) err
 	}
 	var problems httpkit.FieldErrors
 	problems.CheckLength("name", body.Name, 1, maxNameLength)
+	checkTimezone(&problems, body.Timezone)
 	problems.CheckMetadata(body.Metadata)
 	if err := problems.ToError(); err != nil {
 		return err
 	}
-	ledger, err := c.useCases.CreateLedger.Execute(r.Context(), command.CreateLedgerInput{Name: body.Name, Metadata: httpkit.ReadMetadata(body.Metadata)})
+	ledger, err := c.useCases.CreateLedger.Execute(r.Context(), command.CreateLedgerInput{
+		Name: body.Name, Timezone: readOptionalString(body.Timezone), Metadata: httpkit.ReadMetadata(body.Metadata),
+	})
 	if err != nil {
 		return err
 	}

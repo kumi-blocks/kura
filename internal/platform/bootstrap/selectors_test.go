@@ -34,6 +34,10 @@ func TestParseWorkers(t *testing.T) {
 		{[]string{"partitions"}, Workers{Partitions: true}},
 		{[]string{"relay", "partitions"}, Workers{Relay: true, Partitions: true}},
 		{[]string{"holds"}, Workers{Holds: true}},
+		{[]string{"scheduler"}, Workers{Scheduler: true}},
+		{[]string{"holds", "scheduler"}, Workers{Holds: true, Scheduler: true}},
+		{[]string{"closing"}, Workers{Closing: true}},
+		{[]string{"holds", "closing"}, Workers{Holds: true, Closing: true}},
 	} {
 		got, err := ParseWorkers(tc.values)
 		if err != nil || got != tc.want {

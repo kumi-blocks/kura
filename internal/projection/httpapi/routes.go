@@ -31,13 +31,18 @@ const (
 var projectionTracer = otel.Tracer("github.com/kumi-labs/core-kura/internal/projection/httpapi")
 
 type QueryUseCases struct {
-	GetTransaction   *query.GetTransaction
-	ListTransactions *query.ListTransactions
-	GetHold          *query.GetHold
-	ListHolds        *query.ListHolds
-	GetBalance       *query.GetBalance
-	ListBalances     *query.ListBalances
-	GetStatement     *query.GetStatement
+	GetTransaction            *query.GetTransaction
+	ListTransactions          *query.ListTransactions
+	GetHold                   *query.GetHold
+	ListHolds                 *query.ListHolds
+	GetBalance                *query.GetBalance
+	ListBalances              *query.ListBalances
+	GetStatement              *query.GetStatement
+	GetScheduledTransaction   *query.GetScheduledTransaction
+	ListScheduledTransactions *query.ListScheduledTransactions
+	GetDailyClose             *query.GetDailyClose
+	ListDailyCloses           *query.ListDailyCloses
+	ListDailyCloseBalances    *query.ListDailyCloseBalances
 }
 
 // QueryRoutes are the operations of the query surface answered from the read model.

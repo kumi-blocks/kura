@@ -62,16 +62,23 @@ func newTestRouter(readModel domain.ReadModel) http.Handler {
 	return newRouterWith(readModel, &stubCatalog{})
 }
 
-func newRouterWith(readModel domain.ReadModel, catalog domain.CatalogReadModel) http.Handler {
+type snapshotReadModel interface {
+	domain.CatalogReadModel
+	domain.ScheduledTransactionReadModel
+}
+
+func newRouterWith(readModel domain.ReadModel, catalog snapshotReadModel) http.Handler {
 	logger := slog.New(slog.DiscardHandler)
 	routes := NewQueryRoutes(QueryUseCases{
-		GetTransaction:   query.NewGetTransaction(readModel),
-		ListTransactions: query.NewListTransactions(readModel),
-		GetHold:          query.NewGetHold(readModel),
-		ListHolds:        query.NewListHolds(readModel),
-		GetBalance:       query.NewGetBalance(readModel),
-		ListBalances:     query.NewListBalances(readModel),
-		GetStatement:     query.NewGetStatement(readModel),
+		GetTransaction:            query.NewGetTransaction(readModel),
+		ListTransactions:          query.NewListTransactions(readModel),
+		GetHold:                   query.NewGetHold(readModel),
+		ListHolds:                 query.NewListHolds(readModel),
+		GetBalance:                query.NewGetBalance(readModel),
+		ListBalances:              query.NewListBalances(readModel),
+		GetStatement:              query.NewGetStatement(readModel),
+		GetScheduledTransaction:   query.NewGetScheduledTransaction(catalog),
+		ListScheduledTransactions: query.NewListScheduledTransactions(catalog),
 	}, CatalogUseCases{
 		GetLedger:          query.NewGetLedger(catalog),
 		ListLedgers:        query.NewListLedgers(catalog),

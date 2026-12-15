@@ -109,6 +109,8 @@ message Transaction {
   repeated string reversals = 15;
   // Version of the route the legs came from; zero when not posted by route.
   int64 route_version = 16;
+  // Scheduled transaction this transaction was posted for; empty otherwise.
+  string scheduled_transaction_id = 17;
 }
 
 message Hold {

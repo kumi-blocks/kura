@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
@@ -143,6 +144,8 @@ func TestEveryContractOperationAnswersWhatTheContractDocuments(t *testing.T) {
 	transaction, hold := c.checkPostingsAndHolds(ledger, source, destination, unknown)
 	c.checkQueries(transaction, destination, unknown)
 	c.checkHoldQueries(hold, source, unknown)
+	c.checkScheduledTransactions(ledger, source, destination, unknown)
+	c.checkDailyCloses()
 
 	c.assertEveryOperationCovered()
 }
@@ -302,6 +305,51 @@ func (c *conformance) checkHoldQueries(hold ledgerrest.Hold, account ledgerrest.
 	c.expect(c.call(http.MethodGet, "/v1/holds/"+unknown, nil), http.StatusNotFound, nil)
 	c.expect(c.call(http.MethodGet, "/v1/holds?account_id="+account.Id.String()+"&status=canceled", nil), http.StatusOK, nil)
 	c.expect(c.call(http.MethodGet, "/v1/holds?status=expired", nil), http.StatusBadRequest, nil)
+}
+
+func (c *conformance) checkScheduledTransactions(ledger ledgerrest.Ledger, source, destination ledgerrest.Account, unknown string) {
+	c.t.Helper()
+	legs := []ledgerrest.Leg{
+		{AccountId: source.Id, Direction: "debit", Amount: "100", Asset: "BRL"},
+		{AccountId: destination.Id, Direction: "credit", Amount: "100", Asset: "BRL"},
+	}
+	request := ledgerrest.CreateScheduledTransactionRequest{LedgerId: ledger.Id, ExecuteAt: time.Now().Add(time.Hour), Legs: &legs}
+	var scheduled ledgerrest.ScheduledTransaction
+	c.expect(c.call(http.MethodPost, "/v1/scheduled-transactions", request, withKey()...), http.StatusCreated, &scheduled)
+	c.expect(c.call(http.MethodPost, "/v1/scheduled-transactions", request), http.StatusBadRequest, nil)
+	c.expect(c.call(http.MethodPost, "/v1/scheduled-transactions/"+scheduled.Id.String()+"/cancel", nil), http.StatusOK, &scheduled)
+	c.expect(c.call(http.MethodPost, "/v1/scheduled-transactions/"+unknown+"/cancel", nil), http.StatusNotFound, nil)
+
+	path := "/v1/scheduled-transactions/" + scheduled.Id.String()
+	c.awaitProjected(path + "?min_version=" + strconv.FormatInt(scheduled.Version, 10))
+	c.expect(c.call(http.MethodGet, path, nil), http.StatusOK, nil)
+	c.expect(c.call(http.MethodGet, "/v1/scheduled-transactions/"+unknown, nil), http.StatusNotFound, nil)
+	c.expect(c.call(http.MethodGet, "/v1/scheduled-transactions?ledger_id="+ledger.Id.String()+"&status=canceled", nil), http.StatusOK, nil)
+	c.expect(c.call(http.MethodGet, "/v1/scheduled-transactions?status=pending", nil), http.StatusBadRequest, nil)
+}
+
+// checkDailyCloses moves the creation of a new ledger one day back, so that the closing worker closes that day.
+func (c *conformance) checkDailyCloses() {
+	c.t.Helper()
+	var ledger ledgerrest.Ledger
+	c.expect(c.call(http.MethodPost, "/v1/ledgers", map[string]any{"name": "closes-" + ids.NewV7().String(), "timezone": "America/Sao_Paulo"}), http.StatusCreated, &ledger)
+	tag, err := connect(c.t, shared.adminURL).Exec(context.Background(), `UPDATE tenant_a_catalog.ledgers SET created_at = created_at - interval '1 day' WHERE id = $1`, ledger.Id)
+	if err != nil || tag.RowsAffected() != 1 {
+		c.t.Fatalf("backdate the ledger: %v", err)
+	}
+	loc, err := time.LoadLocation("America/Sao_Paulo")
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	closes := "/v1/ledgers/" + ledger.Id.String() + "/closes"
+	day := closes + "/" + ledger.CreatedAt.In(loc).AddDate(0, 0, -1).Format("2006-01-02")
+	c.awaitProjected(day)
+	c.expect(c.call(http.MethodGet, closes+"?from=2020-01-01", nil), http.StatusOK, nil)
+	c.expect(c.call(http.MethodGet, closes+"?from=yesterday", nil), http.StatusBadRequest, nil)
+	c.expect(c.call(http.MethodGet, day, nil), http.StatusOK, nil)
+	c.expect(c.call(http.MethodGet, closes+"/2020-01-01", nil), http.StatusNotFound, nil)
+	c.expect(c.call(http.MethodGet, day+"/balances", nil), http.StatusOK, nil)
+	c.expect(c.call(http.MethodGet, day+"/balances?asset=brl", nil), http.StatusBadRequest, nil)
 }
 
 func (c *conformance) assertEveryOperationCovered() {

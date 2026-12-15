@@ -69,7 +69,7 @@ type selection struct {
 }
 
 func (s selection) usesWriteDB() bool {
-	return (s.api && s.surfaces.Write) || (s.worker && (s.workers.Relay || s.workers.Holds))
+	return (s.api && s.surfaces.Write) || (s.worker && (s.workers.Relay || s.workers.Holds || s.workers.Scheduler || s.workers.Closing))
 }
 
 func (s selection) usesReadDB() bool {
@@ -165,6 +165,7 @@ func addAPI(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases, su
 	if surfaces.Write {
 		server.TransactionRoutes = NewTransactionRoutes(dbs.write, a.Logger())
 		server.HoldRoutes = NewHoldRoutes(dbs.write, a.Logger())
+		server.ScheduledTransactionRoutes = NewScheduledTransactionRoutes(dbs.write, a.Logger())
 		server.ReversalRoutes = NewReversalRoutes(dbs.write, a.Logger())
 		server.CatalogRoutes = NewCatalogRoutes(dbs.write, a.Logger())
 		server.HolderRoutes = NewHolderRoutes(dbs.write, a.Logger())
@@ -221,7 +222,19 @@ func addDatabaseWorkers(a *app.App, cfg Config, dbs databases, workers Workers) 
 		}
 	}
 	if workers.Holds {
-		return addHoldExpiry(a, cfg, dbs.write)
+		if err := addHoldExpiry(a, cfg, dbs.write); err != nil {
+			return err
+		}
+	}
+	if workers.Scheduler {
+		if err := addScheduler(a, cfg, dbs.write); err != nil {
+			return err
+		}
+	}
+	if workers.Closing {
+		if err := addDailyCloses(a, cfg, dbs.write); err != nil {
+			return err
+		}
 	}
 	return nil
 }
