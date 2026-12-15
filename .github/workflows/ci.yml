@@ -3,8 +3,11 @@ name: ci
 on:
   pull_request:
     branches: [develop, main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ['**.md', 'docs/**']
   push:
     branches: [develop, main]
+    paths-ignore: ['**.md', 'docs/**']
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -15,6 +18,7 @@ permissions:
 
 jobs:
   go:
+    if: ${{ !github.event.pull_request.draft }}
     uses: kumi-labs/kumi-tools/.github/workflows/go-ci.yml@develop
     with:
       setup-buf: true
@@ -22,7 +26,7 @@ jobs:
     secrets: inherit
 
   ci-ok:
-    if: always()
+    if: ${{ always() && github.event_name == 'pull_request' && !github.event.pull_request.draft }}
     needs: [go]
     runs-on: ubuntu-latest
     steps:
@@ -32,8 +36,8 @@ jobs:
         run: test "$FAILED" = false
 
   cd:
-    needs: [ci-ok]
-    if: github.base_ref == 'develop' || github.ref == 'refs/heads/develop'
+    needs: [go, ci-ok]
+    if: ${{ !failure() && !cancelled() && !github.event.pull_request.draft && (github.base_ref == 'develop' || github.ref == 'refs/heads/develop') }}
     uses: kumi-labs/kumi-tools/.github/workflows/cd.yml@develop
     permissions:
       contents: read
