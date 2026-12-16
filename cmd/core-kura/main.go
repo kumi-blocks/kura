@@ -90,6 +90,7 @@ func runMigrate(ctx context.Context, args []string, out io.Writer) error {
 		DatabaseURL:        cfg.resolveURL(),
 		AppRole:            cfg.AppRole,
 		Source:             migrations.FS,
+		GoMigrations:       migrations.Go,
 		BaseSchemas:        bases,
 		IncludeProvisioned: true,
 	})

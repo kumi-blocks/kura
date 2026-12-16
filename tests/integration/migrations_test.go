@@ -3,9 +3,11 @@
 package integration
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -70,7 +72,7 @@ func TestEachSchemaKeepsItsOwnVersionTable(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("want %s in %v, got %v", migrate.VersionTable, want, got)
 	}
-	versions := queryStrings(t, conn, `SELECT version_id::text FROM tenant_b_ledger.goose_db_version WHERE version_id > 0 ORDER BY 1`)
+	versions := queryStrings(t, conn, `SELECT version_id::text AS version FROM tenant_b_ledger.goose_db_version WHERE version_id > 0 ORDER BY version_id`)
 	if want := listVersions(t, "ledger"); !slices.Equal(versions, want) {
 		t.Errorf("want ledger versions %v, got %v", want, versions)
 	}
@@ -241,6 +243,14 @@ func listVersions(t *testing.T, group string) []string {
 		version, _, _ := strings.Cut(f.Name(), "_")
 		versions = append(versions, strings.TrimLeft(version, "0"))
 	}
+	for _, m := range migrations.Go[group] {
+		versions = append(versions, strconv.FormatInt(m.Version, 10))
+	}
+	slices.SortFunc(versions, func(a, b string) int {
+		x, _ := strconv.ParseInt(a, 10, 64)
+		y, _ := strconv.ParseInt(b, 10, 64)
+		return cmp.Compare(x, y)
+	})
 	return versions
 }
 

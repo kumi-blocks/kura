@@ -30,7 +30,10 @@ type Options struct {
 	DatabaseURL string
 	AppRole     string
 	Source      fs.FS
-	BaseSchemas []string
+	// GoMigrations holds, per group, the migrations written in Go, numbered in the same sequence as the SQL
+	// files of the group. They run what SQL cannot, such as an index built partition by partition.
+	GoMigrations map[string][]*goose.Migration
+	BaseSchemas  []string
 	// IncludeProvisioned adds every base the provisioner marked in the database (tenants created by Hashira), so
 	// that a deploy brings them to the latest version too.
 	IncludeProvisioned bool
@@ -274,6 +277,7 @@ func (m *Migrator) openProvider(schema, group string) (*goose.Provider, *sql.DB,
 		goose.WithTableName(schema+"."+VersionTable),
 		goose.WithDisableGlobalRegistry(true),
 		goose.WithSessionLocker(locker),
+		goose.WithGoMigrations(m.opts.GoMigrations[group]...),
 	)
 	if err != nil {
 		_ = db.Close()

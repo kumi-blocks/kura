@@ -103,10 +103,11 @@ func applyMigrations(ctx context.Context, adminURL string, schemas []string) err
 
 func newMigrator(adminURL, appRole string, schemas []string) (*migrate.Migrator, error) {
 	return migrate.New(slog.New(slog.DiscardHandler), migrate.Options{
-		DatabaseURL: adminURL,
-		AppRole:     appRole,
-		Source:      migrations.FS,
-		BaseSchemas: schemas,
+		DatabaseURL:  adminURL,
+		AppRole:      appRole,
+		Source:       migrations.FS,
+		GoMigrations: migrations.Go,
+		BaseSchemas:  schemas,
 	})
 }
 

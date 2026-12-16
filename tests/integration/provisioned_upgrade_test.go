@@ -38,7 +38,7 @@ func TestDeployUpgradesTenantsTheProvisionerCreated(t *testing.T) {
 	}
 	var logs bytes.Buffer
 	job, err := migrate.New(slog.New(slog.NewJSONHandler(&logs, nil)), migrate.Options{
-		DatabaseURL: adminURL, AppRole: appUser, Source: migrations.FS, BaseSchemas: []string{"static_a"}, IncludeProvisioned: true,
+		DatabaseURL: adminURL, AppRole: appUser, Source: migrations.FS, GoMigrations: migrations.Go, BaseSchemas: []string{"static_a"}, IncludeProvisioned: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -79,7 +79,7 @@ func TestDeployUpgradesTenantsTheProvisionerCreated(t *testing.T) {
 
 func TestStaticTenantsAloneStillMigrate(t *testing.T) {
 	adminURL := createEmptyDatabase(t, "kura_byoc")
-	migrateWith(t, adminURL, migrations.FS, migrate.Options{BaseSchemas: []string{"kura"}, IncludeProvisioned: true})
+	migrateWith(t, adminURL, migrations.FS, migrate.Options{BaseSchemas: []string{"kura"}, GoMigrations: migrations.Go, IncludeProvisioned: true})
 	assertMigrated(t, connect(t, adminURL), "kura")
 	provisioner, err := provision.New(slog.New(slog.DiscardHandler), provision.Options{DatabaseURL: createEmptyDatabase(t, "kura_empty"), AppRole: appUser})
 	if err != nil {
@@ -104,7 +104,7 @@ func migrateWith(t *testing.T, adminURL string, source fs.FS, opts migrate.Optio
 
 func readVersions(t *testing.T, conn *pgx.Conn, base, group string) []string {
 	t.Helper()
-	return queryStrings(t, conn, `SELECT version_id::text FROM `+migrate.BuildSchemaName(base, group)+`.`+migrate.VersionTable+` WHERE version_id > 0 ORDER BY version_id`)
+	return queryStrings(t, conn, `SELECT version_id::text AS version FROM `+migrate.BuildSchemaName(base, group)+`.`+migrate.VersionTable+` WHERE version_id > 0 ORDER BY version_id`)
 }
 
 // buildPreviousRelease is the migrations without the newest file of every group that has more than one, as a
