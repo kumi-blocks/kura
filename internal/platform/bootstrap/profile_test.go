@@ -37,22 +37,21 @@ func isolateProfile(t *testing.T, profile string) {
 
 func TestLocalProfileTargetsTheDevEnvironmentWithIsolation(t *testing.T) {
 	isolateProfile(t, config.ProfileLocal)
-	t.Setenv("KUMI_DEV_HOST", "devbox")
 	t.Setenv(config.DevUserVar, "ana")
 	cfg, err := config.Load[Config]()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "postgres://kura_app:kura_app@devbox:5432/kura_ana?sslmode=disable"; cfg.Database.URL != want {
+	if want := "postgres://kura_app:kura_app@postgres.dev.kumi.internal:5432/kura_ana?sslmode=disable"; cfg.Database.URL != want {
 		t.Errorf("DATABASE_URL = %q, want %q", cfg.Database.URL, want)
 	}
-	if !slices.Equal(cfg.KafkaBrokers, []string{"devbox:19092"}) || cfg.KafkaGroupSuffix != "-ana" {
+	if !slices.Equal(cfg.KafkaBrokers, []string{"kafka.dev.kumi.internal:9092"}) || cfg.KafkaGroupSuffix != "-ana" {
 		t.Errorf("kafka = %v suffix %q", cfg.KafkaBrokers, cfg.KafkaGroupSuffix)
 	}
-	if cfg.Hashira.URL != "http://devbox:8100" || cfg.Auth.JWKSURL != "http://devbox:8085/.well-known/jwks.json" {
+	if cfg.Hashira.URL != "http://localhost:8100" || cfg.Auth.JWKSURL != "https://auth.dev.kumi.internal/oauth2/jwks" {
 		t.Errorf("hashira %q jwks %q", cfg.Hashira.URL, cfg.Auth.JWKSURL)
 	}
-	if got := os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"); got != "http://devbox:4318" {
+	if got := os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"); got != "https://otel.dev.kumi.internal" {
 		t.Errorf("OTEL_EXPORTER_OTLP_ENDPOINT = %q", got)
 	}
 	if _, _, err := parseSelectors(cfg); err != nil {
@@ -60,15 +59,6 @@ func TestLocalProfileTargetsTheDevEnvironmentWithIsolation(t *testing.T) {
 	}
 	if err := cfg.Tenancy.ValidateSource(); err != nil {
 		t.Errorf("tenancy: %v", err)
-	}
-}
-
-func TestLocalProfileNeedsTheDevHost(t *testing.T) {
-	isolateProfile(t, config.ProfileLocal)
-	t.Setenv("KUMI_DEV_HOST", "")
-	t.Setenv(config.DevUserVar, "ana")
-	if _, err := config.Load[Config](); err == nil || !strings.Contains(err.Error(), "KUMI_DEV_HOST") {
-		t.Fatalf("want KUMI_DEV_HOST error, got %v", err)
 	}
 }
 

@@ -76,7 +76,7 @@ Escopos (claim `scope`, separados por espaço), definidos em `internal/platform/
 
 Escrita não implica leitura: peça os dois quando precisar. Rota nova sem entrada na tabela responde 403; um teste compara a tabela com as operações do OpenAPI.
 
-Local: o compose sobe o `dev-issuer` (só dev, chave pública por construção) e `make token` na raiz emite um token. Com `make run`, o Kura valida tokens do `dev-issuer` do ambiente de dev.
+Local: o compose sobe o `dev-issuer` (só dev, chave pública por construção) e `make token` na raiz emite um token. Com `make run`, o Kura valida tokens do Kagi do ambiente de dev (`https://auth.dev.kumi.internal`).
 
 ## Perfis e `make run`
 
@@ -88,9 +88,7 @@ O perfil vem de `KUMI_ENV` (`kumi-runtime`): `config/<perfil>.env` preenche o qu
 | `dev` | no cluster k3s de dev; o chart define `KUMI_ENV=dev` e sobrescreve o que precisar | [`config/dev.env`](config/dev.env) |
 | (vazio) | testes e compose: só variáveis de ambiente | - |
 
-```bash
-export KUMI_DEV_HOST=<host do ambiente de dev>
-```
+A máquina precisa estar configurada para os nomes do ambiente de dev (`*.dev.kumi.internal`, ADR-0030): resolver e CA, uma vez, como em `docs/dev-machine.md` do workspace.
 
 ```bash
 make run
@@ -100,7 +98,7 @@ make run
 
 - **Isolamento:** `KUMI_DEV_USER` (padrão: o usuário do sistema, em minúsculas e só `[a-z0-9_]`) dá o banco `kura_<usuário>` e o sufixo `-<usuário>` nos consumer groups (`KAFKA_GROUP_SUFFIX`). O processo local nunca migra o banco do Kura implantado nem tira mensagens dos grupos dele.
 - **Tópicos são compartilhados:** os nomes dos tópicos fazem parte do contrato e vão gravados no outbox, então o local publica e consome nos mesmos `kura.*.v1` do dev. Os eventos de quem roda local chegam aos consumidores do dev (e vice-versa, no seu banco local); no ambiente de dev isso é aceitável e os consumidores deduplicam por id de evento.
-- **Portas** usadas em `${KUMI_DEV_HOST}`: Postgres `5432`, Redpanda (listener externo) `19092`, OTel Collector `4318`, Hashira `8100`, `dev-issuer` `8085`.
+- **Endereços:** `postgres.dev.kumi.internal:5432`, `kafka.dev.kumi.internal:9092`, `https://otel.dev.kumi.internal` e `https://auth.dev.kumi.internal` (Kagi). O Hashira não roda no ambiente de dev: quando precisar dele, rode-o local (`http://localhost:8100`).
 - `make migrate` e `make migrate-status` também usam `KUMI_ENV=local` por padrão; `KUMI_ENV= make migrate` volta a usar só o ambiente.
 
 ## Execução
@@ -266,7 +264,7 @@ Com `TENANCY_SOURCE=hashira` (o compose usa), o tenant de cada requisição e de
 | Variável | Uso |
 |---|---|
 | `TENANCY_SOURCE` | `static` (padrão) ou `hashira` |
-| `TENANCY_HASHIRA_URL`, `TENANCY_HASHIRA_TOKEN_URL`, `TENANCY_HASHIRA_CLIENT_ID`, `TENANCY_HASHIRA_CLIENT_SECRET` | consulta ao Hashira com token client credentials (dev: `dev-issuer`; depois, Kagi) |
+| `TENANCY_HASHIRA_URL`, `TENANCY_HASHIRA_TOKEN_URL`, `TENANCY_HASHIRA_CLIENT_ID`, `TENANCY_HASHIRA_CLIENT_SECRET` | consulta ao Hashira com token client credentials (Kagi) |
 | `KAFKA_BROKERS` | com `hashira`, obrigatório em todo processo (API inclusive): o cache segue `hashira.tenant.v1` |
 | `KURA_PROVISIONER_DATABASE_URL` | worker `provisioner`: role que cria schema (o mesmo do `migrate`) |
 | `DATABASE_APP_ROLE` | worker `provisioner`: role que recebe os `GRANT` (padrão `kura_app`) |
