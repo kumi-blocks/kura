@@ -44,11 +44,12 @@ func New(logger *slog.Logger, opts Options) (*Provisioner, error) {
 
 func (p *Provisioner) Provision(ctx context.Context, tenant tenancy.Tenant, _ tenantsrest.BlockPlacement) ([]provisioning.Step, error) {
 	migrator, err := migrate.New(p.logger, migrate.Options{
-		DatabaseURL: p.opts.DatabaseURL,
-		AppRole:     p.opts.AppRole,
-		JobsRole:    p.opts.JobsRole,
-		Source:      migrations.FS,
-		BaseSchemas: []string{tenant.Resources.Schema},
+		DatabaseURL:  p.opts.DatabaseURL,
+		AppRole:      p.opts.AppRole,
+		JobsRole:     p.opts.JobsRole,
+		Source:       migrations.FS,
+		GoMigrations: migrations.Go,
+		BaseSchemas:  []string{tenant.Resources.Schema},
 	})
 	if err != nil {
 		return nil, &provisioning.StepError{Step: provisioning.StepSchema, Err: err}
@@ -79,6 +80,7 @@ func (p *Provisioner) UpgradeProvisioned(ctx context.Context) error {
 		AppRole:            p.opts.AppRole,
 		JobsRole:           p.opts.JobsRole,
 		Source:             migrations.FS,
+		GoMigrations:       migrations.Go,
 		IncludeProvisioned: true,
 	})
 	if err != nil {

@@ -38,7 +38,7 @@ func TestDeployUpgradesTenantsTheProvisionerCreated(t *testing.T) {
 	}
 	var logs bytes.Buffer
 	job, err := migrate.New(slog.New(slog.NewJSONHandler(&logs, nil)), migrate.Options{
-		DatabaseURL: adminURL, AppRole: appUser, Source: migrations.FS, BaseSchemas: []string{"static_a"}, IncludeProvisioned: true,
+		DatabaseURL: adminURL, AppRole: appUser, Source: migrations.FS, GoMigrations: migrations.Go, BaseSchemas: []string{"static_a"}, IncludeProvisioned: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -79,7 +79,7 @@ func TestDeployUpgradesTenantsTheProvisionerCreated(t *testing.T) {
 
 func TestStaticTenantsAloneStillMigrate(t *testing.T) {
 	adminURL := createEmptyDatabase(t, "kura_byoc")
-	migrateWith(t, adminURL, migrations.FS, migrate.Options{BaseSchemas: []string{"kura"}, IncludeProvisioned: true})
+	migrateWith(t, adminURL, migrations.FS, migrate.Options{BaseSchemas: []string{"kura"}, GoMigrations: migrations.Go, IncludeProvisioned: true})
 	assertMigrated(t, connect(t, adminURL), "kura")
 	provisioner, err := provision.New(slog.New(slog.DiscardHandler), provision.Options{DatabaseURL: createEmptyDatabase(t, "kura_empty"), AppRole: appUser})
 	if err != nil {

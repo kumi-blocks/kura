@@ -3,9 +3,11 @@
 package integration
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -271,6 +273,14 @@ func listVersions(t *testing.T, group string) []string {
 		version, _, _ := strings.Cut(f.Name(), "_")
 		versions = append(versions, strings.TrimLeft(version, "0"))
 	}
+	for _, m := range migrations.Go[group] {
+		versions = append(versions, strconv.FormatInt(m.Version, 10))
+	}
+	slices.SortFunc(versions, func(a, b string) int {
+		x, _ := strconv.ParseInt(a, 10, 64)
+		y, _ := strconv.ParseInt(b, 10, 64)
+		return cmp.Compare(x, y)
+	})
 	return versions
 }
 

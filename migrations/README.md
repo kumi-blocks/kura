@@ -30,6 +30,10 @@ O Squawk não aceita texto depois do nome da regra, e o ignore vale só para a l
 3. Tabela nova precisa de `tenant_id`, `ENABLE` e `FORCE ROW LEVEL SECURITY` e da política `USING (tenant_id = NULLIF(current_setting('kumi.tenant_id', true), '')::uuid)` com o mesmo `WITH CHECK`. Sem o `NULLIF`, uma conexão do pool que já teve tenant dá erro de cast em vez de não ver nada; o teste de integração recusa outra forma.
 4. `make migrate-lint test-integration`
 
+## Índice em tabela particionada
+
+`transactions`, `entries` e `operations` são particionadas, e o Postgres não aceita `CREATE INDEX CONCURRENTLY` na tabela pai. Índice novo nelas é uma migração Go em `go_migrations.go`, com o próximo número da pasta do grupo e um `migrate.PartitionedIndex`: ele cria o índice da pai com `ON ONLY`, o de cada partição com `CONCURRENTLY` e anexa um a um, sem bloquear escrita. Se falhar, o próximo `migrate up` continua de onde parou. Remover um índice delas é contract em SQL, com `lock_timeout`. A decisão está no ADR-11 do repositório architecture.
+
 `testdata/` guarda os casos que o `make migrate-lint` confere a cada execução. Não é aplicado.
 
 ## Aplicar

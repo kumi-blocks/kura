@@ -57,10 +57,11 @@ func applyMigrations(ctx context.Context, adminURL string, tenants ...tenancy.Te
 		schemas = append(schemas, tenant.Resources.Schema)
 	}
 	migrator, err := migrate.New(slog.New(slog.DiscardHandler), migrate.Options{
-		DatabaseURL: adminURL,
-		AppRole:     pgtest.AppRole,
-		Source:      migrations.FS,
-		BaseSchemas: schemas,
+		DatabaseURL:  adminURL,
+		AppRole:      pgtest.AppRole,
+		Source:       migrations.FS,
+		GoMigrations: migrations.Go,
+		BaseSchemas:  schemas,
 	})
 	if err != nil {
 		return err

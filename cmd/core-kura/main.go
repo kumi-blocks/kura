@@ -92,6 +92,7 @@ func runMigrate(ctx context.Context, args []string, out io.Writer) error {
 		AppRole:            cfg.AppRole,
 		JobsRole:           cfg.JobsRole,
 		Source:             migrations.FS,
+		GoMigrations:       migrations.Go,
 		BaseSchemas:        bases,
 		IncludeProvisioned: true,
 	})
