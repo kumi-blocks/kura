@@ -28,7 +28,7 @@ func TestEveryRegisteredRouteHasAPermission(t *testing.T) {
 		path = strings.NewReplacer("{", "", "}", "").Replace(path)
 		reached = ""
 		router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(method, path, nil))
-		if reached != pattern && reached != "/v1/" {
+		if reached != pattern && reached != "/ledger/v1/" {
 			t.Errorf("%s reached route %q, which has another permission", pattern, reached)
 		}
 	}

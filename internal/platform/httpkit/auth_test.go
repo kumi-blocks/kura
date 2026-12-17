@@ -27,19 +27,19 @@ func newStubRouter(t *testing.T, patterns ...string) http.Handler {
 }
 
 func TestScopesAreEnforcedPerRoute(t *testing.T) {
-	router := newStubRouter(t, "POST /v1/transactions", "GET /v1/transactions/{transaction_id}", "DELETE /v1/transactions/{transaction_id}")
+	router := newStubRouter(t, "POST /ledger/v1/transactions", "GET /ledger/v1/transactions/{transaction_id}", "DELETE /ledger/v1/transactions/{transaction_id}")
 	cases := []struct {
 		name, method, path string
 		scopes             []string
 		status             int
 		code               errs.Code
 	}{
-		{"write with write scope", http.MethodPost, "/v1/transactions", []string{string(ScopeTransactionsWrite)}, http.StatusNoContent, ""},
-		{"write with read scope", http.MethodPost, "/v1/transactions", []string{string(ScopeTransactionsRead)}, http.StatusForbidden, errs.InsufficientScope.Code},
-		{"write without scopes", http.MethodPost, "/v1/transactions", nil, http.StatusForbidden, errs.InsufficientScope.Code},
-		{"read with read scope", http.MethodGet, "/v1/transactions/1", []string{string(ScopeTransactionsRead)}, http.StatusNoContent, ""},
-		{"read with write scope", http.MethodGet, "/v1/transactions/1", []string{string(ScopeTransactionsWrite)}, http.StatusForbidden, errs.InsufficientScope.Code},
-		{"route without a permission", http.MethodDelete, "/v1/transactions/1", ListScopes(), http.StatusForbidden, errs.InsufficientScope.Code},
+		{"write with write scope", http.MethodPost, "/ledger/v1/transactions", []string{string(ScopeTransactionsWrite)}, http.StatusNoContent, ""},
+		{"write with read scope", http.MethodPost, "/ledger/v1/transactions", []string{string(ScopeTransactionsRead)}, http.StatusForbidden, errs.InsufficientScope.Code},
+		{"write without scopes", http.MethodPost, "/ledger/v1/transactions", nil, http.StatusForbidden, errs.InsufficientScope.Code},
+		{"read with read scope", http.MethodGet, "/ledger/v1/transactions/1", []string{string(ScopeTransactionsRead)}, http.StatusNoContent, ""},
+		{"read with write scope", http.MethodGet, "/ledger/v1/transactions/1", []string{string(ScopeTransactionsWrite)}, http.StatusForbidden, errs.InsufficientScope.Code},
+		{"route without a permission", http.MethodDelete, "/ledger/v1/transactions/1", ListScopes(), http.StatusForbidden, errs.InsufficientScope.Code},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

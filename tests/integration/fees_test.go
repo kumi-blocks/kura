@@ -342,19 +342,19 @@ func TestFeeOnHoldCommitByRoute(t *testing.T) {
 	f.expect(f.putFees("pix.out", ledgerrest.PutFeePackageRequest{Fees: []ledgerrest.Fee{buildFee("pix", f.revenue, buildTier("0", "0", 1000))}}), http.StatusCreated, nil)
 
 	var hold ledgerrest.Hold
-	f.expect(f.sendWithKey("/v1/holds", ledgerrest.CreateHoldRequest{LedgerId: f.ledger.Id, AccountId: payer, Amount: "300", Asset: "BRL"}), http.StatusCreated, &hold)
+	f.expect(f.sendWithKey("/ledger/v1/holds", ledgerrest.CreateHoldRequest{LedgerId: f.ledger.Id, AccountId: payer, Amount: "300", Asset: "BRL"}), http.StatusCreated, &hold)
 	code, amount := "pix.out", "300"
 	var result ledgerrest.CommitHoldResult
-	f.expect(f.sendWithKey("/v1/holds/"+hold.Id.String()+"/commit", ledgerrest.CommitHoldRequest{RouteCode: &code, Amount: &amount}), http.StatusOK, &result)
+	f.expect(f.sendWithKey("/ledger/v1/holds/"+hold.Id.String()+"/commit", ledgerrest.CommitHoldRequest{RouteCode: &code, Amount: &amount}), http.StatusOK, &result)
 	if result.Hold.CommittedAmount != "300" || readFeeCredit(result.Transaction, f.revenue) != "30" || len(result.Transaction.Entries) != 4 {
 		t.Fatalf("result = %+v", result)
 	}
 	f.expectPosted(map[ledgerrest.Id]int64{payer: 670, f.settlement: 300, f.revenue: 30})
 
 	var second ledgerrest.Hold
-	f.expect(f.sendWithKey("/v1/holds", ledgerrest.CreateHoldRequest{LedgerId: f.ledger.Id, AccountId: payer, Amount: "670", Asset: "BRL"}), http.StatusCreated, &second)
+	f.expect(f.sendWithKey("/ledger/v1/holds", ledgerrest.CreateHoldRequest{LedgerId: f.ledger.Id, AccountId: payer, Amount: "670", Asset: "BRL"}), http.StatusCreated, &second)
 	amount = "670"
-	f.expectProblem(f.sendWithKey("/v1/holds/"+second.Id.String()+"/commit", ledgerrest.CommitHoldRequest{RouteCode: &code, Amount: &amount}),
+	f.expectProblem(f.sendWithKey("/ledger/v1/holds/"+second.Id.String()+"/commit", ledgerrest.CommitHoldRequest{RouteCode: &code, Amount: &amount}),
 		http.StatusUnprocessableEntity, domain.ErrInsufficientFunds)
 	var pending ledgerrest.Hold
 	f.queryTenant(&pending.Status, `SELECT status FROM holds WHERE id = $1`, second.Id)
@@ -436,7 +436,7 @@ func TestFeePackagesRefuseWhatDoesNotFitTheRoute(t *testing.T) {
 	f.expectProblem(f.putFees("pix.out", ledgerrest.PutFeePackageRequest{Fees: []ledgerrest.Fee{unknownAsset}}), http.StatusUnprocessableEntity, catalogapi.ErrUnknownAsset)
 	f.expectProblem(f.putFees("pix.out", ledgerrest.PutFeePackageRequest{Fees: []ledgerrest.Fee{badTiers}}), http.StatusBadRequest, errs.ValidationFailed)
 	f.expectProblem(f.putFees("pix.out", ledgerrest.PutFeePackageRequest{Fees: []ledgerrest.Fee{badClamp}}), http.StatusBadRequest, errs.ValidationFailed)
-	f.expectProblem(f.send(http.MethodPut, "/v1/ledgers/"+ids.NewV7().String()+"/routes/pix.out/fees", ledgerrest.PutFeePackageRequest{Fees: []ledgerrest.Fee{valid}}),
+	f.expectProblem(f.send(http.MethodPut, "/ledger/v1/ledgers/"+ids.NewV7().String()+"/routes/pix.out/fees", ledgerrest.PutFeePackageRequest{Fees: []ledgerrest.Fee{valid}}),
 		http.StatusUnprocessableEntity, catalogapi.ErrUnknownLedger)
 
 	f.expect(f.putFees("pix.out", ledgerrest.PutFeePackageRequest{Fees: []ledgerrest.Fee{valid}}), http.StatusCreated, nil)

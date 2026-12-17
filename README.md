@@ -33,7 +33,7 @@ Erro novo: acrescente `{name, status, grpc, title}` no fim de `api/errors.yaml`,
 
 ## Autenticação e escopos
 
-Toda rota `/v1/*`, exceto `/v1/ping`, exige `Authorization: Bearer <JWT>`, validado localmente com o `kumi-auth` contra o JWKS configurado, em qualquer ambiente (não há mais leitura sem assinatura). Só access tokens `ES256` com `typ: at+jwt`; `iss`, `aud`, `exp` e `iat` (obrigatórios) e `nbf` são conferidos com folga de `AUTH_LEEWAY`. O IdP do cliente entra por federação no nosso IdP: o Kura aceita um formato de token só. O tenant vem só do claim `tid`.
+Toda rota `/ledger/v1/*`, exceto `/ledger/v1/ping`, exige `Authorization: Bearer <JWT>`, validado localmente com o `kumi-auth` contra o JWKS configurado, em qualquer ambiente (não há mais leitura sem assinatura). Só access tokens `ES256` com `typ: at+jwt`; `iss`, `aud`, `exp` e `iat` (obrigatórios) e `nbf` são conferidos com folga de `AUTH_LEEWAY`. O IdP do cliente entra por federação no nosso IdP: o Kura aceita um formato de token só. O tenant vem só do claim `tid`.
 
 | Situação | Resposta |
 |---|---|
@@ -46,23 +46,23 @@ Escopos (claim `scope`, separados por espaço), definidos em `internal/platform/
 
 | Escopo | Rotas |
 |---|---|
-| `ledger:ledgers:read` | `GET /v1/ledgers`, `GET /v1/ledgers/{ledger_id}` |
-| `ledger:ledgers:write` | `POST /v1/ledgers` |
-| `ledger:assets:read` | `GET /v1/assets`, `GET /v1/assets/{asset}` |
-| `ledger:assets:write` | `POST /v1/assets` |
-| `ledger:accounts:read` | `GET /v1/accounts`, `GET /v1/accounts/{account_id}` |
-| `ledger:accounts:write` | `POST /v1/accounts`, `PATCH /v1/accounts/{account_id}` |
-| `ledger:balances:read` | `GET /v1/accounts/{account_id}/balances`, `GET /v1/accounts/{account_id}/balances/{asset}` |
-| `ledger:balances:write` | `PUT /v1/accounts/{account_id}/balances/{asset}` (limite de cheque especial) |
-| `ledger:statements:read` | `GET /v1/accounts/{account_id}/statement` |
-| `ledger:transactions:read` | `GET /v1/transactions`, `GET /v1/transactions/{transaction_id}`, `GET /v1/scheduled-transactions`, `GET /v1/scheduled-transactions/{scheduled_transaction_id}` |
-| `ledger:transactions:write` | `POST /v1/transactions`, `POST /v1/transactions/{transaction_id}/reversal`, `POST /v1/scheduled-transactions`, `POST /v1/scheduled-transactions/{scheduled_transaction_id}/cancel` |
-| `ledger:holds:read` | `GET /v1/holds`, `GET /v1/holds/{hold_id}` |
-| `ledger:holds:write` | `POST /v1/holds`, `POST /v1/holds/{hold_id}/commit`, `POST /v1/holds/{hold_id}/cancel` |
-| `ledger:routes:read` | `GET /v1/ledgers/{ledger_id}/routes`, `GET /v1/ledgers/{ledger_id}/routes/{route_code}`, `GET /v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version}` |
-| `ledger:routes:write` | `POST /v1/ledgers/{ledger_id}/routes`, `PUT /v1/ledgers/{ledger_id}/routes/{route_code}`, `DELETE /v1/ledgers/{ledger_id}/routes/{route_code}` |
-| `ledger:fees:read` | `GET /v1/ledgers/{ledger_id}/routes/{route_code}/fees`, `GET /v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version}` |
-| `ledger:fees:write` | `PUT` e `DELETE /v1/ledgers/{ledger_id}/routes/{route_code}/fees`, `POST /v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation` |
+| `ledger:ledgers:read` | `GET /ledger/v1/ledgers`, `GET /ledger/v1/ledgers/{ledger_id}` |
+| `ledger:ledgers:write` | `POST /ledger/v1/ledgers` |
+| `ledger:assets:read` | `GET /ledger/v1/assets`, `GET /ledger/v1/assets/{asset}` |
+| `ledger:assets:write` | `POST /ledger/v1/assets` |
+| `ledger:accounts:read` | `GET /ledger/v1/accounts`, `GET /ledger/v1/accounts/{account_id}` |
+| `ledger:accounts:write` | `POST /ledger/v1/accounts`, `PATCH /ledger/v1/accounts/{account_id}` |
+| `ledger:balances:read` | `GET /ledger/v1/accounts/{account_id}/balances`, `GET /ledger/v1/accounts/{account_id}/balances/{asset}` |
+| `ledger:balances:write` | `PUT /ledger/v1/accounts/{account_id}/balances/{asset}` (limite de cheque especial) |
+| `ledger:statements:read` | `GET /ledger/v1/accounts/{account_id}/statement` |
+| `ledger:transactions:read` | `GET /ledger/v1/transactions`, `GET /ledger/v1/transactions/{transaction_id}`, `GET /ledger/v1/scheduled-transactions`, `GET /ledger/v1/scheduled-transactions/{scheduled_transaction_id}` |
+| `ledger:transactions:write` | `POST /ledger/v1/transactions`, `POST /ledger/v1/transactions/{transaction_id}/reversal`, `POST /ledger/v1/scheduled-transactions`, `POST /ledger/v1/scheduled-transactions/{scheduled_transaction_id}/cancel` |
+| `ledger:holds:read` | `GET /ledger/v1/holds`, `GET /ledger/v1/holds/{hold_id}` |
+| `ledger:holds:write` | `POST /ledger/v1/holds`, `POST /ledger/v1/holds/{hold_id}/commit`, `POST /ledger/v1/holds/{hold_id}/cancel` |
+| `ledger:routes:read` | `GET /ledger/v1/ledgers/{ledger_id}/routes`, `GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code}`, `GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version}` |
+| `ledger:routes:write` | `POST /ledger/v1/ledgers/{ledger_id}/routes`, `PUT /ledger/v1/ledgers/{ledger_id}/routes/{route_code}`, `DELETE /ledger/v1/ledgers/{ledger_id}/routes/{route_code}` |
+| `ledger:fees:read` | `GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees`, `GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version}` |
+| `ledger:fees:write` | `PUT` e `DELETE /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees`, `POST /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation` |
 
 Escrita não implica leitura: peça os dois quando precisar. Rota nova sem entrada na tabela responde 403; um teste compara a tabela com as operações do OpenAPI.
 
@@ -133,7 +133,7 @@ No compose, `make up-app` sobe o modo `shared` com os tenants `tenant_acme` e `t
 
 ## Holds
 
-`POST /v1/holds` move o valor de `available` para `on_hold` sem mexer em `posted`. `POST /v1/holds/{hold_id}/commit` lança as pernas (o mesmo núcleo do `POST /v1/transactions`, com `type = hold_commit`) e libera o hold inteiro: o que não foi capturado volta para `available`, e o hold fica `committed`, mesmo num commit parcial. `POST /v1/holds/{hold_id}/cancel` devolve o valor sem lançamento. Os três exigem `Idempotency-Key`. `GET /v1/holds` e `GET /v1/holds/{hold_id}` são da superfície query.
+`POST /ledger/v1/holds` move o valor de `available` para `on_hold` sem mexer em `posted`. `POST /ledger/v1/holds/{hold_id}/commit` lança as pernas (o mesmo núcleo do `POST /ledger/v1/transactions`, com `type = hold_commit`) e libera o hold inteiro: o que não foi capturado volta para `available`, e o hold fica `committed`, mesmo num commit parcial. `POST /ledger/v1/holds/{hold_id}/cancel` devolve o valor sem lançamento. Os três exigem `Idempotency-Key`. `GET /ledger/v1/holds` e `GET /ledger/v1/holds/{hold_id}` são da superfície query.
 
 - Lock em ordem fixa: hold (`FOR UPDATE`), contas (`FOR SHARE`, por id), saldos (`FOR UPDATE`, por conta, asset e chave). Um lançamento comum não trava hold, então não há ciclo com ele.
 - Criar e cancelar gravam uma transação interna (`hold`, `hold_cancel`) e uma operation sem entry, com `on_hold_before/after` e a versão do saldo. O commit soma a liberação na operation da primeira perna sobre o saldo reservado.
@@ -144,7 +144,7 @@ No compose, `make up-app` sobe o modo `shared` com os tenants `tenant_acme` e `t
 
 ## Expiração de holds
 
-O worker `KURA_WORKERS=holds` (ADR-0018) roda um loop por tenant (estáticos mais os marcados no banco; tenant novo entra sem reiniciar, a cada `KURA_TENANT_SCAN_INTERVAL`). A cada `KURA_HOLD_EXPIRY_INTERVAL`, o loop pega um hold `pending` com `expires_at <= agora` por vez, com `FOR UPDATE SKIP LOCKED`, e o cancela pelo mesmo caminho do `POST /v1/holds/{hold_id}/cancel`, numa transação própria, até não sobrar nenhum ou chegar a `KURA_HOLD_EXPIRY_BATCH`.
+O worker `KURA_WORKERS=holds` (ADR-0018) roda um loop por tenant (estáticos mais os marcados no banco; tenant novo entra sem reiniciar, a cada `KURA_TENANT_SCAN_INTERVAL`). A cada `KURA_HOLD_EXPIRY_INTERVAL`, o loop pega um hold `pending` com `expires_at <= agora` por vez, com `FOR UPDATE SKIP LOCKED`, e o cancela pelo mesmo caminho do `POST /ledger/v1/holds/{hold_id}/cancel`, numa transação própria, até não sobrar nenhum ou chegar a `KURA_HOLD_EXPIRY_BATCH`.
 
 - Commit ou cancel em andamento travam o hold antes; o worker pula esse hold e quem chegou primeiro liquida. O saldo só muda na transação que viu o hold `pending` com a linha travada, então volta uma vez só.
 - Tudo está no banco: se o processo morre no meio, a transação volta atrás e a próxima volta (deste ou de outro processo) pega o hold. Duas réplicas não colidem.
@@ -162,14 +162,14 @@ Métricas (OTLP), por `db_schema`: `kura_holds_expired_total`, `kura_hold_expiry
 
 ## Lançamentos agendados
 
-`POST /v1/scheduled-transactions` (exige `Idempotency-Key`) guarda um lançamento para `execute_at`: o mesmo corpo do `POST /v1/transactions` (pernas, ou `route_code` + `amount` + `accounts`) mais `execute_at`, que precisa estar no futuro e no máximo 366 dias à frente (`KUMI-0001` no campo `execute_at`). Na criação o Kura valida o lançamento como se fosse lançar agora (contas, ledger, rota, tarifas, balanceamento) e recusa com o mesmo erro, sem mexer em saldo; saldo suficiente só é visto na execução. O agendamento guarda o pedido como veio: rota sem `route_version` usa a versão ativa na hora de lançar. `external_id` é único por tenant entre os agendamentos (`KUMI-0006`) e passa para a transação lançada.
+`POST /ledger/v1/scheduled-transactions` (exige `Idempotency-Key`) guarda um lançamento para `execute_at`: o mesmo corpo do `POST /ledger/v1/transactions` (pernas, ou `route_code` + `amount` + `accounts`) mais `execute_at`, que precisa estar no futuro e no máximo 366 dias à frente (`KUMI-0001` no campo `execute_at`). Na criação o Kura valida o lançamento como se fosse lançar agora (contas, ledger, rota, tarifas, balanceamento) e recusa com o mesmo erro, sem mexer em saldo; saldo suficiente só é visto na execução. O agendamento guarda o pedido como veio: rota sem `route_version` usa a versão ativa na hora de lançar. `external_id` é único por tenant entre os agendamentos (`KUMI-0006`) e passa para a transação lançada.
 
 - Estados: `scheduled` → `posted` | `failed` | `canceled`. A `version` começa em 1 e sobe a cada mudança.
-- `POST /v1/scheduled-transactions/{scheduled_transaction_id}/cancel` só cancela `scheduled`; nos outros estados responde 409 `KURA-0024`. `Idempotency-Key` é opcional: com a mesma chave, a repetição devolve a primeira resposta (`Idempotent-Replayed: true`); sem chave, o segundo cancel recebe o 409.
-- `GET /v1/scheduled-transactions` (filtros `ledger_id`, `status`, `external_id`; mais novo primeiro, com cursor) e `GET /v1/scheduled-transactions/{scheduled_transaction_id}` (com `min_version`) são da superfície query.
+- `POST /ledger/v1/scheduled-transactions/{scheduled_transaction_id}/cancel` só cancela `scheduled`; nos outros estados responde 409 `KURA-0024`. `Idempotency-Key` é opcional: com a mesma chave, a repetição devolve a primeira resposta (`Idempotent-Replayed: true`); sem chave, o segundo cancel recebe o 409.
+- `GET /ledger/v1/scheduled-transactions` (filtros `ledger_id`, `status`, `external_id`; mais novo primeiro, com cursor) e `GET /ledger/v1/scheduled-transactions/{scheduled_transaction_id}` (com `min_version`) são da superfície query.
 - A transação lançada traz `scheduled_transaction_id` e é publicada como qualquer lançamento (`kura.transaction.created.v1`).
 
-O worker `KURA_WORKERS=scheduler` segue o desenho da [Expiração de holds](#expiração-de-holds) (ADR-0026): um loop por tenant que, a cada `KURA_SCHEDULER_INTERVAL`, pega um agendamento `scheduled` com `execute_at <= agora` por vez, com `FOR UPDATE SKIP LOCKED`, e o lança pelo mesmo núcleo do `POST /v1/transactions`, numa transação própria, até não sobrar nenhum ou chegar a `KURA_SCHEDULER_BATCH`.
+O worker `KURA_WORKERS=scheduler` segue o desenho da [Expiração de holds](#expiração-de-holds) (ADR-0026): um loop por tenant que, a cada `KURA_SCHEDULER_INTERVAL`, pega um agendamento `scheduled` com `execute_at <= agora` por vez, com `FOR UPDATE SKIP LOCKED`, e o lança pelo mesmo núcleo do `POST /ledger/v1/transactions`, numa transação própria, até não sobrar nenhum ou chegar a `KURA_SCHEDULER_BATCH`.
 
 - Cancel em andamento trava o agendamento antes; o worker pula e quem chegou primeiro decide. Duas réplicas não lançam o mesmo agendamento duas vezes.
 - Erro de negócio no lançamento (saldo insuficiente, conta bloqueada, rota desativada, `external_id` já usado...) marca o agendamento `failed` com `failure.code` e `failure.detail`, sem mexer em saldo. Não há nova tentativa: agende de novo.
@@ -186,14 +186,14 @@ Métricas (OTLP), por `db_schema`: `kura_scheduled_transactions_total{outcome}` 
 - `KuraSchedulerStale` (nenhuma rodada sem erro em 10 minutos, ou métrica ausente): o worker parou, não sobe ou não alcança o banco. Confira o pod e o `DATABASE_URL`.
 ## Fechamento diário
 
-Cada ledger tem um fuso IANA (`timezone` no `POST /v1/ledgers`, padrão `UTC`, imutável; migração `catalog/00009`). Nome fora da base IANA, ou `Local`, é `KUMI-0001` no campo `timezone`. O binário embute a base (`time/tzdata`), então não depende do sistema da imagem. Ledger anterior à coluna fica em `UTC`, e o lado de leitura responde `UTC` para o evento antigo sem o campo.
+Cada ledger tem um fuso IANA (`timezone` no `POST /ledger/v1/ledgers`, padrão `UTC`, imutável; migração `catalog/00009`). Nome fora da base IANA, ou `Local`, é `KUMI-0001` no campo `timezone`. O binário embute a base (`time/tzdata`), então não depende do sistema da imagem. Ledger anterior à coluna fica em `UTC`, e o lado de leitura responde `UTC` para o evento antigo sem o campo.
 
 O worker `KURA_WORKERS=closing` (ADR-0026) roda um loop por tenant, como o `holds`. A cada `KURA_CLOSING_INTERVAL`, fecha de cada ledger o próximo dia ainda aberto cujo fim, no fuso do ledger, passou há pelo menos `KURA_CLOSING_DELAY`. O primeiro dia é o da criação do ledger; dias sem movimento fecham também, `balanced` e vazios. Atrasado, o worker alcança um dia por vez, do mais antigo, até chegar no presente. O dia tem 23 ou 25 horas na troca de horário.
 
 - Um dia por transação (`REPEATABLE READ`, `statement_timeout` de `KURA_CLOSING_TIMEOUT`), com `pg_try_advisory_xact_lock` por tenant e ledger: duas réplicas não fecham o mesmo ledger juntas; quem perde pula para a próxima volta. A chave `(tenant, ledger, dia)` de `daily_closes` nunca é recalculada: dia fechado fica fechado.
 - O fechamento lê a verdade (`transactions`, `entries`, `operations` do intervalo do dia) e confere: `zero_sum` (débitos iguais a créditos por asset, `noted` à parte), `entries_match_operations` (o que as entries movem bate com o delta das operations de cada saldo), `version_chain` (versões contíguas, cada `before` igual ao `after` anterior) e `opening_matches_previous_close` (abertura igual ao fechamento anterior do saldo). Qualquer divergência deixa o dia `unbalanced` e grava cada uma em `daily_close_discrepancies`. O dia fecha mesmo assim: a divergência é o relatório, não um erro.
 - Grava `daily_closes`, `daily_close_assets`, `daily_close_balances` (um por saldo movido no dia, com abertura, fechamento, débitos, créditos e versões) e `daily_close_discrepancies` (migração `ledger/00009`), e publica na mesma transação os eventos do tópico `kura.daily_close.v1` (`aggregate_id = <ledger_id>:<dia>`).
-- O lado de leitura (migração `read/00005`) só mostra um dia quando chegaram o resumo e todas as partes de saldos, em qualquer ordem. `GET /v1/ledgers/{ledger_id}/closes` (`from`/`to` inclusivos, do mais novo para o mais antigo), `GET /v1/ledgers/{ledger_id}/closes/{day}` (404 enquanto o dia não fechou) e `GET .../closes/{day}/balances` (`account_id`, `asset`) são da superfície query.
+- O lado de leitura (migração `read/00005`) só mostra um dia quando chegaram o resumo e todas as partes de saldos, em qualquer ordem. `GET /ledger/v1/ledgers/{ledger_id}/closes` (`from`/`to` inclusivos, do mais novo para o mais antigo), `GET /ledger/v1/ledgers/{ledger_id}/closes/{day}` (404 enquanto o dia não fechou) e `GET .../closes/{day}/balances` (`account_id`, `asset`) são da superfície query.
 
 | Variável | Uso |
 |---|---|
@@ -209,7 +209,7 @@ Métricas (OTLP), por `db_schema`: `kura_daily_close_lag_seconds` (há quanto te
 
 ## Tarifas (KUM-25)
 
-Cada rota pode ter um pacote de tarifas por tenant (`PUT /v1/ledgers/{ledger_id}/routes/{route_code}/fees`), versionado como a rota: cada `PUT` publica uma versão nova, `DELETE` publica uma versão `inactive`, e `GET .../fees/versions/{fee_version}` lê uma versão antiga. O módulo é `internal/fees` (layout por módulo do ADR-0004); o ledger fala com ele só por `feesapi.Schedule`. As tabelas `fee_packages` e `fee_usage` ficam no schema do catálogo e são do módulo de tarifas.
+Cada rota pode ter um pacote de tarifas por tenant (`PUT /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees`), versionado como a rota: cada `PUT` publica uma versão nova, `DELETE` publica uma versão `inactive`, e `GET .../fees/versions/{fee_version}` lê uma versão antiga. O módulo é `internal/fees` (layout por módulo do ADR-0004); o ledger fala com ele só por `feesapi.Schedule`. As tabelas `fee_packages` e `fee_usage` ficam no schema do catálogo e são do módulo de tarifas.
 
 - Um lançamento ou commit de hold por rota recebe as pernas de tarifa (`kind = fee`) depois das pernas da rota, na mesma transação. O piso de saldo é checado uma vez no fim: se não houver saldo para principal + tarifa, nada é lançado (`KURA-0001`).
 - Cálculo, só com inteiros: a faixa é a última com `from_amount <= amount`; tarifa = `fixed` + `amount * basis_points / 10000` arredondado meio para cima (resto `>= 5000` sobe 1); depois `minimum`/`maximum` (0 = sem limite). Tarifa 0 não gera perna; estouro de int64 é `KURA-0013`.
@@ -220,7 +220,7 @@ Cada rota pode ter um pacote de tarifas por tenant (`PUT /v1/ledgers/{ledger_id}
 
 ## Estorno, grupos e lançamento noted
 
-`POST /v1/transactions/{transaction_id}/reversal` (exige `Idempotency-Key`) grava uma transação nova, `type = reversal`, com `reversal_of` apontando para a original. A original não muda no banco (cabeçalho imutável, ADR-0005).
+`POST /ledger/v1/transactions/{transaction_id}/reversal` (exige `Idempotency-Key`) grava uma transação nova, `type = reversal`, com `reversal_of` apontando para a original. A original não muda no banco (cabeçalho imutável, ADR-0005).
 
 - Sem `legs`, estorna tudo o que ainda resta da original. Com `legs` (pernas da original, com a direção original), estorna só esses valores: estorno parcial. As pernas precisam continuar somando zero por asset (`KURA-0004`) e cada uma precisa existir na original (`KUMI-0001`).
 - Limite: o que já foi estornado de cada (conta, asset, balance_key, direção) nunca passa do valor da original (`KURA-0018`). Com tudo estornado, um novo estorno é `KURA-0006`. Só `posting` e `hold_commit` são estornáveis; estornar um estorno ou um `noted` é `KURA-0007`.
@@ -228,9 +228,9 @@ Cada rota pode ter um pacote de tarifas por tenant (`PUT /v1/ledgers/{ledger_id}
 - Concorrência: um advisory lock por (tenant, transação original) serializa os estornos dela, e o que resta é recalculado dentro do lock a partir das entries dos estornos já gravados. Estornos parciais simultâneos nunca passam do original.
 - Eventos: `kura.transaction.created.v1` do estorno e `kura.transaction.reversed.v1` da original a cada estorno, com `reversals`, `reversed_amount` por entry, `version = 1 + número de estornos` e `reversed_by` quando fica totalmente estornada. O projetor troca o corpo da original e não reaplica as pernas; o extrato traz `group_id`, `reversal_of`, `reversed_by` e `reversed_amount` por entrada, lidos do corpo da transação projetada.
 
-`group_id` (UUID escolhido pelo cliente) em `POST /v1/transactions` e no commit de hold liga as transações de uma mesma operação de negócio. O servidor só grava e devolve; o estorno herda o grupo da original.
+`group_id` (UUID escolhido pelo cliente) em `POST /ledger/v1/transactions` e no commit de hold liga as transações de uma mesma operação de negócio. O servidor só grava e devolve; o estorno herda o grupo da original.
 
-`noted: true` em `POST /v1/transactions` só registra: valida pernas, ledger, assets e contas abertas, grava as entries sem operations, não trava nem muda saldo e não checa overdraft. Responde `type = noted`, com entries sem `balance_before`, `balance_after` e `version`, e publica `kura.transaction.created.v1`. Nunca aparece no extrato nem no saldo; só por id.
+`noted: true` em `POST /ledger/v1/transactions` só registra: valida pernas, ledger, assets e contas abertas, grava as entries sem operations, não trava nem muda saldo e não checa overdraft. Responde `type = noted`, com entries sem `balance_before`, `balance_after` e `version`, e publica `kura.transaction.created.v1`. Nunca aparece no extrato nem no saldo; só por id.
 
 ## Banco
 

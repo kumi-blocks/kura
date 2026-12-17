@@ -45,10 +45,10 @@ func TestRouterServesOnlyTheWiredOperations(t *testing.T) {
 	_, router := newProbeRouter(t)
 	token := "Bearer " + authtest.BuildToken(tenantID, ListScopes()...)
 
-	if status, _ := serve(t, router, http.MethodGet, "/v1/holders/0193a2b4-0000-7000-8000-000000000001", token); status != http.StatusNoContent {
+	if status, _ := serve(t, router, http.MethodGet, "/ledger/v1/holders/0193a2b4-0000-7000-8000-000000000001", token); status != http.StatusNoContent {
 		t.Fatalf("wired operation = %d", status)
 	}
-	if status, problem := serve(t, router, http.MethodGet, "/v1/holders", token); status != http.StatusNotFound || problem.Code != errs.NotFound.Code {
+	if status, problem := serve(t, router, http.MethodGet, "/ledger/v1/holders", token); status != http.StatusNotFound || problem.Code != errs.NotFound.Code {
 		t.Fatalf("unwired operation = %d %s", status, problem.Code)
 	}
 }
@@ -56,7 +56,7 @@ func TestRouterServesOnlyTheWiredOperations(t *testing.T) {
 func TestParameterTheWrapperCannotBindStillReachesTheHandler(t *testing.T) {
 	probe, router := newProbeRouter(t)
 
-	status, _ := serve(t, router, http.MethodGet, "/v1/holders/not-a-uuid", "Bearer "+authtest.BuildToken(tenantID, string(ScopeHoldersRead)))
+	status, _ := serve(t, router, http.MethodGet, "/ledger/v1/holders/not-a-uuid", "Bearer "+authtest.BuildToken(tenantID, string(ScopeHoldersRead)))
 	if status != http.StatusNoContent || len(probe.reached) != 1 || probe.reached[0] != "not-a-uuid" {
 		t.Fatalf("status = %d, reached = %v", status, probe.reached)
 	}
@@ -65,7 +65,7 @@ func TestParameterTheWrapperCannotBindStillReachesTheHandler(t *testing.T) {
 func TestAuthenticationRunsBeforeParameterBinding(t *testing.T) {
 	probe, router := newProbeRouter(t)
 
-	if status, problem := serve(t, router, http.MethodGet, "/v1/holders/not-a-uuid", ""); status != http.StatusUnauthorized || problem.Code != errs.Unauthenticated.Code {
+	if status, problem := serve(t, router, http.MethodGet, "/ledger/v1/holders/not-a-uuid", ""); status != http.StatusUnauthorized || problem.Code != errs.Unauthenticated.Code {
 		t.Fatalf("got %d %s", status, problem.Code)
 	}
 	if len(probe.reached) != 0 {

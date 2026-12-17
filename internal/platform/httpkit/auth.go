@@ -43,7 +43,7 @@ func readRoutePermissions() map[string]auth.Permission {
 	return permissions
 }
 
-const unknownRoutePattern = "/v1/"
+const unknownRoutePattern = "/ledger/v1/"
 
 func NewRoutePolicy() (*auth.RoutePolicy, error) {
 	return auth.NewRoutePolicy(RoutePermissions, unknownRoutePattern)

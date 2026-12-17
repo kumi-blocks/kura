@@ -127,7 +127,7 @@ func waitForReply(t *testing.T, run tenantsrest.Id, attempt ...int32) tenantsres
 func createLedger(t *testing.T, baseURL string, tenantID ids.UUID) string {
 	t.Helper()
 	body := []byte(`{"name":"runtime-tenant"}`)
-	req, err := http.NewRequest(http.MethodPost, baseURL+"/v1/ledgers", bytes.NewReader(body))
+	req, err := http.NewRequest(http.MethodPost, baseURL+"/ledger/v1/ledgers", bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -165,20 +165,20 @@ func (a *catalogAPI) expectProblem(response catalogResponse, status int, code er
 func (a *catalogAPI) createLedger(name string) ledgerrest.Ledger {
 	a.t.Helper()
 	var ledger ledgerrest.Ledger
-	a.expect(a.send(http.MethodPost, "/v1/ledgers", ledgerrest.CreateLedgerRequest{Name: name}), http.StatusCreated, &ledger)
+	a.expect(a.send(http.MethodPost, "/ledger/v1/ledgers", ledgerrest.CreateLedgerRequest{Name: name}), http.StatusCreated, &ledger)
 	return ledger
 }
 
 func (a *catalogAPI) createAccount(request ledgerrest.CreateAccountRequest) ledgerrest.Account {
 	a.t.Helper()
 	var account ledgerrest.Account
-	a.expect(a.send(http.MethodPost, "/v1/accounts", request), http.StatusCreated, &account)
+	a.expect(a.send(http.MethodPost, "/ledger/v1/accounts", request), http.StatusCreated, &account)
 	return account
 }
 
 func (a *catalogAPI) ensureAsset(code string) {
 	a.t.Helper()
-	response := a.send(http.MethodPost, "/v1/assets", ledgerrest.CreateAssetRequest{Code: code, Name: code, Scale: 2})
+	response := a.send(http.MethodPost, "/ledger/v1/assets", ledgerrest.CreateAssetRequest{Code: code, Name: code, Scale: 2})
 	if response.status != http.StatusCreated && response.status != http.StatusConflict {
 		a.t.Fatalf("create asset %s: %d %s", code, response.status, response.body)
 	}
@@ -220,7 +220,7 @@ func (a *catalogAPI) listOutbox(aggregateID string) []catalogOutboxRow {
 }
 
 func (a *catalogAPI) updateStatus(accountID ledgerrest.Id, status ledgerrest.AccountStatus) catalogResponse {
-	return a.send(http.MethodPatch, "/v1/accounts/"+accountID.String(), ledgerrest.UpdateAccountRequest{Status: &status})
+	return a.send(http.MethodPatch, "/ledger/v1/accounts/"+accountID.String(), ledgerrest.UpdateAccountRequest{Status: &status})
 }
 
 func TestLedgersAreCreatedReadAndPagedByCursor(t *testing.T) {
@@ -235,33 +235,33 @@ func TestLedgersAreCreatedReadAndPagedByCursor(t *testing.T) {
 	}
 
 	var fetched ledgerrest.Ledger
-	api.expect(api.send(http.MethodGet, "/v1/ledgers/"+created[1].Id.String(), nil), http.StatusOK, &fetched)
+	api.expect(api.send(http.MethodGet, "/ledger/v1/ledgers/"+created[1].Id.String(), nil), http.StatusOK, &fetched)
 	if fetched.Name != prefix+"b" {
 		t.Fatalf("name = %q", fetched.Name)
 	}
 
 	var first, second ledgerrest.LedgerList
-	api.expect(api.send(http.MethodGet, "/v1/ledgers?limit=2", nil), http.StatusOK, &first)
+	api.expect(api.send(http.MethodGet, "/ledger/v1/ledgers?limit=2", nil), http.StatusOK, &first)
 	if len(first.Data) != 2 || !first.Page.HasMore || first.Page.NextCursor == nil {
 		t.Fatalf("first page = %+v", first.Page)
 	}
 	if first.Data[0].Id != created[2].Id || first.Data[1].Id != created[1].Id {
 		t.Fatal("ledgers are not newest first")
 	}
-	api.expect(api.send(http.MethodGet, "/v1/ledgers?limit=2&cursor="+*first.Page.NextCursor, nil), http.StatusOK, &second)
+	api.expect(api.send(http.MethodGet, "/ledger/v1/ledgers?limit=2&cursor="+*first.Page.NextCursor, nil), http.StatusOK, &second)
 	if len(second.Data) == 0 || second.Data[0].Id != created[0].Id {
 		t.Fatalf("second page starts at %v", second.Data)
 	}
 
-	api.expectProblem(api.send(http.MethodPost, "/v1/ledgers", ledgerrest.CreateLedgerRequest{Name: prefix + "a"}), http.StatusConflict, errs.Conflict)
-	api.expectProblem(api.send(http.MethodGet, "/v1/ledgers/"+ids.NewV7().String(), nil), http.StatusNotFound, errs.NotFound)
-	behind := api.send(http.MethodGet, "/v1/ledgers/"+created[0].Id.String()+"?min_version=2", nil)
+	api.expectProblem(api.send(http.MethodPost, "/ledger/v1/ledgers", ledgerrest.CreateLedgerRequest{Name: prefix + "a"}), http.StatusConflict, errs.Conflict)
+	api.expectProblem(api.send(http.MethodGet, "/ledger/v1/ledgers/"+ids.NewV7().String(), nil), http.StatusNotFound, errs.NotFound)
+	behind := api.send(http.MethodGet, "/ledger/v1/ledgers/"+created[0].Id.String()+"?min_version=2", nil)
 	api.expectProblem(behind, http.StatusConflict, errs.Conflict)
 	if behind.headers.Get("Retry-After") == "" {
 		t.Fatal("Retry-After is missing")
 	}
-	api.expectProblem(api.send(http.MethodGet, "/v1/ledgers?cursor=bm90LWEtY3Vyc29y", nil), http.StatusBadRequest, errs.InvalidCursor)
-	api.expectProblem(api.send(http.MethodGet, "/v1/ledgers?limit=201", nil), http.StatusBadRequest, errs.ValidationFailed)
+	api.expectProblem(api.send(http.MethodGet, "/ledger/v1/ledgers?cursor=bm90LWEtY3Vyc29y", nil), http.StatusBadRequest, errs.InvalidCursor)
+	api.expectProblem(api.send(http.MethodGet, "/ledger/v1/ledgers?limit=201", nil), http.StatusBadRequest, errs.ValidationFailed)
 }
 
 func TestRequestBodiesRejectUnknownAndInvalidFields(t *testing.T) {
@@ -270,12 +270,12 @@ func TestRequestBodiesRejectUnknownAndInvalidFields(t *testing.T) {
 		path, body string
 		fields     []string
 	}{
-		"unknown field":  {"/v1/ledgers", `{"name":"x","color":"blue"}`, []string{"color"}},
-		"missing name":   {"/v1/ledgers", `{}`, []string{"name"}},
-		"wrong type":     {"/v1/assets", `{"code":"BRL","name":"Real","scale":"two"}`, []string{"scale"}},
-		"missing scale":  {"/v1/assets", `{"code":"BRL","name":"Real"}`, []string{"scale"}},
-		"bad asset code": {"/v1/assets", `{"code":"brl","name":"Real","scale":2}`, []string{"code"}},
-		"bad side":       {"/v1/accounts", `{"ledger_id":"` + ids.NewV7().String() + `","alias":"a","name":"a","normal_side":"up"}`, []string{"normal_side"}},
+		"unknown field":  {"/ledger/v1/ledgers", `{"name":"x","color":"blue"}`, []string{"color"}},
+		"missing name":   {"/ledger/v1/ledgers", `{}`, []string{"name"}},
+		"wrong type":     {"/ledger/v1/assets", `{"code":"BRL","name":"Real","scale":"two"}`, []string{"scale"}},
+		"missing scale":  {"/ledger/v1/assets", `{"code":"BRL","name":"Real"}`, []string{"scale"}},
+		"bad asset code": {"/ledger/v1/assets", `{"code":"brl","name":"Real","scale":2}`, []string{"code"}},
+		"bad side":       {"/ledger/v1/accounts", `{"ledger_id":"` + ids.NewV7().String() + `","alias":"a","name":"a","normal_side":"up"}`, []string{"normal_side"}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -297,21 +297,21 @@ func TestAssetsAreRegisteredOnceAndReadByCode(t *testing.T) {
 	metadata := ledgerrest.Metadata{"issuer": "bcb"}
 	code := "T" + strings.ToUpper(strings.ReplaceAll(ids.NewV7().String(), "-", "")[20:32])
 	var asset ledgerrest.Asset
-	api.expect(api.send(http.MethodPost, "/v1/assets", ledgerrest.CreateAssetRequest{Code: code, Name: "Dollar", Scale: 2, Metadata: &metadata}), http.StatusCreated, &asset)
+	api.expect(api.send(http.MethodPost, "/ledger/v1/assets", ledgerrest.CreateAssetRequest{Code: code, Name: "Dollar", Scale: 2, Metadata: &metadata}), http.StatusCreated, &asset)
 	if asset.Version != 1 || asset.Metadata == nil || (*asset.Metadata)["issuer"] != "bcb" {
 		t.Fatalf("asset = %+v", asset)
 	}
-	api.expectProblem(api.send(http.MethodPost, "/v1/assets", ledgerrest.CreateAssetRequest{Code: code, Name: "Again", Scale: 2}), http.StatusConflict, errs.Conflict)
+	api.expectProblem(api.send(http.MethodPost, "/ledger/v1/assets", ledgerrest.CreateAssetRequest{Code: code, Name: "Again", Scale: 2}), http.StatusConflict, errs.Conflict)
 
 	var fetched ledgerrest.Asset
-	api.expect(api.send(http.MethodGet, "/v1/assets/"+code, nil), http.StatusOK, &fetched)
+	api.expect(api.send(http.MethodGet, "/ledger/v1/assets/"+code, nil), http.StatusOK, &fetched)
 	if fetched.Id != asset.Id {
 		t.Fatalf("fetched %s, want %s", fetched.Id, asset.Id)
 	}
-	api.expectProblem(api.send(http.MethodGet, "/v1/assets/ZZZ", nil), http.StatusNotFound, errs.NotFound)
+	api.expectProblem(api.send(http.MethodGet, "/ledger/v1/assets/ZZZ", nil), http.StatusNotFound, errs.NotFound)
 
 	var list ledgerrest.AssetList
-	api.expect(api.send(http.MethodGet, "/v1/assets", nil), http.StatusOK, &list)
+	api.expect(api.send(http.MethodGet, "/ledger/v1/assets", nil), http.StatusOK, &list)
 	if len(list.Data) == 0 {
 		t.Fatal("asset list is empty")
 	}
@@ -333,18 +333,18 @@ func TestAccountsAreOpenedListedAndFilteredWithCursor(t *testing.T) {
 	if first.Status != ledgerrest.AccountStatusActive || first.NormalSide != ledgerrest.NormalSide("credit") || first.AllowOverdraft || first.Version != 1 {
 		t.Fatalf("defaults = %+v", first)
 	}
-	api.expectProblem(api.send(http.MethodPost, "/v1/accounts", ledgerrest.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@one", Name: "Dup"}), http.StatusConflict, errs.Conflict)
-	api.expectProblem(api.send(http.MethodPost, "/v1/accounts", ledgerrest.CreateAccountRequest{LedgerId: ledgerrest.Id(ids.NewV7()), Alias: "@x", Name: "X"}), http.StatusUnprocessableEntity, domain.ErrUnknownLedger)
+	api.expectProblem(api.send(http.MethodPost, "/ledger/v1/accounts", ledgerrest.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@one", Name: "Dup"}), http.StatusConflict, errs.Conflict)
+	api.expectProblem(api.send(http.MethodPost, "/ledger/v1/accounts", ledgerrest.CreateAccountRequest{LedgerId: ledgerrest.Id(ids.NewV7()), Alias: "@x", Name: "X"}), http.StatusUnprocessableEntity, domain.ErrUnknownLedger)
 
 	api.assertAccountPages(ledger, other, first)
 	api.assertAccountFilters(first, other, externalID)
 
 	var fetched ledgerrest.Account
-	api.expect(api.send(http.MethodGet, "/v1/accounts/"+first.Id.String(), nil), http.StatusOK, &fetched)
+	api.expect(api.send(http.MethodGet, "/ledger/v1/accounts/"+first.Id.String(), nil), http.StatusOK, &fetched)
 	if fetched.ExternalId == nil || *fetched.ExternalId != externalID {
 		t.Fatalf("fetched = %+v", fetched)
 	}
-	api.expectProblem(api.send(http.MethodGet, "/v1/accounts/not-a-uuid", nil), http.StatusBadRequest, errs.ValidationFailed)
+	api.expectProblem(api.send(http.MethodGet, "/ledger/v1/accounts/not-a-uuid", nil), http.StatusBadRequest, errs.ValidationFailed)
 
 	events := api.listOutbox(first.Id.String())
 	if len(events) != 1 || events[0].eventType != "kura.account.created.v1" || events[0].topic != "kura.account.v1" || events[0].version != 1 {
@@ -358,7 +358,7 @@ func TestAccountsAreOpenedListedAndFilteredWithCursor(t *testing.T) {
 
 func (a *catalogAPI) assertAccountPages(ledger, other ledgerrest.Ledger, first ledgerrest.Account) {
 	a.t.Helper()
-	filter := "/v1/accounts?ledger_id=" + ledger.Id.String()
+	filter := "/ledger/v1/accounts?ledger_id=" + ledger.Id.String()
 	var page1, page2 ledgerrest.AccountList
 	a.expect(a.send(http.MethodGet, filter+"&limit=2", nil), http.StatusOK, &page1)
 	if len(page1.Data) != 2 || !page1.Page.HasMore {
@@ -368,17 +368,17 @@ func (a *catalogAPI) assertAccountPages(ledger, other ledgerrest.Ledger, first l
 	if len(page2.Data) != 1 || page2.Page.HasMore || page2.Data[0].Id != first.Id {
 		a.t.Fatalf("page 2 = %+v", page2)
 	}
-	a.expectProblem(a.send(http.MethodGet, "/v1/accounts?ledger_id="+other.Id.String()+"&limit=2&cursor="+*page1.Page.NextCursor, nil), http.StatusBadRequest, errs.InvalidCursor)
+	a.expectProblem(a.send(http.MethodGet, "/ledger/v1/accounts?ledger_id="+other.Id.String()+"&limit=2&cursor="+*page1.Page.NextCursor, nil), http.StatusBadRequest, errs.InvalidCursor)
 }
 
 func (a *catalogAPI) assertAccountFilters(first ledgerrest.Account, other ledgerrest.Ledger, externalID string) {
 	a.t.Helper()
 	var byExternal, byAlias ledgerrest.AccountList
-	a.expect(a.send(http.MethodGet, "/v1/accounts?external_id="+externalID, nil), http.StatusOK, &byExternal)
+	a.expect(a.send(http.MethodGet, "/ledger/v1/accounts?external_id="+externalID, nil), http.StatusOK, &byExternal)
 	if len(byExternal.Data) != 1 || byExternal.Data[0].Id != first.Id {
 		a.t.Fatalf("by external_id = %+v", byExternal.Data)
 	}
-	a.expect(a.send(http.MethodGet, "/v1/accounts?alias=@one&ledger_id="+other.Id.String(), nil), http.StatusOK, &byAlias)
+	a.expect(a.send(http.MethodGet, "/ledger/v1/accounts?alias=@one&ledger_id="+other.Id.String(), nil), http.StatusOK, &byAlias)
 	if len(byAlias.Data) != 1 || byAlias.Data[0].Name != "Other" {
 		a.t.Fatalf("by alias = %+v", byAlias.Data)
 	}
@@ -401,11 +401,11 @@ func TestAccountStatusFollowsTheApprovedTransitions(t *testing.T) {
 		t.Fatalf("a repeated status must not change the version: %d", updated.Version)
 	}
 	rename := "Renamed"
-	api.expect(api.send(http.MethodPatch, "/v1/accounts/"+account.Id.String(), ledgerrest.UpdateAccountRequest{Name: &rename}), http.StatusOK, &updated)
+	api.expect(api.send(http.MethodPatch, "/ledger/v1/accounts/"+account.Id.String(), ledgerrest.UpdateAccountRequest{Name: &rename}), http.StatusOK, &updated)
 	if updated.Name != rename || updated.Version != 4 {
 		t.Fatalf("renamed = %+v", updated)
 	}
-	api.expectProblem(api.send(http.MethodPatch, "/v1/accounts/"+account.Id.String(), `{}`), http.StatusBadRequest, errs.ValidationFailed)
+	api.expectProblem(api.send(http.MethodPatch, "/ledger/v1/accounts/"+account.Id.String(), `{}`), http.StatusBadRequest, errs.ValidationFailed)
 
 	api.execTenant(`INSERT INTO balance_keys (id, tenant_id, account_id, asset_code) VALUES ($1, current_setting('kumi.tenant_id')::uuid, $2, 'BRL')`, ids.NewV7(), account.Id.String())
 	api.execTenant(`INSERT INTO balances (account_id, asset_code, balance_key, tenant_id, posted, version) VALUES ($1, 'BRL', 'default', current_setting('kumi.tenant_id')::uuid, 100, 1)`, account.Id.String())
@@ -462,7 +462,7 @@ func TestAccountEventIsRolledBackWithTheChange(t *testing.T) {
 	if !errors.Is(err, abort) || created.ID.IsNil() {
 		t.Fatalf("err = %v, created = %s", err, created.ID)
 	}
-	api.expectProblem(api.send(http.MethodGet, "/v1/accounts/"+created.ID.String(), nil), http.StatusNotFound, errs.NotFound)
+	api.expectProblem(api.send(http.MethodGet, "/ledger/v1/accounts/"+created.ID.String(), nil), http.StatusNotFound, errs.NotFound)
 	if events := api.listOutbox(created.ID.String()); len(events) != 0 {
 		t.Fatalf("events after rollback = %+v", events)
 	}
@@ -486,7 +486,7 @@ func TestFailedCloseLeavesNoEvent(t *testing.T) {
 
 	api.expectProblem(api.updateStatus(account.Id, ledgerrest.AccountStatusClosed), http.StatusUnprocessableEntity, domain.ErrAccountHasPendingBalanceOrHolds)
 	var fetched ledgerrest.Account
-	api.expect(api.send(http.MethodGet, "/v1/accounts/"+account.Id.String(), nil), http.StatusOK, &fetched)
+	api.expect(api.send(http.MethodGet, "/ledger/v1/accounts/"+account.Id.String(), nil), http.StatusOK, &fetched)
 	if fetched.Status != ledgerrest.AccountStatusActive || fetched.Version != 1 {
 		t.Fatalf("account changed: %+v", fetched)
 	}
@@ -502,7 +502,7 @@ func TestOverdraftLimitIsSetPerBalanceKey(t *testing.T) {
 	allow := true
 	overdraft := api.createAccount(ledgerrest.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@overdraft", Name: "Overdraft", AllowOverdraft: &allow})
 	plain := api.createAccount(ledgerrest.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@plain", Name: "Plain"})
-	path := "/v1/accounts/" + overdraft.Id.String() + "/balances/BRL"
+	path := "/ledger/v1/accounts/" + overdraft.Id.String() + "/balances/BRL"
 
 	var balance ledgerrest.Balance
 	api.expect(api.send(http.MethodPut, path, `{"overdraft_limit":"50000"}`), http.StatusOK, &balance)
@@ -520,17 +520,17 @@ func TestOverdraftLimitIsSetPerBalanceKey(t *testing.T) {
 		t.Fatalf("savings = %+v", savings)
 	}
 
-	problem := api.expectProblem(api.send(http.MethodPut, "/v1/accounts/"+plain.Id.String()+"/balances/BRL", `{"overdraft_limit":"1"}`), http.StatusBadRequest, errs.ValidationFailed)
+	problem := api.expectProblem(api.send(http.MethodPut, "/ledger/v1/accounts/"+plain.Id.String()+"/balances/BRL", `{"overdraft_limit":"1"}`), http.StatusBadRequest, errs.ValidationFailed)
 	if len(problem.Errors) != 1 || problem.Errors[0].Field != "overdraft_limit" {
 		t.Fatalf("problem = %+v", problem)
 	}
-	api.expect(api.send(http.MethodPut, "/v1/accounts/"+plain.Id.String()+"/balances/BRL", `{}`), http.StatusOK, nil)
+	api.expect(api.send(http.MethodPut, "/ledger/v1/accounts/"+plain.Id.String()+"/balances/BRL", `{}`), http.StatusOK, nil)
 	api.expectProblem(api.send(http.MethodPut, path, `{"overdraft_limit":"-1"}`), http.StatusBadRequest, errs.ValidationFailed)
 	api.expectProblem(api.send(http.MethodPut, path, `{"overdraft_limit":"99999999999999999999"}`), http.StatusBadRequest, errs.ValidationFailed)
 	api.expectProblem(api.send(http.MethodPut, path+"?balance_key=Bad!", `{}`), http.StatusBadRequest, errs.ValidationFailed)
-	api.expectProblem(api.send(http.MethodPut, "/v1/accounts/"+overdraft.Id.String()+"/balances/XAU", `{}`), http.StatusUnprocessableEntity, domain.ErrUnknownAsset)
-	api.expectProblem(api.send(http.MethodPut, "/v1/accounts/"+ids.NewV7().String()+"/balances/BRL", `{}`), http.StatusNotFound, errs.NotFound)
+	api.expectProblem(api.send(http.MethodPut, "/ledger/v1/accounts/"+overdraft.Id.String()+"/balances/XAU", `{}`), http.StatusUnprocessableEntity, domain.ErrUnknownAsset)
+	api.expectProblem(api.send(http.MethodPut, "/ledger/v1/accounts/"+ids.NewV7().String()+"/balances/BRL", `{}`), http.StatusNotFound, errs.NotFound)
 
 	api.expect(api.updateStatus(plain.Id, ledgerrest.AccountStatusClosed), http.StatusOK, nil)
-	api.expectProblem(api.send(http.MethodPut, "/v1/accounts/"+plain.Id.String()+"/balances/BRL", `{}`), http.StatusUnprocessableEntity, domain.ErrAccountClosed)
+	api.expectProblem(api.send(http.MethodPut, "/ledger/v1/accounts/"+plain.Id.String()+"/balances/BRL", `{}`), http.StatusUnprocessableEntity, domain.ErrAccountClosed)
 }

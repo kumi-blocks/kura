@@ -134,16 +134,16 @@ func (d *dailyCloseAPI) runEveryKindOfMovement() {
 	d.pay("1000", payer)
 
 	transfer := d.transfer(payer, payee, "700", false)
-	d.expect(d.post("/v1/transactions/"+transfer.Id.String()+"/reversal", `{}`), http.StatusCreated, nil)
+	d.expect(d.post("/ledger/v1/transactions/"+transfer.Id.String()+"/reversal", `{}`), http.StatusCreated, nil)
 	d.transfer(payer, payee, "5", true)
 
 	hold := `{"ledger_id":"` + d.ledger.Id.String() + `","account_id":"` + payer.String() + `","amount":"300","asset":"BRL"}`
 	var committed, canceled ledgerrest.Hold
-	d.expect(d.post("/v1/holds", hold), http.StatusCreated, &committed)
-	d.expect(d.post("/v1/holds", hold), http.StatusCreated, &canceled)
+	d.expect(d.post("/ledger/v1/holds", hold), http.StatusCreated, &committed)
+	d.expect(d.post("/ledger/v1/holds", hold), http.StatusCreated, &canceled)
 	capture := `{"legs":[` + buildLegJSON(ids.UUID(payer), "debit", "250") + `,` + buildLegJSON(ids.UUID(payee), "credit", "250") + `]}`
-	d.expect(d.post("/v1/holds/"+committed.Id.String()+"/commit", capture), http.StatusOK, nil)
-	d.expect(d.post("/v1/holds/"+canceled.Id.String()+"/cancel", ""), http.StatusOK, nil)
+	d.expect(d.post("/ledger/v1/holds/"+committed.Id.String()+"/commit", capture), http.StatusOK, nil)
+	d.expect(d.post("/ledger/v1/holds/"+canceled.Id.String()+"/cancel", ""), http.StatusOK, nil)
 }
 
 type storedBalance struct {
@@ -248,7 +248,7 @@ func TestDailyCloseClosesEveryKindOfMovementBalancedAndCatchesUpInOrder(t *testi
 
 func (d *dailyCloseAPI) expectClosesServed(reports []closing.Report) {
 	d.t.Helper()
-	closes := "/v1/ledgers/" + d.ledger.Id.String() + "/closes"
+	closes := "/ledger/v1/ledgers/" + d.ledger.Id.String() + "/closes"
 	var list ledgerrest.DailyCloseList
 	d.expect(d.send(http.MethodGet, closes+"?limit=2", nil), http.StatusOK, &list)
 	if len(list.Data) != 2 || !list.Page.HasMore || list.Data[0].Day.String() != closing.FormatDay(reports[2].Day) {
@@ -354,7 +354,7 @@ func TestDailyCloseReportsATamperedOperation(t *testing.T) {
 	}
 
 	var summary ledgerrest.DailyClose
-	d.expect(d.send(http.MethodGet, "/v1/ledgers/"+d.ledger.Id.String()+"/closes/"+closing.FormatDay(first), nil), http.StatusOK, &summary)
+	d.expect(d.send(http.MethodGet, "/ledger/v1/ledgers/"+d.ledger.Id.String()+"/closes/"+closing.FormatDay(first), nil), http.StatusOK, &summary)
 	if summary.Status != ledgerrest.Unbalanced || len(summary.Discrepancies) != 1 ||
 		summary.Discrepancies[0].Check != ledgerrest.EntriesMatchOperations {
 		t.Fatalf("served: %+v", summary)

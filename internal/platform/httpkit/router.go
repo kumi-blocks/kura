@@ -27,7 +27,7 @@ func NewRouter(logger *slog.Logger, authenticate func(http.Handler) http.Handler
 			serveUnbound(w, r, logger, server, err)
 		},
 	})
-	mux.HandleFunc("GET /v1/ping", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /ledger/v1/ping", func(w http.ResponseWriter, r *http.Request) {
 		logger.InfoContext(r.Context(), "ping received")
 		if err := WriteJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "core-kura"}); err != nil {
 			logger.WarnContext(r.Context(), "write response failed", "error", err)
@@ -36,7 +36,7 @@ func NewRouter(logger *slog.Logger, authenticate func(http.Handler) http.Handler
 	notFound := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, logger, errs.Newf(errs.NotFound, "route %s %s does not exist", r.Method, r.URL.Path))
 	})
-	mux.Handle("/v1/", authenticate(notFound))
+	mux.Handle("/ledger/v1/", authenticate(notFound))
 	mux.Handle("/", notFound)
 	return mux
 }

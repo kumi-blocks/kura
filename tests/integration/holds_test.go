@@ -75,17 +75,17 @@ func (h *holdAPI) send(path, key, body string) *httptest.ResponseRecorder {
 func (h *holdAPI) createHold(key, amount, extra string) *httptest.ResponseRecorder {
 	h.t.Helper()
 	body := `{"ledger_id":"` + h.ledgerID.String() + `","account_id":"` + h.payer.String() + `","amount":"` + amount + `","asset":"BRL"` + extra + `}`
-	return h.send("/v1/holds", key, body)
+	return h.send("/ledger/v1/holds", key, body)
 }
 
 func (h *holdAPI) commitHold(holdID fmt.Stringer, key string, legs ...string) *httptest.ResponseRecorder {
 	h.t.Helper()
-	return h.send("/v1/holds/"+holdID.String()+"/commit", key, `{"description":"Capture","legs":[`+strings.Join(legs, ",")+`]}`)
+	return h.send("/ledger/v1/holds/"+holdID.String()+"/commit", key, `{"description":"Capture","legs":[`+strings.Join(legs, ",")+`]}`)
 }
 
 func (h *holdAPI) cancelHold(holdID fmt.Stringer, key string) *httptest.ResponseRecorder {
 	h.t.Helper()
-	return h.send("/v1/holds/"+holdID.String()+"/cancel", key, "")
+	return h.send("/ledger/v1/holds/"+holdID.String()+"/cancel", key, "")
 }
 
 func (h *holdAPI) placeHold(extra string) ledgerrest.Hold {

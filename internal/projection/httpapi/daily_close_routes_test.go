@@ -56,7 +56,7 @@ func newDailyCloseRouter(readModel domain.DailyCloseReadModel) http.Handler {
 func TestListDailyClosesFiltersByDay(t *testing.T) {
 	readModel := &stubDailyCloses{}
 	ledger := ids.NewV7()
-	rec := serve(newDailyCloseRouter(readModel), "/v1/ledgers/"+ledger.String()+"/closes?from=2027-01-01&to=2027-01-31")
+	rec := serve(newDailyCloseRouter(readModel), "/ledger/v1/ledgers/"+ledger.String()+"/closes?from=2027-01-01&to=2027-01-31")
 	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), `{"data":[{"day":"2027-01-15"}],"page":{"has_more":false`) {
 		t.Fatalf("status %d body %s", rec.Code, rec.Body)
 	}
@@ -66,7 +66,7 @@ func TestListDailyClosesFiltersByDay(t *testing.T) {
 }
 
 func TestGetDailyCloseAnswersTheProjectedBodyOrNotFound(t *testing.T) {
-	path := "/v1/ledgers/" + ids.NewV7().String() + "/closes/2027-01-15"
+	path := "/ledger/v1/ledgers/" + ids.NewV7().String() + "/closes/2027-01-15"
 	if rec := serve(newDailyCloseRouter(&stubDailyCloses{}), path); rec.Code != http.StatusNotFound {
 		t.Fatalf("not closed: status %d body %s", rec.Code, rec.Body)
 	}
@@ -79,21 +79,21 @@ func TestGetDailyCloseAnswersTheProjectedBodyOrNotFound(t *testing.T) {
 func TestListDailyCloseBalancesFiltersByAccountAndAsset(t *testing.T) {
 	readModel := &stubDailyCloses{closed: true}
 	account := ids.NewV7()
-	rec := serve(newDailyCloseRouter(readModel), "/v1/ledgers/"+ids.NewV7().String()+"/closes/2027-01-15/balances?account_id="+account.String()+"&asset=BRL")
+	rec := serve(newDailyCloseRouter(readModel), "/ledger/v1/ledgers/"+ids.NewV7().String()+"/closes/2027-01-15/balances?account_id="+account.String()+"&asset=BRL")
 	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), `{"data":[{"asset":"BRL"}]`) {
 		t.Fatalf("status %d body %s", rec.Code, rec.Body)
 	}
 	if f := readModel.balanceFilter; f.AccountID == nil || *f.AccountID != account || *f.Asset != "BRL" || f.Day.Format(dayLayout) != "2027-01-15" {
 		t.Errorf("filter %+v", f)
 	}
-	if rec := serve(newDailyCloseRouter(&stubDailyCloses{}), "/v1/ledgers/"+ids.NewV7().String()+"/closes/2027-01-15/balances"); rec.Code != http.StatusNotFound {
+	if rec := serve(newDailyCloseRouter(&stubDailyCloses{}), "/ledger/v1/ledgers/"+ids.NewV7().String()+"/closes/2027-01-15/balances"); rec.Code != http.StatusNotFound {
 		t.Fatalf("not closed: status %d", rec.Code)
 	}
 }
 
 func TestDailyCloseParametersAreValidated(t *testing.T) {
 	router := newDailyCloseRouter(&stubDailyCloses{closed: true})
-	ledger := "/v1/ledgers/" + ids.NewV7().String()
+	ledger := "/ledger/v1/ledgers/" + ids.NewV7().String()
 	for _, path := range []string{
 		ledger + "/closes?from=yesterday",
 		ledger + "/closes?to=2027-02-30",
@@ -101,7 +101,7 @@ func TestDailyCloseParametersAreValidated(t *testing.T) {
 		ledger + "/closes/15-01-2027",
 		ledger + "/closes/2027-01-15/balances?asset=brl",
 		ledger + "/closes/2027-01-15/balances?account_id=x",
-		"/v1/ledgers/not-a-uuid/closes",
+		"/ledger/v1/ledgers/not-a-uuid/closes",
 	} {
 		if rec := serve(router, path); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: status %d, want 400: %s", path, rec.Code, rec.Body)

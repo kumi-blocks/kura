@@ -59,7 +59,7 @@ func formatCPF(cpf string) string {
 func (a *catalogAPI) createHolder(document string, holderType ledgerrest.HolderType, name string) ledgerrest.Holder {
 	a.t.Helper()
 	var holder ledgerrest.Holder
-	a.expect(a.send(http.MethodPost, "/v1/holders", ledgerrest.CreateHolderRequest{Document: document, Type: holderType, Name: name}), http.StatusCreated, &holder)
+	a.expect(a.send(http.MethodPost, "/ledger/v1/holders", ledgerrest.CreateHolderRequest{Document: document, Type: holderType, Name: name}), http.StatusCreated, &holder)
 	return holder
 }
 
@@ -89,37 +89,37 @@ func TestHoldersAreRegisteredReadUpdatedAndPaged(t *testing.T) {
 func (a *catalogAPI) assertHolderReads(person ledgerrest.Holder, cpf string) {
 	a.t.Helper()
 	var fetched ledgerrest.Holder
-	a.expect(a.send(http.MethodGet, "/v1/holders/"+person.Id.String(), nil), http.StatusOK, &fetched)
+	a.expect(a.send(http.MethodGet, "/ledger/v1/holders/"+person.Id.String(), nil), http.StatusOK, &fetched)
 	if fetched.Id != person.Id || fetched.Document != cpf || fetched.Type != ledgerrest.Individual {
 		a.t.Fatalf("fetched = %+v", fetched)
 	}
-	a.expectProblem(a.send(http.MethodGet, "/v1/holders/"+ids.NewV7().String(), nil), http.StatusNotFound, errs.NotFound)
-	a.expectProblem(a.send(http.MethodGet, "/v1/holders/"+person.Id.String()+"?min_version=2", nil), http.StatusConflict, errs.Conflict)
+	a.expectProblem(a.send(http.MethodGet, "/ledger/v1/holders/"+ids.NewV7().String(), nil), http.StatusNotFound, errs.NotFound)
+	a.expectProblem(a.send(http.MethodGet, "/ledger/v1/holders/"+person.Id.String()+"?min_version=2", nil), http.StatusConflict, errs.Conflict)
 }
 
 func (a *catalogAPI) assertHolderPages(person, company ledgerrest.Holder) {
 	a.t.Helper()
 	var first, second, companies ledgerrest.HolderList
-	a.expect(a.send(http.MethodGet, "/v1/holders?limit=1", nil), http.StatusOK, &first)
+	a.expect(a.send(http.MethodGet, "/ledger/v1/holders?limit=1", nil), http.StatusOK, &first)
 	if len(first.Data) != 1 || first.Data[0].Id != company.Id || !first.Page.HasMore {
 		a.t.Fatalf("first page = %+v", first)
 	}
-	a.expect(a.send(http.MethodGet, "/v1/holders?limit=1&cursor="+*first.Page.NextCursor, nil), http.StatusOK, &second)
+	a.expect(a.send(http.MethodGet, "/ledger/v1/holders?limit=1&cursor="+*first.Page.NextCursor, nil), http.StatusOK, &second)
 	if len(second.Data) != 1 || second.Data[0].Id != person.Id {
 		a.t.Fatalf("second page = %+v", second)
 	}
-	a.expect(a.send(http.MethodGet, "/v1/holders?type=company", nil), http.StatusOK, &companies)
+	a.expect(a.send(http.MethodGet, "/ledger/v1/holders?type=company", nil), http.StatusOK, &companies)
 	for _, holder := range companies.Data {
 		if holder.Type != ledgerrest.Company {
 			a.t.Fatalf("type filter returned %+v", holder)
 		}
 	}
-	a.expectProblem(a.send(http.MethodGet, "/v1/holders?type=trust", nil), http.StatusBadRequest, errs.ValidationFailed)
+	a.expectProblem(a.send(http.MethodGet, "/ledger/v1/holders?type=trust", nil), http.StatusBadRequest, errs.ValidationFailed)
 }
 
 func (a *catalogAPI) assertHolderUpdates(person ledgerrest.Holder, cpf string) {
 	a.t.Helper()
-	path := "/v1/holders/" + person.Id.String()
+	path := "/ledger/v1/holders/" + person.Id.String()
 	inactive, rename := ledgerrest.HolderStatusInactive, "Maria Silva"
 	var updated ledgerrest.Holder
 	a.expect(a.send(http.MethodPatch, path, ledgerrest.UpdateHolderRequest{Status: &inactive, Name: &rename}), http.StatusOK, &updated)
@@ -132,7 +132,7 @@ func (a *catalogAPI) assertHolderUpdates(person ledgerrest.Holder, cpf string) {
 	}
 	a.expectProblem(a.send(http.MethodPatch, path, `{}`), http.StatusBadRequest, errs.ValidationFailed)
 	a.expectProblem(a.send(http.MethodPatch, path, `{"document":"52998224725"}`), http.StatusBadRequest, errs.ValidationFailed)
-	a.expectProblem(a.send(http.MethodPatch, "/v1/holders/"+ids.NewV7().String(), ledgerrest.UpdateHolderRequest{Name: &rename}), http.StatusNotFound, errs.NotFound)
+	a.expectProblem(a.send(http.MethodPatch, "/ledger/v1/holders/"+ids.NewV7().String(), ledgerrest.UpdateHolderRequest{Name: &rename}), http.StatusNotFound, errs.NotFound)
 
 	events := a.listOutbox(person.Id.String())
 	if len(events) != 2 || events[0].eventType != "kura.holder.created.v1" || events[1].eventType != "kura.holder.updated.v1" ||
@@ -150,7 +150,7 @@ func TestHolderDocumentsAreValidatedUniqueAndNeverEchoed(t *testing.T) {
 	cpf := generateCPF()
 	api.createHolder(cpf, ledgerrest.Individual, "Maria")
 
-	duplicate := api.send(http.MethodPost, "/v1/holders", ledgerrest.CreateHolderRequest{Document: formatCPF(cpf), Type: ledgerrest.Individual, Name: "Again"})
+	duplicate := api.send(http.MethodPost, "/ledger/v1/holders", ledgerrest.CreateHolderRequest{Document: formatCPF(cpf), Type: ledgerrest.Individual, Name: "Again"})
 	api.expectProblem(duplicate, http.StatusConflict, errs.Conflict)
 	api.assertNoDocument(duplicate, cpf)
 
@@ -167,7 +167,7 @@ func TestHolderDocumentsAreValidatedUniqueAndNeverEchoed(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			response := api.send(http.MethodPost, "/v1/holders", tc.body)
+			response := api.send(http.MethodPost, "/ledger/v1/holders", tc.body)
 			problem := api.expectProblem(response, http.StatusBadRequest, errs.ValidationFailed)
 			if len(problem.Errors) != 1 || problem.Errors[0].Field != tc.field {
 				t.Fatalf("errors = %+v", problem.Errors)
@@ -192,7 +192,7 @@ func TestAccountsAreLinkedToHoldersAndListedByHolder(t *testing.T) {
 		t.Fatalf("later = %+v", later)
 	}
 	var updated ledgerrest.Account
-	api.expect(api.send(http.MethodPatch, "/v1/accounts/"+later.Id.String(), ledgerrest.UpdateAccountRequest{HolderId: &holder.Id}), http.StatusOK, &updated)
+	api.expect(api.send(http.MethodPatch, "/ledger/v1/accounts/"+later.Id.String(), ledgerrest.UpdateAccountRequest{HolderId: &holder.Id}), http.StatusOK, &updated)
 	if updated.HolderId == nil || *updated.HolderId != holder.Id || updated.Version != 2 {
 		t.Fatalf("updated = %+v", updated)
 	}
@@ -213,7 +213,7 @@ func TestAccountsAreLinkedToHoldersAndListedByHolder(t *testing.T) {
 
 func (a *catalogAPI) assertHolderAccountPages(holder ledgerrest.Holder, newest, oldest ledgerrest.Account) {
 	a.t.Helper()
-	for _, path := range []string{"/v1/accounts?holder_id=" + holder.Id.String() + "&", "/v1/holders/" + holder.Id.String() + "/accounts?"} {
+	for _, path := range []string{"/ledger/v1/accounts?holder_id=" + holder.Id.String() + "&", "/ledger/v1/holders/" + holder.Id.String() + "/accounts?"} {
 		var page1, page2 ledgerrest.AccountList
 		a.expect(a.send(http.MethodGet, path+"limit=1", nil), http.StatusOK, &page1)
 		if len(page1.Data) != 1 || page1.Data[0].Id != newest.Id || !page1.Page.HasMore {
@@ -225,19 +225,19 @@ func (a *catalogAPI) assertHolderAccountPages(holder ledgerrest.Holder, newest, 
 		}
 	}
 	var empty ledgerrest.AccountList
-	a.expect(a.send(http.MethodGet, "/v1/accounts?holder_id="+ids.NewV7().String(), nil), http.StatusOK, &empty)
+	a.expect(a.send(http.MethodGet, "/ledger/v1/accounts?holder_id="+ids.NewV7().String(), nil), http.StatusOK, &empty)
 	if len(empty.Data) != 0 {
 		a.t.Fatalf("unknown holder filter = %+v", empty.Data)
 	}
-	a.expectProblem(a.send(http.MethodGet, "/v1/accounts?holder_id=not-a-uuid", nil), http.StatusBadRequest, errs.ValidationFailed)
-	a.expectProblem(a.send(http.MethodGet, "/v1/holders/"+ids.NewV7().String()+"/accounts", nil), http.StatusNotFound, errs.NotFound)
+	a.expectProblem(a.send(http.MethodGet, "/ledger/v1/accounts?holder_id=not-a-uuid", nil), http.StatusBadRequest, errs.ValidationFailed)
+	a.expectProblem(a.send(http.MethodGet, "/ledger/v1/holders/"+ids.NewV7().String()+"/accounts", nil), http.StatusNotFound, errs.NotFound)
 }
 
 func (a *catalogAPI) assertUnknownHolderIsRefused(ledger ledgerrest.Ledger, account ledgerrest.Account) {
 	a.t.Helper()
 	unknown := ledgerrest.Id(ids.NewV7())
-	a.expectProblem(a.send(http.MethodPost, "/v1/accounts", ledgerrest.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@ghost", Name: "Ghost", HolderId: &unknown}), http.StatusUnprocessableEntity, holdersapi.ErrUnknownHolder)
-	a.expectProblem(a.send(http.MethodPatch, "/v1/accounts/"+account.Id.String(), ledgerrest.UpdateAccountRequest{HolderId: &unknown}), http.StatusUnprocessableEntity, holdersapi.ErrUnknownHolder)
+	a.expectProblem(a.send(http.MethodPost, "/ledger/v1/accounts", ledgerrest.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@ghost", Name: "Ghost", HolderId: &unknown}), http.StatusUnprocessableEntity, holdersapi.ErrUnknownHolder)
+	a.expectProblem(a.send(http.MethodPatch, "/ledger/v1/accounts/"+account.Id.String(), ledgerrest.UpdateAccountRequest{HolderId: &unknown}), http.StatusUnprocessableEntity, holdersapi.ErrUnknownHolder)
 }
 
 func TestHoldersStayInsideTheirTenant(t *testing.T) {
@@ -247,24 +247,24 @@ func TestHoldersStayInsideTheirTenant(t *testing.T) {
 	ownerLedger := owner.createLedger(ids.NewV7().String())
 	owner.createAccount(ledgerrest.CreateAccountRequest{LedgerId: ownerLedger.Id, Alias: "@owner", Name: "Owner", HolderId: &holder.Id})
 
-	intruder.expectProblem(intruder.send(http.MethodGet, "/v1/holders/"+holder.Id.String(), nil), http.StatusNotFound, errs.NotFound)
-	intruder.expectProblem(intruder.send(http.MethodGet, "/v1/holders/"+holder.Id.String()+"/accounts", nil), http.StatusNotFound, errs.NotFound)
+	intruder.expectProblem(intruder.send(http.MethodGet, "/ledger/v1/holders/"+holder.Id.String(), nil), http.StatusNotFound, errs.NotFound)
+	intruder.expectProblem(intruder.send(http.MethodGet, "/ledger/v1/holders/"+holder.Id.String()+"/accounts", nil), http.StatusNotFound, errs.NotFound)
 	rename := "Stolen"
-	intruder.expectProblem(intruder.send(http.MethodPatch, "/v1/holders/"+holder.Id.String(), ledgerrest.UpdateHolderRequest{Name: &rename}), http.StatusNotFound, errs.NotFound)
+	intruder.expectProblem(intruder.send(http.MethodPatch, "/ledger/v1/holders/"+holder.Id.String(), ledgerrest.UpdateHolderRequest{Name: &rename}), http.StatusNotFound, errs.NotFound)
 	var holders ledgerrest.HolderList
-	intruder.expect(intruder.send(http.MethodGet, "/v1/holders?limit=200", nil), http.StatusOK, &holders)
+	intruder.expect(intruder.send(http.MethodGet, "/ledger/v1/holders?limit=200", nil), http.StatusOK, &holders)
 	for _, seen := range holders.Data {
 		if seen.Id == holder.Id {
 			t.Fatal("the intruder lists the owner's holder")
 		}
 	}
 	var accounts ledgerrest.AccountList
-	intruder.expect(intruder.send(http.MethodGet, "/v1/accounts?holder_id="+holder.Id.String(), nil), http.StatusOK, &accounts)
+	intruder.expect(intruder.send(http.MethodGet, "/ledger/v1/accounts?holder_id="+holder.Id.String(), nil), http.StatusOK, &accounts)
 	if len(accounts.Data) != 0 {
 		t.Fatalf("the intruder lists %d accounts of the owner's holder", len(accounts.Data))
 	}
 	intruderLedger := intruder.createLedger(ids.NewV7().String())
-	intruder.expectProblem(intruder.send(http.MethodPost, "/v1/accounts", ledgerrest.CreateAccountRequest{LedgerId: intruderLedger.Id, Alias: "@steal", Name: "Steal", HolderId: &holder.Id}), http.StatusUnprocessableEntity, holdersapi.ErrUnknownHolder)
+	intruder.expectProblem(intruder.send(http.MethodPost, "/ledger/v1/accounts", ledgerrest.CreateAccountRequest{LedgerId: intruderLedger.Id, Alias: "@steal", Name: "Steal", HolderId: &holder.Id}), http.StatusUnprocessableEntity, holdersapi.ErrUnknownHolder)
 
 	same := intruder.createHolder(cpf, ledgerrest.Individual, "Maria in another tenant")
 	if same.Id == holder.Id {
@@ -304,10 +304,10 @@ func TestHolderRoutesNeedTheirScopes(t *testing.T) {
 		scope        auth.Permission
 		status       int
 	}{
-		{"read scope reads", http.MethodGet, "/v1/holders", httpkit.ScopeHoldersRead, http.StatusOK},
-		{"read scope cannot write", http.MethodPost, "/v1/holders", httpkit.ScopeHoldersRead, http.StatusForbidden},
-		{"holder accounts need the accounts scope", http.MethodGet, "/v1/holders/" + holder.Id.String() + "/accounts", httpkit.ScopeHoldersRead, http.StatusForbidden},
-		{"accounts scope lists holder accounts", http.MethodGet, "/v1/holders/" + holder.Id.String() + "/accounts", httpkit.ScopeAccountsRead, http.StatusOK},
+		{"read scope reads", http.MethodGet, "/ledger/v1/holders", httpkit.ScopeHoldersRead, http.StatusOK},
+		{"read scope cannot write", http.MethodPost, "/ledger/v1/holders", httpkit.ScopeHoldersRead, http.StatusForbidden},
+		{"holder accounts need the accounts scope", http.MethodGet, "/ledger/v1/holders/" + holder.Id.String() + "/accounts", httpkit.ScopeHoldersRead, http.StatusForbidden},
+		{"accounts scope lists holder accounts", http.MethodGet, "/ledger/v1/holders/" + holder.Id.String() + "/accounts", httpkit.ScopeAccountsRead, http.StatusOK},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -333,10 +333,10 @@ func TestEmptyQueryFilterIsRefusedInsteadOfIgnored(t *testing.T) {
 	api.createAccount(ledgerrest.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@unfiltered", Name: "Unfiltered"})
 
 	for path, field := range map[string]string{
-		"/v1/accounts?holder_id=":                                  "holder_id",
-		"/v1/accounts?ledger_id=" + ledger.Id.String() + "&alias=": "alias",
-		"/v1/holders?status=":                                      "status",
-		"/v1/ledgers?cursor=":                                      "cursor",
+		"/ledger/v1/accounts?holder_id=":                                  "holder_id",
+		"/ledger/v1/accounts?ledger_id=" + ledger.Id.String() + "&alias=": "alias",
+		"/ledger/v1/holders?status=":                                      "status",
+		"/ledger/v1/ledgers?cursor=":                                      "cursor",
 	} {
 		problem := api.expectProblem(api.send(http.MethodGet, path, nil), http.StatusBadRequest, errs.ValidationFailed)
 		if len(problem.Errors) != 1 || problem.Errors[0].Field != field || problem.Errors[0].Code != errs.InvalidField.Code {

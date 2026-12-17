@@ -79,7 +79,7 @@ func (a *transactionAPI) openAccount(status string, allowOverdraft bool) ids.UUI
 func (a *transactionAPI) post(key string, legs ...string) *httptest.ResponseRecorder {
 	a.t.Helper()
 	body := `{"ledger_id":"` + a.ledgerID.String() + `","description":"Transfer","legs":[` + strings.Join(legs, ",") + `]}`
-	req := httptest.NewRequest(http.MethodPost, "/v1/transactions", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/ledger/v1/transactions", strings.NewReader(body))
 	setToken(req, a.tenant)
 	if key != "" {
 		req.Header.Set("Idempotency-Key", key)

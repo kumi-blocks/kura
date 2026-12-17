@@ -107,7 +107,7 @@ func serve(router http.Handler, path string) *httptest.ResponseRecorder {
 
 func TestBehindProjectionAnswersConflictWithRetryAfter(t *testing.T) {
 	router := newTestRouter(&stubReadModel{balance: domain.Balance{Version: 2}})
-	rec := serve(router, "/v1/accounts/"+ids.NewV7().String()+"/balances/BRL?min_version=3")
+	rec := serve(router, "/ledger/v1/accounts/"+ids.NewV7().String()+"/balances/BRL?min_version=3")
 	if rec.Code != http.StatusConflict || rec.Header().Get("Retry-After") != "1" || !strings.Contains(rec.Body.String(), string(errs.Conflict.Code)) {
 		t.Fatalf("status %d, Retry-After %q, body %s", rec.Code, rec.Header().Get("Retry-After"), rec.Body)
 	}
@@ -115,7 +115,7 @@ func TestBehindProjectionAnswersConflictWithRetryAfter(t *testing.T) {
 
 func TestGetBalanceReadsAt(t *testing.T) {
 	readModel := &stubReadModel{balance: domain.Balance{Version: 2, Posted: 10, OnHold: 4}}
-	rec := serve(newTestRouter(readModel), "/v1/accounts/"+ids.NewV7().String()+"/balances/BRL?at=2026-12-13T18:55:54.079Z")
+	rec := serve(newTestRouter(readModel), "/ledger/v1/accounts/"+ids.NewV7().String()+"/balances/BRL?at=2026-12-13T18:55:54.079Z")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"available":"6"`) {
 		t.Fatalf("status %d body %s", rec.Code, rec.Body)
 	}
@@ -128,23 +128,23 @@ func TestQueryParametersAreValidated(t *testing.T) {
 	router := newTestRouter(&stubReadModel{})
 	account := ids.NewV7().String()
 	for _, path := range []string{
-		"/v1/accounts/" + account + "/balances/brl",
-		"/v1/accounts/" + account + "/balances/BRL?balance_key=A%20B",
-		"/v1/accounts/" + account + "/balances/BRL?at=yesterday",
-		"/v1/accounts/" + account + "/balances?at=yesterday",
-		"/v1/accounts/" + account + "/statement",
-		"/v1/accounts/" + account + "/statement?asset=BRL&from=x",
-		"/v1/accounts/" + account + "/statement?asset=BRL&min_version=0",
-		"/v1/accounts/" + account + "/statement?asset=BRL&cursor=bad",
-		"/v1/accounts/not-a-uuid/balances",
-		"/v1/transactions/not-a-uuid",
-		"/v1/transactions?ledger_id=x",
-		"/v1/transactions?external_id=" + strings.Repeat("x", 256),
-		"/v1/holds?account_id=x",
-		"/v1/holds?status=expired",
-		"/v1/holds?cursor=bad",
-		"/v1/holds/not-a-uuid",
-		"/v1/holds/" + account + "?min_version=0",
+		"/ledger/v1/accounts/" + account + "/balances/brl",
+		"/ledger/v1/accounts/" + account + "/balances/BRL?balance_key=A%20B",
+		"/ledger/v1/accounts/" + account + "/balances/BRL?at=yesterday",
+		"/ledger/v1/accounts/" + account + "/balances?at=yesterday",
+		"/ledger/v1/accounts/" + account + "/statement",
+		"/ledger/v1/accounts/" + account + "/statement?asset=BRL&from=x",
+		"/ledger/v1/accounts/" + account + "/statement?asset=BRL&min_version=0",
+		"/ledger/v1/accounts/" + account + "/statement?asset=BRL&cursor=bad",
+		"/ledger/v1/accounts/not-a-uuid/balances",
+		"/ledger/v1/transactions/not-a-uuid",
+		"/ledger/v1/transactions?ledger_id=x",
+		"/ledger/v1/transactions?external_id=" + strings.Repeat("x", 256),
+		"/ledger/v1/holds?account_id=x",
+		"/ledger/v1/holds?status=expired",
+		"/ledger/v1/holds?cursor=bad",
+		"/ledger/v1/holds/not-a-uuid",
+		"/ledger/v1/holds/" + account + "?min_version=0",
 	} {
 		if rec := serve(router, path); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: status %d, want 400: %s", path, rec.Code, rec.Body)
@@ -153,7 +153,7 @@ func TestQueryParametersAreValidated(t *testing.T) {
 }
 
 func TestGetTransactionWritesTheProjectedBody(t *testing.T) {
-	rec := serve(newTestRouter(&stubReadModel{}), "/v1/transactions/"+ids.NewV7().String())
+	rec := serve(newTestRouter(&stubReadModel{}), "/ledger/v1/transactions/"+ids.NewV7().String())
 	if rec.Code != http.StatusOK || rec.Body.String() != `{"id":"x"}` || rec.Header().Get("Content-Type") != "application/json" {
 		t.Fatalf("status %d body %s", rec.Code, rec.Body)
 	}
@@ -163,11 +163,11 @@ func TestEmptyQueryFilterIsRejectedWithItsField(t *testing.T) {
 	router := newTestRouter(&stubReadModel{})
 	account := ids.NewV7().String()
 	for path, field := range map[string]string{
-		"/v1/accounts/" + account + "/statement?asset=":                   "asset",
-		"/v1/accounts/" + account + "/statement?asset=BRL&balance_key=":   "balance_key",
-		"/v1/accounts/" + account + "/balances?at=":                       "at",
-		"/v1/accounts/" + account + "/balances/BRL?min_version=":          "min_version",
-		"/v1/accounts/" + account + "/statement?asset=BRL&cursor=&from=x": "cursor",
+		"/ledger/v1/accounts/" + account + "/statement?asset=":                   "asset",
+		"/ledger/v1/accounts/" + account + "/statement?asset=BRL&balance_key=":   "balance_key",
+		"/ledger/v1/accounts/" + account + "/balances?at=":                       "at",
+		"/ledger/v1/accounts/" + account + "/balances/BRL?min_version=":          "min_version",
+		"/ledger/v1/accounts/" + account + "/statement?asset=BRL&cursor=&from=x": "cursor",
 	} {
 		rec := serve(router, path)
 		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"field":"`+field+`"`) ||
@@ -180,7 +180,7 @@ func TestEmptyQueryFilterIsRejectedWithItsField(t *testing.T) {
 func TestListTransactionsWritesTheProjectedBodies(t *testing.T) {
 	readModel := &stubReadModel{}
 	ledger := ids.NewV7()
-	rec := serve(newTestRouter(readModel), "/v1/transactions?ledger_id="+ledger.String()+"&external_id=e-1")
+	rec := serve(newTestRouter(readModel), "/ledger/v1/transactions?ledger_id="+ledger.String()+"&external_id=e-1")
 	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), `{"data":[{"id":"t"}],"page":{"has_more":false`) {
 		t.Fatalf("status %d body %s", rec.Code, rec.Body)
 	}
@@ -192,7 +192,7 @@ func TestListTransactionsWritesTheProjectedBodies(t *testing.T) {
 func TestListHoldsWritesTheProjectedBodies(t *testing.T) {
 	readModel := &stubReadModel{}
 	account := ids.NewV7()
-	rec := serve(newTestRouter(readModel), "/v1/holds?account_id="+account.String()+"&status=pending&external_id=e-2")
+	rec := serve(newTestRouter(readModel), "/ledger/v1/holds?account_id="+account.String()+"&status=pending&external_id=e-2")
 	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), `{"data":[{"id":"h"}]`) {
 		t.Fatalf("status %d body %s", rec.Code, rec.Body)
 	}
@@ -203,11 +203,11 @@ func TestListHoldsWritesTheProjectedBodies(t *testing.T) {
 
 func TestGetHoldComparesMinVersion(t *testing.T) {
 	router := newTestRouter(&stubReadModel{})
-	rec := serve(router, "/v1/holds/"+ids.NewV7().String()+"?min_version=1")
+	rec := serve(router, "/ledger/v1/holds/"+ids.NewV7().String()+"?min_version=1")
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"id":"h"}` {
 		t.Fatalf("status %d body %s", rec.Code, rec.Body)
 	}
-	if rec := serve(router, "/v1/holds/"+ids.NewV7().String()+"?min_version=2"); rec.Code != http.StatusConflict || rec.Header().Get("Retry-After") == "" {
+	if rec := serve(router, "/ledger/v1/holds/"+ids.NewV7().String()+"?min_version=2"); rec.Code != http.StatusConflict || rec.Header().Get("Retry-After") == "" {
 		t.Errorf("behind: status %d", rec.Code)
 	}
 }

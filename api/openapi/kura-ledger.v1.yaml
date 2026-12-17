@@ -34,7 +34,7 @@ info:
     without it the response is `403` `KUMI-0004`. A write scope does not grant reads.
 
     The scope of each operation is in its `security` requirement (`bearerAuth`).
-    `GET /v1/holders/{holder_id}/accounts` lists accounts, so it needs `ledger:accounts:read`.
+    `GET /ledger/v1/holders/{holder_id}/accounts` lists accounts, so it needs `ledger:accounts:read`.
 
     ## Holders
     A holder is the person (`individual`, with a CPF) or company (`company`, with a CNPJ) an
@@ -53,7 +53,7 @@ info:
     leg of the same transaction.
 
     ## Fees
-    A route may have one fee package (`/v1/ledgers/{ledger_id}/routes/{route_code}/fees`).
+    A route may have one fee package (`/ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees`).
     Every posting by that route, and every hold committed by it, gets the package's fee legs
     (`kind: fee`) in the same transaction, after the route legs: the payment and its fee
     succeed or fail together. `POST .../fees/simulation` runs the same calculation without
@@ -105,7 +105,7 @@ tags:
   - name: closes
 
 paths:
-  /v1/ledgers:
+  /ledger/v1/ledgers:
     post:
       tags: [ledgers]
       operationId: createLedger
@@ -181,7 +181,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/ledgers/{ledger_id}:
+  /ledger/v1/ledgers/{ledger_id}:
     parameters:
       - $ref: "#/components/parameters/LedgerId"
     get:
@@ -216,7 +216,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/ledgers/{ledger_id}/routes:
+  /ledger/v1/ledgers/{ledger_id}/routes:
     parameters:
       - $ref: "#/components/parameters/LedgerId"
     post:
@@ -313,7 +313,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/ledgers/{ledger_id}/routes/{route_code}:
+  /ledger/v1/ledgers/{ledger_id}/routes/{route_code}:
     parameters:
       - $ref: "#/components/parameters/LedgerId"
       - $ref: "#/components/parameters/RouteCodePath"
@@ -441,7 +441,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version}:
+  /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version}:
     parameters:
       - $ref: "#/components/parameters/LedgerId"
       - $ref: "#/components/parameters/RouteCodePath"
@@ -475,7 +475,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/ledgers/{ledger_id}/routes/{route_code}/fees:
+  /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees:
     parameters:
       - $ref: "#/components/parameters/LedgerId"
       - $ref: "#/components/parameters/RouteCodePath"
@@ -634,7 +634,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version}:
+  /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version}:
     parameters:
       - $ref: "#/components/parameters/LedgerId"
       - $ref: "#/components/parameters/RouteCodePath"
@@ -668,7 +668,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation:
+  /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation:
     parameters:
       - $ref: "#/components/parameters/LedgerId"
       - $ref: "#/components/parameters/RouteCodePath"
@@ -715,7 +715,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/assets:
+  /ledger/v1/assets:
     post:
       tags: [assets]
       operationId: createAsset
@@ -789,7 +789,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/assets/{asset}:
+  /ledger/v1/assets/{asset}:
     parameters:
       - $ref: "#/components/parameters/AssetCodePath"
     get:
@@ -824,7 +824,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/accounts:
+  /ledger/v1/accounts:
     post:
       tags: [accounts]
       operationId: createAccount
@@ -920,7 +920,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/accounts/{account_id}:
+  /ledger/v1/accounts/{account_id}:
     parameters:
       - $ref: "#/components/parameters/AccountId"
     get:
@@ -1025,7 +1025,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/accounts/{account_id}/balances:
+  /ledger/v1/accounts/{account_id}/balances:
     parameters:
       - $ref: "#/components/parameters/AccountId"
     get:
@@ -1069,7 +1069,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/accounts/{account_id}/balances/{asset}:
+  /ledger/v1/accounts/{account_id}/balances/{asset}:
     parameters:
       - $ref: "#/components/parameters/AccountId"
       - $ref: "#/components/parameters/AssetCodePath"
@@ -1083,7 +1083,7 @@ paths:
         balance. A balance that was never used answers `404`.
 
         With `at`, answers the balance as it was at that instant
-        (`GET /v1/accounts/{account_id}/balances/BRL?at=2026-12-01T00:00:00Z`). `at` and
+        (`GET /ledger/v1/accounts/{account_id}/balances/BRL?at=2026-12-01T00:00:00Z`). `at` and
         `min_version` can be sent together: the projection must first reach `min_version`
         (otherwise `409` `KUMI-0006`), then the balance at `at` is read, so the `version` in
         the answer may be lower than `min_version`. A balance with no change at or before `at`
@@ -1171,7 +1171,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/accounts/{account_id}/statement:
+  /ledger/v1/accounts/{account_id}/statement:
     parameters:
       - $ref: "#/components/parameters/AccountId"
     get:
@@ -1224,7 +1224,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/holders:
+  /ledger/v1/holders:
     post:
       tags: [holders]
       operationId: createHolder
@@ -1307,7 +1307,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/holders/{holder_id}:
+  /ledger/v1/holders/{holder_id}:
     parameters:
       - $ref: "#/components/parameters/HolderId"
     get:
@@ -1384,7 +1384,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/holders/{holder_id}/accounts:
+  /ledger/v1/holders/{holder_id}/accounts:
     parameters:
       - $ref: "#/components/parameters/HolderId"
     get:
@@ -1392,7 +1392,7 @@ paths:
       operationId: listHolderAccounts
       security: [{bearerAuth: ["ledger:accounts:read"]}]
       summary: List the accounts of a holder
-      description: Same as `GET /v1/accounts?holder_id=`, but answers `404` when the holder does not exist.
+      description: Same as `GET /ledger/v1/accounts?holder_id=`, but answers `404` when the holder does not exist.
       x-kumi-surface: query
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0005, KUMI-0011, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
       parameters:
@@ -1420,7 +1420,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/transactions:
+  /ledger/v1/transactions:
     post:
       tags: [transactions]
       operationId: createTransaction
@@ -1562,7 +1562,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/transactions/{transaction_id}:
+  /ledger/v1/transactions/{transaction_id}:
     parameters:
       - $ref: "#/components/parameters/TransactionId"
     get:
@@ -1597,7 +1597,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/transactions/{transaction_id}/reversal:
+  /ledger/v1/transactions/{transaction_id}/reversal:
     parameters:
       - $ref: "#/components/parameters/TransactionId"
     post:
@@ -1691,7 +1691,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/holds:
+  /ledger/v1/holds:
     post:
       tags: [holds]
       operationId: createHold
@@ -1789,7 +1789,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/holds/{hold_id}:
+  /ledger/v1/holds/{hold_id}:
     parameters:
       - $ref: "#/components/parameters/HoldId"
     get:
@@ -1826,7 +1826,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/holds/{hold_id}/commit:
+  /ledger/v1/holds/{hold_id}/commit:
     parameters:
       - $ref: "#/components/parameters/HoldId"
     post:
@@ -1939,7 +1939,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/holds/{hold_id}/cancel:
+  /ledger/v1/holds/{hold_id}/cancel:
     parameters:
       - $ref: "#/components/parameters/HoldId"
     post:
@@ -1982,7 +1982,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/scheduled-transactions:
+  /ledger/v1/scheduled-transactions:
     post:
       tags: [transactions]
       operationId: createScheduledTransaction
@@ -2110,7 +2110,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/scheduled-transactions/{scheduled_transaction_id}:
+  /ledger/v1/scheduled-transactions/{scheduled_transaction_id}:
     parameters:
       - $ref: "#/components/parameters/ScheduledTransactionId"
     get:
@@ -2146,7 +2146,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/scheduled-transactions/{scheduled_transaction_id}/cancel:
+  /ledger/v1/scheduled-transactions/{scheduled_transaction_id}/cancel:
     parameters:
       - $ref: "#/components/parameters/ScheduledTransactionId"
     post:
@@ -2191,7 +2191,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/ledgers/{ledger_id}/closes:
+  /ledger/v1/ledgers/{ledger_id}/closes:
     parameters:
       - $ref: "#/components/parameters/LedgerId"
     get:
@@ -2236,7 +2236,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/ledgers/{ledger_id}/closes/{day}:
+  /ledger/v1/ledgers/{ledger_id}/closes/{day}:
     parameters:
       - $ref: "#/components/parameters/LedgerId"
       - $ref: "#/components/parameters/DayPath"
@@ -2278,7 +2278,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /v1/ledgers/{ledger_id}/closes/{day}/balances:
+  /ledger/v1/ledgers/{ledger_id}/closes/{day}/balances:
     parameters:
       - $ref: "#/components/parameters/LedgerId"
       - $ref: "#/components/parameters/DayPath"
@@ -2660,7 +2660,7 @@ components:
     HoldCancelReason:
       type: string
       enum: [requested, expired]
-      description: "`requested`: canceled by `POST /v1/holds/{hold_id}/cancel`. `expired`: canceled by the system at `expires_at`."
+      description: "`requested`: canceled by `POST /ledger/v1/holds/{hold_id}/cancel`. `expired`: canceled by the system at `expires_at`."
     AccountStatus:
       type: string
       enum: [active, blocked, closed]

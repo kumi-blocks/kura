@@ -910,7 +910,7 @@ type Hold struct {
 	Version       int64 `json:"version"`
 }
 
-// HoldCancelReason `requested`: canceled by `POST /v1/holds/{hold_id}/cancel`. `expired`: canceled by the system at `expires_at`.
+// HoldCancelReason `requested`: canceled by `POST /ledger/v1/holds/{hold_id}/cancel`. `expired`: canceled by the system at `expires_at`.
 type HoldCancelReason string
 
 // HoldList defines model for HoldList.
@@ -1892,7 +1892,7 @@ type ClientInterface interface {
 	// Newest first. The filters combine: `ledger_id` with `alias` finds one account by its alias.
 	// Page with `limit` and `page.next_cursor`.
 	//
-	// Corresponds with GET /v1/accounts (the `ListAccounts` operationId).
+	// Corresponds with GET /ledger/v1/accounts (the `ListAccounts` operationId).
 	ListAccounts(ctx context.Context, params *ListAccountsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateAccountWithBody Open an account
@@ -1907,7 +1907,7 @@ type ClientInterface interface {
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /v1/accounts (the `CreateAccount` operationId).
+	// Corresponds with POST /ledger/v1/accounts (the `CreateAccount` operationId).
 	CreateAccountWithBody(ctx context.Context, params *CreateAccountParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateAccount Open an account
@@ -1922,7 +1922,7 @@ type ClientInterface interface {
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /v1/accounts (the `CreateAccount` operationId).
+	// Corresponds with POST /ledger/v1/accounts (the `CreateAccount` operationId).
 	CreateAccount(ctx context.Context, params *CreateAccountParams, body CreateAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetAccount Get an account
@@ -1930,7 +1930,7 @@ type ClientInterface interface {
 	// Answers the account, not its money: read balances with listBalances or getBalance. Send
 	// the `version` a write returned as `min_version` to read your own write.
 	//
-	// Corresponds with GET /v1/accounts/{account_id} (the `GetAccount` operationId).
+	// Corresponds with GET /ledger/v1/accounts/{account_id} (the `GetAccount` operationId).
 	GetAccount(ctx context.Context, accountId AccountId, params *GetAccountParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateAccountWithBody Rename, block, unblock or close an account
@@ -1949,7 +1949,7 @@ type ClientInterface interface {
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with PATCH /v1/accounts/{account_id} (the `UpdateAccount` operationId).
+	// Corresponds with PATCH /ledger/v1/accounts/{account_id} (the `UpdateAccount` operationId).
 	UpdateAccountWithBody(ctx context.Context, accountId AccountId, params *UpdateAccountParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateAccount Rename, block, unblock or close an account
@@ -1968,7 +1968,7 @@ type ClientInterface interface {
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with PATCH /v1/accounts/{account_id} (the `UpdateAccount` operationId).
+	// Corresponds with PATCH /ledger/v1/accounts/{account_id} (the `UpdateAccount` operationId).
 	UpdateAccount(ctx context.Context, accountId AccountId, params *UpdateAccountParams, body UpdateAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListBalances List the balances of an account, one per asset and balance key
@@ -1976,7 +1976,7 @@ type ClientInterface interface {
 	// With `at`, lists the balances as they were at that instant; a balance with no change
 	// at or before `at` is not listed. The cursor is only valid with the same `at`.
 	//
-	// Corresponds with GET /v1/accounts/{account_id}/balances (the `ListBalances` operationId).
+	// Corresponds with GET /ledger/v1/accounts/{account_id}/balances (the `ListBalances` operationId).
 	ListBalances(ctx context.Context, accountId AccountId, params *ListBalancesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetBalance Get the balance of an account in one asset and balance key
@@ -1985,13 +1985,13 @@ type ClientInterface interface {
 	// balance. A balance that was never used answers `404`.
 	//
 	// With `at`, answers the balance as it was at that instant
-	// (`GET /v1/accounts/{account_id}/balances/BRL?at=2026-12-01T00:00:00Z`). `at` and
+	// (`GET /ledger/v1/accounts/{account_id}/balances/BRL?at=2026-12-01T00:00:00Z`). `at` and
 	// `min_version` can be sent together: the projection must first reach `min_version`
 	// (otherwise `409` `KUMI-0006`), then the balance at `at` is read, so the `version` in
 	// the answer may be lower than `min_version`. A balance with no change at or before `at`
 	// answers `404`.
 	//
-	// Corresponds with GET /v1/accounts/{account_id}/balances/{asset} (the `GetBalance` operationId).
+	// Corresponds with GET /ledger/v1/accounts/{account_id}/balances/{asset} (the `GetBalance` operationId).
 	GetBalance(ctx context.Context, accountId AccountId, asset AssetCodePath, params *GetBalanceParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetOverdraftLimitWithBody Set the overdraft limit of one balance
@@ -2003,7 +2003,7 @@ type ClientInterface interface {
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with PUT /v1/accounts/{account_id}/balances/{asset} (the `SetOverdraftLimit` operationId).
+	// Corresponds with PUT /ledger/v1/accounts/{account_id}/balances/{asset} (the `SetOverdraftLimit` operationId).
 	SetOverdraftLimitWithBody(ctx context.Context, accountId AccountId, asset AssetCodePath, params *SetOverdraftLimitParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetOverdraftLimit Set the overdraft limit of one balance
@@ -2015,21 +2015,21 @@ type ClientInterface interface {
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with PUT /v1/accounts/{account_id}/balances/{asset} (the `SetOverdraftLimit` operationId).
+	// Corresponds with PUT /ledger/v1/accounts/{account_id}/balances/{asset} (the `SetOverdraftLimit` operationId).
 	SetOverdraftLimit(ctx context.Context, accountId AccountId, asset AssetCodePath, params *SetOverdraftLimitParams, body SetOverdraftLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetStatement Get the statement of one balance of an account
 	//
 	// Posted entries only, ordered by `version` descending. Holds appear once committed. Entries of `noted` transactions never appear here. A reversal entry carries `reversal_of`; an entry of a reversed transaction carries `reversed_amount`, and `reversed_by` once fully reversed.
 	//
-	// Corresponds with GET /v1/accounts/{account_id}/statement (the `GetStatement` operationId).
+	// Corresponds with GET /ledger/v1/accounts/{account_id}/statement (the `GetStatement` operationId).
 	GetStatement(ctx context.Context, accountId AccountId, params *GetStatementParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListAssets List assets
 	//
 	// Newest first. Page with `limit` and `page.next_cursor`.
 	//
-	// Corresponds with GET /v1/assets (the `ListAssets` operationId).
+	// Corresponds with GET /ledger/v1/assets (the `ListAssets` operationId).
 	ListAssets(ctx context.Context, params *ListAssetsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateAssetWithBody Register an asset
@@ -2038,7 +2038,7 @@ type ClientInterface interface {
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /v1/assets (the `CreateAsset` operationId).
+	// Corresponds with POST /ledger/v1/assets (the `CreateAsset` operationId).
 	CreateAssetWithBody(ctx context.Context, params *CreateAssetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateAsset Register an asset
@@ -2047,7 +2047,7 @@ type ClientInterface interface {
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /v1/assets (the `CreateAsset` operationId).
+	// Corresponds with POST /ledger/v1/assets (the `CreateAsset` operationId).
 	CreateAsset(ctx context.Context, params *CreateAssetParams, body CreateAssetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetAsset Get an asset by code
@@ -2055,14 +2055,14 @@ type ClientInterface interface {
 	// Read by the asset code (`BRL`). `scale` is the number of decimal places of the minor unit
 	// in which every `amount` of the asset is written.
 	//
-	// Corresponds with GET /v1/assets/{asset} (the `GetAsset` operationId).
+	// Corresponds with GET /ledger/v1/assets/{asset} (the `GetAsset` operationId).
 	GetAsset(ctx context.Context, asset AssetCodePath, params *GetAssetParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListHolders List holders
 	//
 	// Newest first, filtered by `type` and `status`. Page with `limit` and `page.next_cursor`.
 	//
-	// Corresponds with GET /v1/holders (the `ListHolders` operationId).
+	// Corresponds with GET /ledger/v1/holders (the `ListHolders` operationId).
 	ListHolders(ctx context.Context, params *ListHoldersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateHolderWithBody Register a holder
@@ -2073,7 +2073,7 @@ type ClientInterface interface {
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /v1/holders (the `CreateHolder` operationId).
+	// Corresponds with POST /ledger/v1/holders (the `CreateHolder` operationId).
 	CreateHolderWithBody(ctx context.Context, params *CreateHolderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateHolder Register a holder
@@ -2084,7 +2084,7 @@ type ClientInterface interface {
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /v1/holders (the `CreateHolder` operationId).
+	// Corresponds with POST /ledger/v1/holders (the `CreateHolder` operationId).
 	CreateHolder(ctx context.Context, params *CreateHolderParams, body CreateHolderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetHolder Get a holder
@@ -2092,7 +2092,7 @@ type ClientInterface interface {
 	// Send the `version` a write returned as `min_version` to read your own write. List its
 	// accounts with listHolderAccounts.
 	//
-	// Corresponds with GET /v1/holders/{holder_id} (the `GetHolder` operationId).
+	// Corresponds with GET /ledger/v1/holders/{holder_id} (the `GetHolder` operationId).
 	GetHolder(ctx context.Context, holderId HolderId, params *GetHolderParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateHolderWithBody Rename, deactivate or reactivate a holder
@@ -2102,7 +2102,7 @@ type ClientInterface interface {
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with PATCH /v1/holders/{holder_id} (the `UpdateHolder` operationId).
+	// Corresponds with PATCH /ledger/v1/holders/{holder_id} (the `UpdateHolder` operationId).
 	UpdateHolderWithBody(ctx context.Context, holderId HolderId, params *UpdateHolderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateHolder Rename, deactivate or reactivate a holder
@@ -2112,14 +2112,14 @@ type ClientInterface interface {
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with PATCH /v1/holders/{holder_id} (the `UpdateHolder` operationId).
+	// Corresponds with PATCH /ledger/v1/holders/{holder_id} (the `UpdateHolder` operationId).
 	UpdateHolder(ctx context.Context, holderId HolderId, params *UpdateHolderParams, body UpdateHolderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListHolderAccounts List the accounts of a holder
 	//
-	// Same as `GET /v1/accounts?holder_id=`, but answers `404` when the holder does not exist.
+	// Same as `GET /ledger/v1/accounts?holder_id=`, but answers `404` when the holder does not exist.
 	//
-	// Corresponds with GET /v1/holders/{holder_id}/accounts (the `ListHolderAccounts` operationId).
+	// Corresponds with GET /ledger/v1/holders/{holder_id}/accounts (the `ListHolderAccounts` operationId).
 	ListHolderAccounts(ctx context.Context, holderId HolderId, params *ListHolderAccountsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListHolds List holds
@@ -2128,7 +2128,7 @@ type ClientInterface interface {
 	// canceled at `expires_at` has `status: canceled` and `cancel_reason: expired`. Page with
 	// `limit` and `page.next_cursor`.
 	//
-	// Corresponds with GET /v1/holds (the `ListHolds` operationId).
+	// Corresponds with GET /ledger/v1/holds (the `ListHolds` operationId).
 	ListHolds(ctx context.Context, params *ListHoldsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateHoldWithBody Reserve an amount of an account
@@ -2142,7 +2142,7 @@ type ClientInterface interface {
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /v1/holds (the `CreateHold` operationId).
+	// Corresponds with POST /ledger/v1/holds (the `CreateHold` operationId).
 	CreateHoldWithBody(ctx context.Context, params *CreateHoldParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateHold Reserve an amount of an account
@@ -2156,7 +2156,7 @@ type ClientInterface interface {
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /v1/holds (the `CreateHold` operationId).
+	// Corresponds with POST /ledger/v1/holds (the `CreateHold` operationId).
 	CreateHold(ctx context.Context, params *CreateHoldParams, body CreateHoldJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetHold Get a hold
@@ -2166,14 +2166,14 @@ type ClientInterface interface {
 	// hold past `expires_at` may still read `pending`; send the `version` a write returned as
 	// `min_version` to read your own write.
 	//
-	// Corresponds with GET /v1/holds/{hold_id} (the `GetHold` operationId).
+	// Corresponds with GET /ledger/v1/holds/{hold_id} (the `GetHold` operationId).
 	GetHold(ctx context.Context, holdId HoldId, params *GetHoldParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CancelHold Cancel a hold
 	//
 	// Returns the held amount to `available`. No entry is posted.
 	//
-	// Corresponds with POST /v1/holds/{hold_id}/cancel (the `CancelHold` operationId).
+	// Corresponds with POST /ledger/v1/holds/{hold_id}/cancel (the `CancelHold` operationId).
 	CancelHold(ctx context.Context, holdId HoldId, params *CancelHoldParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CommitHoldWithBody Commit a hold into a transaction
@@ -2201,7 +2201,7 @@ type ClientInterface interface {
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /v1/holds/{hold_id}/commit (the `CommitHold` operationId).
+	// Corresponds with POST /ledger/v1/holds/{hold_id}/commit (the `CommitHold` operationId).
 	CommitHoldWithBody(ctx context.Context, holdId HoldId, params *CommitHoldParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CommitHold Commit a hold into a transaction
@@ -2229,14 +2229,14 @@ type ClientInterface interface {
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /v1/holds/{hold_id}/commit (the `CommitHold` operationId).
+	// Corresponds with POST /ledger/v1/holds/{hold_id}/commit (the `CommitHold` operationId).
 	CommitHold(ctx context.Context, holdId HoldId, params *CommitHoldParams, body CommitHoldJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListLedgers List ledgers
 	//
 	// Newest first. Page with `limit` and `page.next_cursor`.
 	//
-	// Corresponds with GET /v1/ledgers (the `ListLedgers` operationId).
+	// Corresponds with GET /ledger/v1/ledgers (the `ListLedgers` operationId).
 	ListLedgers(ctx context.Context, params *ListLedgersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateLedgerWithBody Create a ledger
@@ -2248,7 +2248,7 @@ type ClientInterface interface {
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /v1/ledgers (the `CreateLedger` operationId).
+	// Corresponds with POST /ledger/v1/ledgers (the `CreateLedger` operationId).
 	CreateLedgerWithBody(ctx context.Context, params *CreateLedgerParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateLedger Create a ledger
@@ -2260,7 +2260,7 @@ type ClientInterface interface {
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /v1/ledgers (the `CreateLedger` operationId).
+	// Corresponds with POST /ledger/v1/ledgers (the `CreateLedger` operationId).
 	CreateLedger(ctx context.Context, params *CreateLedgerParams, body CreateLedgerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetLedger Get a ledger
@@ -2268,7 +2268,7 @@ type ClientInterface interface {
 	// Send the `version` a write returned as `min_version` to read your own write (see
 	// Reading after a write).
 	//
-	// Corresponds with GET /v1/ledgers/{ledger_id} (the `GetLedger` operationId).
+	// Corresponds with GET /ledger/v1/ledgers/{ledger_id} (the `GetLedger` operationId).
 	GetLedger(ctx context.Context, ledgerId LedgerId, params *GetLedgerParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListDailyCloses List the daily closes of a ledger
@@ -2278,7 +2278,7 @@ type ClientInterface interface {
 	// empty close. `from` and `to` bound `day`, both inclusive. Page with `limit` and
 	// `page.next_cursor`.
 	//
-	// Corresponds with GET /v1/ledgers/{ledger_id}/closes (the `ListDailyCloses` operationId).
+	// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/closes (the `ListDailyCloses` operationId).
 	ListDailyCloses(ctx context.Context, ledgerId LedgerId, params *ListDailyClosesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetDailyClose Get the close of one day of a ledger
@@ -2295,7 +2295,7 @@ type ClientInterface interface {
 	// The balances that moved on the day are listed by listDailyCloseBalances. A day not
 	// closed yet answers `404`.
 	//
-	// Corresponds with GET /v1/ledgers/{ledger_id}/closes/{day} (the `GetDailyClose` operationId).
+	// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/closes/{day} (the `GetDailyClose` operationId).
 	GetDailyClose(ctx context.Context, ledgerId LedgerId, day DayPath, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListDailyCloseBalances List the balances that moved on a closed day
@@ -2306,14 +2306,14 @@ type ClientInterface interface {
 	// its balance is the closing balance of the last day it moved (or see getBalance with `at`).
 	// Ordered by `account_id`, `asset` and `balance_key`. A day not closed yet answers `404`.
 	//
-	// Corresponds with GET /v1/ledgers/{ledger_id}/closes/{day}/balances (the `ListDailyCloseBalances` operationId).
+	// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/closes/{day}/balances (the `ListDailyCloseBalances` operationId).
 	ListDailyCloseBalances(ctx context.Context, ledgerId LedgerId, day DayPath, params *ListDailyCloseBalancesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRoutes List the routes of a ledger
 	//
 	// Each route appears once, at its latest version.
 	//
-	// Corresponds with GET /v1/ledgers/{ledger_id}/routes (the `ListRoutes` operationId).
+	// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/routes (the `ListRoutes` operationId).
 	ListRoutes(ctx context.Context, ledgerId LedgerId, params *ListRoutesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateRouteWithBody Define an accounting route
@@ -2335,7 +2335,7 @@ type ClientInterface interface {
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /v1/ledgers/{ledger_id}/routes (the `CreateRoute` operationId).
+	// Corresponds with POST /ledger/v1/ledgers/{ledger_id}/routes (the `CreateRoute` operationId).
 	CreateRouteWithBody(ctx context.Context, ledgerId LedgerId, params *CreateRouteParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateRoute Define an accounting route
@@ -2357,7 +2357,7 @@ type ClientInterface interface {
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /v1/ledgers/{ledger_id}/routes (the `CreateRoute` operationId).
+	// Corresponds with POST /ledger/v1/ledgers/{ledger_id}/routes (the `CreateRoute` operationId).
 	CreateRoute(ctx context.Context, ledgerId LedgerId, params *CreateRouteParams, body CreateRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeactivateRoute Deactivate a route
@@ -2367,7 +2367,7 @@ type ClientInterface interface {
 	// updateRoute activates it again. Deactivating an inactive route changes nothing and
 	// returns it as it is.
 	//
-	// Corresponds with DELETE /v1/ledgers/{ledger_id}/routes/{route_code} (the `DeactivateRoute` operationId).
+	// Corresponds with DELETE /ledger/v1/ledgers/{ledger_id}/routes/{route_code} (the `DeactivateRoute` operationId).
 	DeactivateRoute(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *DeactivateRouteParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetRoute Get the latest version of a route
@@ -2375,7 +2375,7 @@ type ClientInterface interface {
 	// Answers the latest version, active or inactive. Use getRouteVersion to read a version that
 	// a transaction pinned or recorded in `route_version`.
 	//
-	// Corresponds with GET /v1/ledgers/{ledger_id}/routes/{route_code} (the `GetRoute` operationId).
+	// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code} (the `GetRoute` operationId).
 	GetRoute(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *GetRouteParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateRouteWithBody Publish a new version of a route
@@ -2387,7 +2387,7 @@ type ClientInterface interface {
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with PUT /v1/ledgers/{ledger_id}/routes/{route_code} (the `UpdateRoute` operationId).
+	// Corresponds with PUT /ledger/v1/ledgers/{ledger_id}/routes/{route_code} (the `UpdateRoute` operationId).
 	UpdateRouteWithBody(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *UpdateRouteParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateRoute Publish a new version of a route
@@ -2399,7 +2399,7 @@ type ClientInterface interface {
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with PUT /v1/ledgers/{ledger_id}/routes/{route_code} (the `UpdateRoute` operationId).
+	// Corresponds with PUT /ledger/v1/ledgers/{ledger_id}/routes/{route_code} (the `UpdateRoute` operationId).
 	UpdateRoute(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *UpdateRouteParams, body UpdateRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeactivateFeePackage Deactivate a route's fee package
@@ -2408,7 +2408,7 @@ type ClientInterface interface {
 	// route then carry no fee. putFeePackage activates it again. Deactivating an inactive
 	// package changes nothing and returns it as it is.
 	//
-	// Corresponds with DELETE /v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `DeactivateFeePackage` operationId).
+	// Corresponds with DELETE /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `DeactivateFeePackage` operationId).
 	DeactivateFeePackage(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *DeactivateFeePackageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetFeePackage Get the latest version of a route's fee package
@@ -2416,7 +2416,7 @@ type ClientInterface interface {
 	// Answers the latest version, active or inactive. A route without a fee package answers
 	// `404`.
 	//
-	// Corresponds with GET /v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `GetFeePackage` operationId).
+	// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `GetFeePackage` operationId).
 	GetFeePackage(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *GetFeePackageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PutFeePackageWithBody Publish a version of a route's fee package
@@ -2452,7 +2452,7 @@ type ClientInterface interface {
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with PUT /v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `PutFeePackage` operationId).
+	// Corresponds with PUT /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `PutFeePackage` operationId).
 	PutFeePackageWithBody(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *PutFeePackageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PutFeePackage Publish a version of a route's fee package
@@ -2488,7 +2488,7 @@ type ClientInterface interface {
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with PUT /v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `PutFeePackage` operationId).
+	// Corresponds with PUT /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `PutFeePackage` operationId).
 	PutFeePackage(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *PutFeePackageParams, body PutFeePackageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SimulateFeesWithBody Compute the legs of a posting by route, fees included, without posting
@@ -2502,7 +2502,7 @@ type ClientInterface interface {
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation (the `SimulateFees` operationId).
+	// Corresponds with POST /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation (the `SimulateFees` operationId).
 	SimulateFeesWithBody(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SimulateFees Compute the legs of a posting by route, fees included, without posting
@@ -2516,7 +2516,7 @@ type ClientInterface interface {
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation (the `SimulateFees` operationId).
+	// Corresponds with POST /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation (the `SimulateFees` operationId).
 	SimulateFees(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, body SimulateFeesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetFeePackageVersion Get one version of a route's fee package
@@ -2524,7 +2524,7 @@ type ClientInterface interface {
 	// A version never changes once published, so this read takes no `min_version`; a version
 	// the projection has not reached yet answers `404`.
 	//
-	// Corresponds with GET /v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version} (the `GetFeePackageVersion` operationId).
+	// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version} (the `GetFeePackageVersion` operationId).
 	GetFeePackageVersion(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, feeVersion FeeVersionPath, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetRouteVersion Get one version of a route
@@ -2532,7 +2532,7 @@ type ClientInterface interface {
 	// A version never changes once published, so this read takes no `min_version`; a version
 	// the projection has not reached yet answers `404`.
 	//
-	// Corresponds with GET /v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version} (the `GetRouteVersion` operationId).
+	// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version} (the `GetRouteVersion` operationId).
 	GetRouteVersion(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, routeVersion RouteVersionPath, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListScheduledTransactions List scheduled transactions
@@ -2540,7 +2540,7 @@ type ClientInterface interface {
 	// Newest first, filtered by `ledger_id`, `status` and `external_id`. Page with `limit` and
 	// `page.next_cursor`.
 	//
-	// Corresponds with GET /v1/scheduled-transactions (the `ListScheduledTransactions` operationId).
+	// Corresponds with GET /ledger/v1/scheduled-transactions (the `ListScheduledTransactions` operationId).
 	ListScheduledTransactions(ctx context.Context, params *ListScheduledTransactionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateScheduledTransactionWithBody Schedule a transaction for a future time
@@ -2569,7 +2569,7 @@ type ClientInterface interface {
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /v1/scheduled-transactions (the `CreateScheduledTransaction` operationId).
+	// Corresponds with POST /ledger/v1/scheduled-transactions (the `CreateScheduledTransaction` operationId).
 	CreateScheduledTransactionWithBody(ctx context.Context, params *CreateScheduledTransactionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateScheduledTransaction Schedule a transaction for a future time
@@ -2598,7 +2598,7 @@ type ClientInterface interface {
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /v1/scheduled-transactions (the `CreateScheduledTransaction` operationId).
+	// Corresponds with POST /ledger/v1/scheduled-transactions (the `CreateScheduledTransaction` operationId).
 	CreateScheduledTransaction(ctx context.Context, params *CreateScheduledTransactionParams, body CreateScheduledTransactionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetScheduledTransaction Get a scheduled transaction
@@ -2606,7 +2606,7 @@ type ClientInterface interface {
 	// `version` starts at 1 and grows by one when the scheduled transaction is posted, fails or
 	// is canceled. Once `posted`, `transaction_id` is the posted transaction.
 	//
-	// Corresponds with GET /v1/scheduled-transactions/{scheduled_transaction_id} (the `GetScheduledTransaction` operationId).
+	// Corresponds with GET /ledger/v1/scheduled-transactions/{scheduled_transaction_id} (the `GetScheduledTransaction` operationId).
 	GetScheduledTransaction(ctx context.Context, scheduledTransactionId ScheduledTransactionId, params *GetScheduledTransactionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CancelScheduledTransaction Cancel a scheduled transaction
@@ -2615,7 +2615,7 @@ type ClientInterface interface {
 	// One that was already posted, failed or canceled answers `409` `KURA-0024`. A cancel that
 	// races the posting waits for it and then answers `KURA-0024` if the posting won.
 	//
-	// Corresponds with POST /v1/scheduled-transactions/{scheduled_transaction_id}/cancel (the `CancelScheduledTransaction` operationId).
+	// Corresponds with POST /ledger/v1/scheduled-transactions/{scheduled_transaction_id}/cancel (the `CancelScheduledTransaction` operationId).
 	CancelScheduledTransaction(ctx context.Context, scheduledTransactionId ScheduledTransactionId, params *CancelScheduledTransactionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListTransactions List transactions
@@ -2623,7 +2623,7 @@ type ClientInterface interface {
 	// Newest first, filtered by `ledger_id` and `external_id`. Page with `limit` and
 	// `page.next_cursor`. Reversals are transactions too, with `type: reversal`.
 	//
-	// Corresponds with GET /v1/transactions (the `ListTransactions` operationId).
+	// Corresponds with GET /ledger/v1/transactions (the `ListTransactions` operationId).
 	ListTransactions(ctx context.Context, params *ListTransactionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateTransactionWithBody Post a double-entry transaction
@@ -2660,7 +2660,7 @@ type ClientInterface interface {
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /v1/transactions (the `CreateTransaction` operationId).
+	// Corresponds with POST /ledger/v1/transactions (the `CreateTransaction` operationId).
 	CreateTransactionWithBody(ctx context.Context, params *CreateTransactionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateTransaction Post a double-entry transaction
@@ -2697,7 +2697,7 @@ type ClientInterface interface {
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /v1/transactions (the `CreateTransaction` operationId).
+	// Corresponds with POST /ledger/v1/transactions (the `CreateTransaction` operationId).
 	CreateTransaction(ctx context.Context, params *CreateTransactionParams, body CreateTransactionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetTransaction Get a transaction
@@ -2705,7 +2705,7 @@ type ClientInterface interface {
 	// `version` starts at 1 and grows by one with each reversal, so `min_version` can wait for a
 	// reversal as well as for the posting itself.
 	//
-	// Corresponds with GET /v1/transactions/{transaction_id} (the `GetTransaction` operationId).
+	// Corresponds with GET /ledger/v1/transactions/{transaction_id} (the `GetTransaction` operationId).
 	GetTransaction(ctx context.Context, transactionId TransactionId, params *GetTransactionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ReverseTransactionWithBody Reverse a transaction
@@ -2726,7 +2726,7 @@ type ClientInterface interface {
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /v1/transactions/{transaction_id}/reversal (the `ReverseTransaction` operationId).
+	// Corresponds with POST /ledger/v1/transactions/{transaction_id}/reversal (the `ReverseTransaction` operationId).
 	ReverseTransactionWithBody(ctx context.Context, transactionId TransactionId, params *ReverseTransactionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ReverseTransaction Reverse a transaction
@@ -2747,7 +2747,7 @@ type ClientInterface interface {
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /v1/transactions/{transaction_id}/reversal (the `ReverseTransaction` operationId).
+	// Corresponds with POST /ledger/v1/transactions/{transaction_id}/reversal (the `ReverseTransaction` operationId).
 	ReverseTransaction(ctx context.Context, transactionId TransactionId, params *ReverseTransactionParams, body ReverseTransactionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
@@ -2756,7 +2756,7 @@ type ClientInterface interface {
 // Newest first. The filters combine: `ledger_id` with `alias` finds one account by its alias.
 // Page with `limit` and `page.next_cursor`.
 //
-// Corresponds with GET /v1/accounts (the `ListAccounts` operationId).
+// Corresponds with GET /ledger/v1/accounts (the `ListAccounts` operationId).
 func (c *Client) ListAccounts(ctx context.Context, params *ListAccountsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListAccountsRequest(c.Server, params)
 	if err != nil {
@@ -2781,7 +2781,7 @@ func (c *Client) ListAccounts(ctx context.Context, params *ListAccountsParams, r
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /v1/accounts (the `CreateAccount` operationId).
+// Corresponds with POST /ledger/v1/accounts (the `CreateAccount` operationId).
 func (c *Client) CreateAccountWithBody(ctx context.Context, params *CreateAccountParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateAccountRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
@@ -2806,7 +2806,7 @@ func (c *Client) CreateAccountWithBody(ctx context.Context, params *CreateAccoun
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /v1/accounts (the `CreateAccount` operationId).
+// Corresponds with POST /ledger/v1/accounts (the `CreateAccount` operationId).
 func (c *Client) CreateAccount(ctx context.Context, params *CreateAccountParams, body CreateAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateAccountRequest(c.Server, params, body)
 	if err != nil {
@@ -2824,7 +2824,7 @@ func (c *Client) CreateAccount(ctx context.Context, params *CreateAccountParams,
 // Answers the account, not its money: read balances with listBalances or getBalance. Send
 // the `version` a write returned as `min_version` to read your own write.
 //
-// Corresponds with GET /v1/accounts/{account_id} (the `GetAccount` operationId).
+// Corresponds with GET /ledger/v1/accounts/{account_id} (the `GetAccount` operationId).
 func (c *Client) GetAccount(ctx context.Context, accountId AccountId, params *GetAccountParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetAccountRequest(c.Server, accountId, params)
 	if err != nil {
@@ -2853,7 +2853,7 @@ func (c *Client) GetAccount(ctx context.Context, accountId AccountId, params *Ge
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with PATCH /v1/accounts/{account_id} (the `UpdateAccount` operationId).
+// Corresponds with PATCH /ledger/v1/accounts/{account_id} (the `UpdateAccount` operationId).
 func (c *Client) UpdateAccountWithBody(ctx context.Context, accountId AccountId, params *UpdateAccountParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateAccountRequestWithBody(c.Server, accountId, params, contentType, body)
 	if err != nil {
@@ -2882,7 +2882,7 @@ func (c *Client) UpdateAccountWithBody(ctx context.Context, accountId AccountId,
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with PATCH /v1/accounts/{account_id} (the `UpdateAccount` operationId).
+// Corresponds with PATCH /ledger/v1/accounts/{account_id} (the `UpdateAccount` operationId).
 func (c *Client) UpdateAccount(ctx context.Context, accountId AccountId, params *UpdateAccountParams, body UpdateAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateAccountRequest(c.Server, accountId, params, body)
 	if err != nil {
@@ -2900,7 +2900,7 @@ func (c *Client) UpdateAccount(ctx context.Context, accountId AccountId, params 
 // With `at`, lists the balances as they were at that instant; a balance with no change
 // at or before `at` is not listed. The cursor is only valid with the same `at`.
 //
-// Corresponds with GET /v1/accounts/{account_id}/balances (the `ListBalances` operationId).
+// Corresponds with GET /ledger/v1/accounts/{account_id}/balances (the `ListBalances` operationId).
 func (c *Client) ListBalances(ctx context.Context, accountId AccountId, params *ListBalancesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListBalancesRequest(c.Server, accountId, params)
 	if err != nil {
@@ -2919,13 +2919,13 @@ func (c *Client) ListBalances(ctx context.Context, accountId AccountId, params *
 // balance. A balance that was never used answers `404`.
 //
 // With `at`, answers the balance as it was at that instant
-// (`GET /v1/accounts/{account_id}/balances/BRL?at=2026-12-01T00:00:00Z`). `at` and
+// (`GET /ledger/v1/accounts/{account_id}/balances/BRL?at=2026-12-01T00:00:00Z`). `at` and
 // `min_version` can be sent together: the projection must first reach `min_version`
 // (otherwise `409` `KUMI-0006`), then the balance at `at` is read, so the `version` in
 // the answer may be lower than `min_version`. A balance with no change at or before `at`
 // answers `404`.
 //
-// Corresponds with GET /v1/accounts/{account_id}/balances/{asset} (the `GetBalance` operationId).
+// Corresponds with GET /ledger/v1/accounts/{account_id}/balances/{asset} (the `GetBalance` operationId).
 func (c *Client) GetBalance(ctx context.Context, accountId AccountId, asset AssetCodePath, params *GetBalanceParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetBalanceRequest(c.Server, accountId, asset, params)
 	if err != nil {
@@ -2947,7 +2947,7 @@ func (c *Client) GetBalance(ctx context.Context, accountId AccountId, asset Asse
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with PUT /v1/accounts/{account_id}/balances/{asset} (the `SetOverdraftLimit` operationId).
+// Corresponds with PUT /ledger/v1/accounts/{account_id}/balances/{asset} (the `SetOverdraftLimit` operationId).
 func (c *Client) SetOverdraftLimitWithBody(ctx context.Context, accountId AccountId, asset AssetCodePath, params *SetOverdraftLimitParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetOverdraftLimitRequestWithBody(c.Server, accountId, asset, params, contentType, body)
 	if err != nil {
@@ -2969,7 +2969,7 @@ func (c *Client) SetOverdraftLimitWithBody(ctx context.Context, accountId Accoun
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with PUT /v1/accounts/{account_id}/balances/{asset} (the `SetOverdraftLimit` operationId).
+// Corresponds with PUT /ledger/v1/accounts/{account_id}/balances/{asset} (the `SetOverdraftLimit` operationId).
 func (c *Client) SetOverdraftLimit(ctx context.Context, accountId AccountId, asset AssetCodePath, params *SetOverdraftLimitParams, body SetOverdraftLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetOverdraftLimitRequest(c.Server, accountId, asset, params, body)
 	if err != nil {
@@ -2986,7 +2986,7 @@ func (c *Client) SetOverdraftLimit(ctx context.Context, accountId AccountId, ass
 //
 // Posted entries only, ordered by `version` descending. Holds appear once committed. Entries of `noted` transactions never appear here. A reversal entry carries `reversal_of`; an entry of a reversed transaction carries `reversed_amount`, and `reversed_by` once fully reversed.
 //
-// Corresponds with GET /v1/accounts/{account_id}/statement (the `GetStatement` operationId).
+// Corresponds with GET /ledger/v1/accounts/{account_id}/statement (the `GetStatement` operationId).
 func (c *Client) GetStatement(ctx context.Context, accountId AccountId, params *GetStatementParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetStatementRequest(c.Server, accountId, params)
 	if err != nil {
@@ -3003,7 +3003,7 @@ func (c *Client) GetStatement(ctx context.Context, accountId AccountId, params *
 //
 // Newest first. Page with `limit` and `page.next_cursor`.
 //
-// Corresponds with GET /v1/assets (the `ListAssets` operationId).
+// Corresponds with GET /ledger/v1/assets (the `ListAssets` operationId).
 func (c *Client) ListAssets(ctx context.Context, params *ListAssetsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListAssetsRequest(c.Server, params)
 	if err != nil {
@@ -3022,7 +3022,7 @@ func (c *Client) ListAssets(ctx context.Context, params *ListAssetsParams, reqEd
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /v1/assets (the `CreateAsset` operationId).
+// Corresponds with POST /ledger/v1/assets (the `CreateAsset` operationId).
 func (c *Client) CreateAssetWithBody(ctx context.Context, params *CreateAssetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateAssetRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
@@ -3041,7 +3041,7 @@ func (c *Client) CreateAssetWithBody(ctx context.Context, params *CreateAssetPar
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /v1/assets (the `CreateAsset` operationId).
+// Corresponds with POST /ledger/v1/assets (the `CreateAsset` operationId).
 func (c *Client) CreateAsset(ctx context.Context, params *CreateAssetParams, body CreateAssetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateAssetRequest(c.Server, params, body)
 	if err != nil {
@@ -3059,7 +3059,7 @@ func (c *Client) CreateAsset(ctx context.Context, params *CreateAssetParams, bod
 // Read by the asset code (`BRL`). `scale` is the number of decimal places of the minor unit
 // in which every `amount` of the asset is written.
 //
-// Corresponds with GET /v1/assets/{asset} (the `GetAsset` operationId).
+// Corresponds with GET /ledger/v1/assets/{asset} (the `GetAsset` operationId).
 func (c *Client) GetAsset(ctx context.Context, asset AssetCodePath, params *GetAssetParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetAssetRequest(c.Server, asset, params)
 	if err != nil {
@@ -3076,7 +3076,7 @@ func (c *Client) GetAsset(ctx context.Context, asset AssetCodePath, params *GetA
 //
 // Newest first, filtered by `type` and `status`. Page with `limit` and `page.next_cursor`.
 //
-// Corresponds with GET /v1/holders (the `ListHolders` operationId).
+// Corresponds with GET /ledger/v1/holders (the `ListHolders` operationId).
 func (c *Client) ListHolders(ctx context.Context, params *ListHoldersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListHoldersRequest(c.Server, params)
 	if err != nil {
@@ -3097,7 +3097,7 @@ func (c *Client) ListHolders(ctx context.Context, params *ListHoldersParams, req
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /v1/holders (the `CreateHolder` operationId).
+// Corresponds with POST /ledger/v1/holders (the `CreateHolder` operationId).
 func (c *Client) CreateHolderWithBody(ctx context.Context, params *CreateHolderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateHolderRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
@@ -3118,7 +3118,7 @@ func (c *Client) CreateHolderWithBody(ctx context.Context, params *CreateHolderP
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /v1/holders (the `CreateHolder` operationId).
+// Corresponds with POST /ledger/v1/holders (the `CreateHolder` operationId).
 func (c *Client) CreateHolder(ctx context.Context, params *CreateHolderParams, body CreateHolderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateHolderRequest(c.Server, params, body)
 	if err != nil {
@@ -3136,7 +3136,7 @@ func (c *Client) CreateHolder(ctx context.Context, params *CreateHolderParams, b
 // Send the `version` a write returned as `min_version` to read your own write. List its
 // accounts with listHolderAccounts.
 //
-// Corresponds with GET /v1/holders/{holder_id} (the `GetHolder` operationId).
+// Corresponds with GET /ledger/v1/holders/{holder_id} (the `GetHolder` operationId).
 func (c *Client) GetHolder(ctx context.Context, holderId HolderId, params *GetHolderParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetHolderRequest(c.Server, holderId, params)
 	if err != nil {
@@ -3156,7 +3156,7 @@ func (c *Client) GetHolder(ctx context.Context, holderId HolderId, params *GetHo
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with PATCH /v1/holders/{holder_id} (the `UpdateHolder` operationId).
+// Corresponds with PATCH /ledger/v1/holders/{holder_id} (the `UpdateHolder` operationId).
 func (c *Client) UpdateHolderWithBody(ctx context.Context, holderId HolderId, params *UpdateHolderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateHolderRequestWithBody(c.Server, holderId, params, contentType, body)
 	if err != nil {
@@ -3176,7 +3176,7 @@ func (c *Client) UpdateHolderWithBody(ctx context.Context, holderId HolderId, pa
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with PATCH /v1/holders/{holder_id} (the `UpdateHolder` operationId).
+// Corresponds with PATCH /ledger/v1/holders/{holder_id} (the `UpdateHolder` operationId).
 func (c *Client) UpdateHolder(ctx context.Context, holderId HolderId, params *UpdateHolderParams, body UpdateHolderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateHolderRequest(c.Server, holderId, params, body)
 	if err != nil {
@@ -3191,9 +3191,9 @@ func (c *Client) UpdateHolder(ctx context.Context, holderId HolderId, params *Up
 
 // ListHolderAccounts List the accounts of a holder
 //
-// Same as `GET /v1/accounts?holder_id=`, but answers `404` when the holder does not exist.
+// Same as `GET /ledger/v1/accounts?holder_id=`, but answers `404` when the holder does not exist.
 //
-// Corresponds with GET /v1/holders/{holder_id}/accounts (the `ListHolderAccounts` operationId).
+// Corresponds with GET /ledger/v1/holders/{holder_id}/accounts (the `ListHolderAccounts` operationId).
 func (c *Client) ListHolderAccounts(ctx context.Context, holderId HolderId, params *ListHolderAccountsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListHolderAccountsRequest(c.Server, holderId, params)
 	if err != nil {
@@ -3212,7 +3212,7 @@ func (c *Client) ListHolderAccounts(ctx context.Context, holderId HolderId, para
 // canceled at `expires_at` has `status: canceled` and `cancel_reason: expired`. Page with
 // `limit` and `page.next_cursor`.
 //
-// Corresponds with GET /v1/holds (the `ListHolds` operationId).
+// Corresponds with GET /ledger/v1/holds (the `ListHolds` operationId).
 func (c *Client) ListHolds(ctx context.Context, params *ListHoldsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListHoldsRequest(c.Server, params)
 	if err != nil {
@@ -3236,7 +3236,7 @@ func (c *Client) ListHolds(ctx context.Context, params *ListHoldsParams, reqEdit
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /v1/holds (the `CreateHold` operationId).
+// Corresponds with POST /ledger/v1/holds (the `CreateHold` operationId).
 func (c *Client) CreateHoldWithBody(ctx context.Context, params *CreateHoldParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateHoldRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
@@ -3260,7 +3260,7 @@ func (c *Client) CreateHoldWithBody(ctx context.Context, params *CreateHoldParam
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /v1/holds (the `CreateHold` operationId).
+// Corresponds with POST /ledger/v1/holds (the `CreateHold` operationId).
 func (c *Client) CreateHold(ctx context.Context, params *CreateHoldParams, body CreateHoldJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateHoldRequest(c.Server, params, body)
 	if err != nil {
@@ -3280,7 +3280,7 @@ func (c *Client) CreateHold(ctx context.Context, params *CreateHoldParams, body 
 // hold past `expires_at` may still read `pending`; send the `version` a write returned as
 // `min_version` to read your own write.
 //
-// Corresponds with GET /v1/holds/{hold_id} (the `GetHold` operationId).
+// Corresponds with GET /ledger/v1/holds/{hold_id} (the `GetHold` operationId).
 func (c *Client) GetHold(ctx context.Context, holdId HoldId, params *GetHoldParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetHoldRequest(c.Server, holdId, params)
 	if err != nil {
@@ -3297,7 +3297,7 @@ func (c *Client) GetHold(ctx context.Context, holdId HoldId, params *GetHoldPara
 //
 // Returns the held amount to `available`. No entry is posted.
 //
-// Corresponds with POST /v1/holds/{hold_id}/cancel (the `CancelHold` operationId).
+// Corresponds with POST /ledger/v1/holds/{hold_id}/cancel (the `CancelHold` operationId).
 func (c *Client) CancelHold(ctx context.Context, holdId HoldId, params *CancelHoldParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCancelHoldRequest(c.Server, holdId, params)
 	if err != nil {
@@ -3335,7 +3335,7 @@ func (c *Client) CancelHold(ctx context.Context, holdId HoldId, params *CancelHo
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /v1/holds/{hold_id}/commit (the `CommitHold` operationId).
+// Corresponds with POST /ledger/v1/holds/{hold_id}/commit (the `CommitHold` operationId).
 func (c *Client) CommitHoldWithBody(ctx context.Context, holdId HoldId, params *CommitHoldParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCommitHoldRequestWithBody(c.Server, holdId, params, contentType, body)
 	if err != nil {
@@ -3373,7 +3373,7 @@ func (c *Client) CommitHoldWithBody(ctx context.Context, holdId HoldId, params *
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /v1/holds/{hold_id}/commit (the `CommitHold` operationId).
+// Corresponds with POST /ledger/v1/holds/{hold_id}/commit (the `CommitHold` operationId).
 func (c *Client) CommitHold(ctx context.Context, holdId HoldId, params *CommitHoldParams, body CommitHoldJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCommitHoldRequest(c.Server, holdId, params, body)
 	if err != nil {
@@ -3390,7 +3390,7 @@ func (c *Client) CommitHold(ctx context.Context, holdId HoldId, params *CommitHo
 //
 // Newest first. Page with `limit` and `page.next_cursor`.
 //
-// Corresponds with GET /v1/ledgers (the `ListLedgers` operationId).
+// Corresponds with GET /ledger/v1/ledgers (the `ListLedgers` operationId).
 func (c *Client) ListLedgers(ctx context.Context, params *ListLedgersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListLedgersRequest(c.Server, params)
 	if err != nil {
@@ -3412,7 +3412,7 @@ func (c *Client) ListLedgers(ctx context.Context, params *ListLedgersParams, req
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /v1/ledgers (the `CreateLedger` operationId).
+// Corresponds with POST /ledger/v1/ledgers (the `CreateLedger` operationId).
 func (c *Client) CreateLedgerWithBody(ctx context.Context, params *CreateLedgerParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateLedgerRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
@@ -3434,7 +3434,7 @@ func (c *Client) CreateLedgerWithBody(ctx context.Context, params *CreateLedgerP
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /v1/ledgers (the `CreateLedger` operationId).
+// Corresponds with POST /ledger/v1/ledgers (the `CreateLedger` operationId).
 func (c *Client) CreateLedger(ctx context.Context, params *CreateLedgerParams, body CreateLedgerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateLedgerRequest(c.Server, params, body)
 	if err != nil {
@@ -3452,7 +3452,7 @@ func (c *Client) CreateLedger(ctx context.Context, params *CreateLedgerParams, b
 // Send the `version` a write returned as `min_version` to read your own write (see
 // Reading after a write).
 //
-// Corresponds with GET /v1/ledgers/{ledger_id} (the `GetLedger` operationId).
+// Corresponds with GET /ledger/v1/ledgers/{ledger_id} (the `GetLedger` operationId).
 func (c *Client) GetLedger(ctx context.Context, ledgerId LedgerId, params *GetLedgerParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetLedgerRequest(c.Server, ledgerId, params)
 	if err != nil {
@@ -3472,7 +3472,7 @@ func (c *Client) GetLedger(ctx context.Context, ledgerId LedgerId, params *GetLe
 // empty close. `from` and `to` bound `day`, both inclusive. Page with `limit` and
 // `page.next_cursor`.
 //
-// Corresponds with GET /v1/ledgers/{ledger_id}/closes (the `ListDailyCloses` operationId).
+// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/closes (the `ListDailyCloses` operationId).
 func (c *Client) ListDailyCloses(ctx context.Context, ledgerId LedgerId, params *ListDailyClosesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListDailyClosesRequest(c.Server, ledgerId, params)
 	if err != nil {
@@ -3499,7 +3499,7 @@ func (c *Client) ListDailyCloses(ctx context.Context, ledgerId LedgerId, params 
 // The balances that moved on the day are listed by listDailyCloseBalances. A day not
 // closed yet answers `404`.
 //
-// Corresponds with GET /v1/ledgers/{ledger_id}/closes/{day} (the `GetDailyClose` operationId).
+// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/closes/{day} (the `GetDailyClose` operationId).
 func (c *Client) GetDailyClose(ctx context.Context, ledgerId LedgerId, day DayPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetDailyCloseRequest(c.Server, ledgerId, day)
 	if err != nil {
@@ -3520,7 +3520,7 @@ func (c *Client) GetDailyClose(ctx context.Context, ledgerId LedgerId, day DayPa
 // its balance is the closing balance of the last day it moved (or see getBalance with `at`).
 // Ordered by `account_id`, `asset` and `balance_key`. A day not closed yet answers `404`.
 //
-// Corresponds with GET /v1/ledgers/{ledger_id}/closes/{day}/balances (the `ListDailyCloseBalances` operationId).
+// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/closes/{day}/balances (the `ListDailyCloseBalances` operationId).
 func (c *Client) ListDailyCloseBalances(ctx context.Context, ledgerId LedgerId, day DayPath, params *ListDailyCloseBalancesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListDailyCloseBalancesRequest(c.Server, ledgerId, day, params)
 	if err != nil {
@@ -3537,7 +3537,7 @@ func (c *Client) ListDailyCloseBalances(ctx context.Context, ledgerId LedgerId, 
 //
 // Each route appears once, at its latest version.
 //
-// Corresponds with GET /v1/ledgers/{ledger_id}/routes (the `ListRoutes` operationId).
+// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/routes (the `ListRoutes` operationId).
 func (c *Client) ListRoutes(ctx context.Context, ledgerId LedgerId, params *ListRoutesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListRoutesRequest(c.Server, ledgerId, params)
 	if err != nil {
@@ -3569,7 +3569,7 @@ func (c *Client) ListRoutes(ctx context.Context, ledgerId LedgerId, params *List
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /v1/ledgers/{ledger_id}/routes (the `CreateRoute` operationId).
+// Corresponds with POST /ledger/v1/ledgers/{ledger_id}/routes (the `CreateRoute` operationId).
 func (c *Client) CreateRouteWithBody(ctx context.Context, ledgerId LedgerId, params *CreateRouteParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateRouteRequestWithBody(c.Server, ledgerId, params, contentType, body)
 	if err != nil {
@@ -3601,7 +3601,7 @@ func (c *Client) CreateRouteWithBody(ctx context.Context, ledgerId LedgerId, par
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /v1/ledgers/{ledger_id}/routes (the `CreateRoute` operationId).
+// Corresponds with POST /ledger/v1/ledgers/{ledger_id}/routes (the `CreateRoute` operationId).
 func (c *Client) CreateRoute(ctx context.Context, ledgerId LedgerId, params *CreateRouteParams, body CreateRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateRouteRequest(c.Server, ledgerId, params, body)
 	if err != nil {
@@ -3621,7 +3621,7 @@ func (c *Client) CreateRoute(ctx context.Context, ledgerId LedgerId, params *Cre
 // updateRoute activates it again. Deactivating an inactive route changes nothing and
 // returns it as it is.
 //
-// Corresponds with DELETE /v1/ledgers/{ledger_id}/routes/{route_code} (the `DeactivateRoute` operationId).
+// Corresponds with DELETE /ledger/v1/ledgers/{ledger_id}/routes/{route_code} (the `DeactivateRoute` operationId).
 func (c *Client) DeactivateRoute(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *DeactivateRouteParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeactivateRouteRequest(c.Server, ledgerId, routeCode, params)
 	if err != nil {
@@ -3639,7 +3639,7 @@ func (c *Client) DeactivateRoute(ctx context.Context, ledgerId LedgerId, routeCo
 // Answers the latest version, active or inactive. Use getRouteVersion to read a version that
 // a transaction pinned or recorded in `route_version`.
 //
-// Corresponds with GET /v1/ledgers/{ledger_id}/routes/{route_code} (the `GetRoute` operationId).
+// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code} (the `GetRoute` operationId).
 func (c *Client) GetRoute(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *GetRouteParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetRouteRequest(c.Server, ledgerId, routeCode, params)
 	if err != nil {
@@ -3661,7 +3661,7 @@ func (c *Client) GetRoute(ctx context.Context, ledgerId LedgerId, routeCode Rout
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with PUT /v1/ledgers/{ledger_id}/routes/{route_code} (the `UpdateRoute` operationId).
+// Corresponds with PUT /ledger/v1/ledgers/{ledger_id}/routes/{route_code} (the `UpdateRoute` operationId).
 func (c *Client) UpdateRouteWithBody(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *UpdateRouteParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateRouteRequestWithBody(c.Server, ledgerId, routeCode, params, contentType, body)
 	if err != nil {
@@ -3683,7 +3683,7 @@ func (c *Client) UpdateRouteWithBody(ctx context.Context, ledgerId LedgerId, rou
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with PUT /v1/ledgers/{ledger_id}/routes/{route_code} (the `UpdateRoute` operationId).
+// Corresponds with PUT /ledger/v1/ledgers/{ledger_id}/routes/{route_code} (the `UpdateRoute` operationId).
 func (c *Client) UpdateRoute(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *UpdateRouteParams, body UpdateRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateRouteRequest(c.Server, ledgerId, routeCode, params, body)
 	if err != nil {
@@ -3702,7 +3702,7 @@ func (c *Client) UpdateRoute(ctx context.Context, ledgerId LedgerId, routeCode R
 // route then carry no fee. putFeePackage activates it again. Deactivating an inactive
 // package changes nothing and returns it as it is.
 //
-// Corresponds with DELETE /v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `DeactivateFeePackage` operationId).
+// Corresponds with DELETE /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `DeactivateFeePackage` operationId).
 func (c *Client) DeactivateFeePackage(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *DeactivateFeePackageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeactivateFeePackageRequest(c.Server, ledgerId, routeCode, params)
 	if err != nil {
@@ -3720,7 +3720,7 @@ func (c *Client) DeactivateFeePackage(ctx context.Context, ledgerId LedgerId, ro
 // Answers the latest version, active or inactive. A route without a fee package answers
 // `404`.
 //
-// Corresponds with GET /v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `GetFeePackage` operationId).
+// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `GetFeePackage` operationId).
 func (c *Client) GetFeePackage(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *GetFeePackageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetFeePackageRequest(c.Server, ledgerId, routeCode, params)
 	if err != nil {
@@ -3766,7 +3766,7 @@ func (c *Client) GetFeePackage(ctx context.Context, ledgerId LedgerId, routeCode
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with PUT /v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `PutFeePackage` operationId).
+// Corresponds with PUT /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `PutFeePackage` operationId).
 func (c *Client) PutFeePackageWithBody(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *PutFeePackageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPutFeePackageRequestWithBody(c.Server, ledgerId, routeCode, params, contentType, body)
 	if err != nil {
@@ -3812,7 +3812,7 @@ func (c *Client) PutFeePackageWithBody(ctx context.Context, ledgerId LedgerId, r
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with PUT /v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `PutFeePackage` operationId).
+// Corresponds with PUT /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `PutFeePackage` operationId).
 func (c *Client) PutFeePackage(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *PutFeePackageParams, body PutFeePackageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPutFeePackageRequest(c.Server, ledgerId, routeCode, params, body)
 	if err != nil {
@@ -3836,7 +3836,7 @@ func (c *Client) PutFeePackage(ctx context.Context, ledgerId LedgerId, routeCode
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation (the `SimulateFees` operationId).
+// Corresponds with POST /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation (the `SimulateFees` operationId).
 func (c *Client) SimulateFeesWithBody(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSimulateFeesRequestWithBody(c.Server, ledgerId, routeCode, contentType, body)
 	if err != nil {
@@ -3860,7 +3860,7 @@ func (c *Client) SimulateFeesWithBody(ctx context.Context, ledgerId LedgerId, ro
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation (the `SimulateFees` operationId).
+// Corresponds with POST /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation (the `SimulateFees` operationId).
 func (c *Client) SimulateFees(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, body SimulateFeesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSimulateFeesRequest(c.Server, ledgerId, routeCode, body)
 	if err != nil {
@@ -3878,7 +3878,7 @@ func (c *Client) SimulateFees(ctx context.Context, ledgerId LedgerId, routeCode 
 // A version never changes once published, so this read takes no `min_version`; a version
 // the projection has not reached yet answers `404`.
 //
-// Corresponds with GET /v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version} (the `GetFeePackageVersion` operationId).
+// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version} (the `GetFeePackageVersion` operationId).
 func (c *Client) GetFeePackageVersion(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, feeVersion FeeVersionPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetFeePackageVersionRequest(c.Server, ledgerId, routeCode, feeVersion)
 	if err != nil {
@@ -3896,7 +3896,7 @@ func (c *Client) GetFeePackageVersion(ctx context.Context, ledgerId LedgerId, ro
 // A version never changes once published, so this read takes no `min_version`; a version
 // the projection has not reached yet answers `404`.
 //
-// Corresponds with GET /v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version} (the `GetRouteVersion` operationId).
+// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version} (the `GetRouteVersion` operationId).
 func (c *Client) GetRouteVersion(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, routeVersion RouteVersionPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetRouteVersionRequest(c.Server, ledgerId, routeCode, routeVersion)
 	if err != nil {
@@ -3914,7 +3914,7 @@ func (c *Client) GetRouteVersion(ctx context.Context, ledgerId LedgerId, routeCo
 // Newest first, filtered by `ledger_id`, `status` and `external_id`. Page with `limit` and
 // `page.next_cursor`.
 //
-// Corresponds with GET /v1/scheduled-transactions (the `ListScheduledTransactions` operationId).
+// Corresponds with GET /ledger/v1/scheduled-transactions (the `ListScheduledTransactions` operationId).
 func (c *Client) ListScheduledTransactions(ctx context.Context, params *ListScheduledTransactionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListScheduledTransactionsRequest(c.Server, params)
 	if err != nil {
@@ -3953,7 +3953,7 @@ func (c *Client) ListScheduledTransactions(ctx context.Context, params *ListSche
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /v1/scheduled-transactions (the `CreateScheduledTransaction` operationId).
+// Corresponds with POST /ledger/v1/scheduled-transactions (the `CreateScheduledTransaction` operationId).
 func (c *Client) CreateScheduledTransactionWithBody(ctx context.Context, params *CreateScheduledTransactionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateScheduledTransactionRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
@@ -3992,7 +3992,7 @@ func (c *Client) CreateScheduledTransactionWithBody(ctx context.Context, params 
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /v1/scheduled-transactions (the `CreateScheduledTransaction` operationId).
+// Corresponds with POST /ledger/v1/scheduled-transactions (the `CreateScheduledTransaction` operationId).
 func (c *Client) CreateScheduledTransaction(ctx context.Context, params *CreateScheduledTransactionParams, body CreateScheduledTransactionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateScheduledTransactionRequest(c.Server, params, body)
 	if err != nil {
@@ -4010,7 +4010,7 @@ func (c *Client) CreateScheduledTransaction(ctx context.Context, params *CreateS
 // `version` starts at 1 and grows by one when the scheduled transaction is posted, fails or
 // is canceled. Once `posted`, `transaction_id` is the posted transaction.
 //
-// Corresponds with GET /v1/scheduled-transactions/{scheduled_transaction_id} (the `GetScheduledTransaction` operationId).
+// Corresponds with GET /ledger/v1/scheduled-transactions/{scheduled_transaction_id} (the `GetScheduledTransaction` operationId).
 func (c *Client) GetScheduledTransaction(ctx context.Context, scheduledTransactionId ScheduledTransactionId, params *GetScheduledTransactionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetScheduledTransactionRequest(c.Server, scheduledTransactionId, params)
 	if err != nil {
@@ -4029,7 +4029,7 @@ func (c *Client) GetScheduledTransaction(ctx context.Context, scheduledTransacti
 // One that was already posted, failed or canceled answers `409` `KURA-0024`. A cancel that
 // races the posting waits for it and then answers `KURA-0024` if the posting won.
 //
-// Corresponds with POST /v1/scheduled-transactions/{scheduled_transaction_id}/cancel (the `CancelScheduledTransaction` operationId).
+// Corresponds with POST /ledger/v1/scheduled-transactions/{scheduled_transaction_id}/cancel (the `CancelScheduledTransaction` operationId).
 func (c *Client) CancelScheduledTransaction(ctx context.Context, scheduledTransactionId ScheduledTransactionId, params *CancelScheduledTransactionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCancelScheduledTransactionRequest(c.Server, scheduledTransactionId, params)
 	if err != nil {
@@ -4047,7 +4047,7 @@ func (c *Client) CancelScheduledTransaction(ctx context.Context, scheduledTransa
 // Newest first, filtered by `ledger_id` and `external_id`. Page with `limit` and
 // `page.next_cursor`. Reversals are transactions too, with `type: reversal`.
 //
-// Corresponds with GET /v1/transactions (the `ListTransactions` operationId).
+// Corresponds with GET /ledger/v1/transactions (the `ListTransactions` operationId).
 func (c *Client) ListTransactions(ctx context.Context, params *ListTransactionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListTransactionsRequest(c.Server, params)
 	if err != nil {
@@ -4094,7 +4094,7 @@ func (c *Client) ListTransactions(ctx context.Context, params *ListTransactionsP
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /v1/transactions (the `CreateTransaction` operationId).
+// Corresponds with POST /ledger/v1/transactions (the `CreateTransaction` operationId).
 func (c *Client) CreateTransactionWithBody(ctx context.Context, params *CreateTransactionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateTransactionRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
@@ -4141,7 +4141,7 @@ func (c *Client) CreateTransactionWithBody(ctx context.Context, params *CreateTr
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /v1/transactions (the `CreateTransaction` operationId).
+// Corresponds with POST /ledger/v1/transactions (the `CreateTransaction` operationId).
 func (c *Client) CreateTransaction(ctx context.Context, params *CreateTransactionParams, body CreateTransactionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateTransactionRequest(c.Server, params, body)
 	if err != nil {
@@ -4159,7 +4159,7 @@ func (c *Client) CreateTransaction(ctx context.Context, params *CreateTransactio
 // `version` starts at 1 and grows by one with each reversal, so `min_version` can wait for a
 // reversal as well as for the posting itself.
 //
-// Corresponds with GET /v1/transactions/{transaction_id} (the `GetTransaction` operationId).
+// Corresponds with GET /ledger/v1/transactions/{transaction_id} (the `GetTransaction` operationId).
 func (c *Client) GetTransaction(ctx context.Context, transactionId TransactionId, params *GetTransactionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetTransactionRequest(c.Server, transactionId, params)
 	if err != nil {
@@ -4190,7 +4190,7 @@ func (c *Client) GetTransaction(ctx context.Context, transactionId TransactionId
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /v1/transactions/{transaction_id}/reversal (the `ReverseTransaction` operationId).
+// Corresponds with POST /ledger/v1/transactions/{transaction_id}/reversal (the `ReverseTransaction` operationId).
 func (c *Client) ReverseTransactionWithBody(ctx context.Context, transactionId TransactionId, params *ReverseTransactionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReverseTransactionRequestWithBody(c.Server, transactionId, params, contentType, body)
 	if err != nil {
@@ -4221,7 +4221,7 @@ func (c *Client) ReverseTransactionWithBody(ctx context.Context, transactionId T
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /v1/transactions/{transaction_id}/reversal (the `ReverseTransaction` operationId).
+// Corresponds with POST /ledger/v1/transactions/{transaction_id}/reversal (the `ReverseTransaction` operationId).
 func (c *Client) ReverseTransaction(ctx context.Context, transactionId TransactionId, params *ReverseTransactionParams, body ReverseTransactionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReverseTransactionRequest(c.Server, transactionId, params, body)
 	if err != nil {
@@ -4243,7 +4243,7 @@ func NewListAccountsRequest(server string, params *ListAccountsParams) (*http.Re
 		return nil, err
 	}
 
-	operationPath := "/v1/accounts"
+	operationPath := "/ledger/v1/accounts"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -4368,7 +4368,7 @@ func NewCreateAccountRequestWithBody(server string, params *CreateAccountParams,
 		return nil, err
 	}
 
-	operationPath := "/v1/accounts"
+	operationPath := "/ledger/v1/accounts"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -4419,7 +4419,7 @@ func NewGetAccountRequest(server string, accountId AccountId, params *GetAccount
 		return nil, err
 	}
 
-	operationPath := "/v1/accounts/" + pathParam0
+	operationPath := "/ledger/v1/accounts/" + pathParam0
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -4491,7 +4491,7 @@ func NewUpdateAccountRequestWithBody(server string, accountId AccountId, params 
 		return nil, err
 	}
 
-	operationPath := "/v1/accounts/" + pathParam0
+	operationPath := "/ledger/v1/accounts/" + pathParam0
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -4542,7 +4542,7 @@ func NewListBalancesRequest(server string, accountId AccountId, params *ListBala
 		return nil, err
 	}
 
-	operationPath := "/v1/accounts/" + pathParam0 + "/balances"
+	operationPath := "/ledger/v1/accounts/" + pathParam0 + "/balances"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -4634,7 +4634,7 @@ func NewGetBalanceRequest(server string, accountId AccountId, asset AssetCodePat
 		return nil, err
 	}
 
-	operationPath := "/v1/accounts/" + pathParam0 + "/balances/" + pathParam1
+	operationPath := "/ledger/v1/accounts/" + pathParam0 + "/balances/" + pathParam1
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -4737,7 +4737,7 @@ func NewSetOverdraftLimitRequestWithBody(server string, accountId AccountId, ass
 		return nil, err
 	}
 
-	operationPath := "/v1/accounts/" + pathParam0 + "/balances/" + pathParam1
+	operationPath := "/ledger/v1/accounts/" + pathParam0 + "/balances/" + pathParam1
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -4815,7 +4815,7 @@ func NewGetStatementRequest(server string, accountId AccountId, params *GetState
 		return nil, err
 	}
 
-	operationPath := "/v1/accounts/" + pathParam0 + "/statement"
+	operationPath := "/ledger/v1/accounts/" + pathParam0 + "/statement"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -4937,7 +4937,7 @@ func NewListAssetsRequest(server string, params *ListAssetsParams) (*http.Reques
 		return nil, err
 	}
 
-	operationPath := "/v1/assets"
+	operationPath := "/ledger/v1/assets"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5014,7 +5014,7 @@ func NewCreateAssetRequestWithBody(server string, params *CreateAssetParams, con
 		return nil, err
 	}
 
-	operationPath := "/v1/assets"
+	operationPath := "/ledger/v1/assets"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5065,7 +5065,7 @@ func NewGetAssetRequest(server string, asset AssetCodePath, params *GetAssetPara
 		return nil, err
 	}
 
-	operationPath := "/v1/assets/" + pathParam0
+	operationPath := "/ledger/v1/assets/" + pathParam0
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5119,7 +5119,7 @@ func NewListHoldersRequest(server string, params *ListHoldersParams) (*http.Requ
 		return nil, err
 	}
 
-	operationPath := "/v1/holders"
+	operationPath := "/ledger/v1/holders"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5220,7 +5220,7 @@ func NewCreateHolderRequestWithBody(server string, params *CreateHolderParams, c
 		return nil, err
 	}
 
-	operationPath := "/v1/holders"
+	operationPath := "/ledger/v1/holders"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5271,7 +5271,7 @@ func NewGetHolderRequest(server string, holderId HolderId, params *GetHolderPara
 		return nil, err
 	}
 
-	operationPath := "/v1/holders/" + pathParam0
+	operationPath := "/ledger/v1/holders/" + pathParam0
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5343,7 +5343,7 @@ func NewUpdateHolderRequestWithBody(server string, holderId HolderId, params *Up
 		return nil, err
 	}
 
-	operationPath := "/v1/holders/" + pathParam0
+	operationPath := "/ledger/v1/holders/" + pathParam0
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5394,7 +5394,7 @@ func NewListHolderAccountsRequest(server string, holderId HolderId, params *List
 		return nil, err
 	}
 
-	operationPath := "/v1/holders/" + pathParam0 + "/accounts"
+	operationPath := "/ledger/v1/holders/" + pathParam0 + "/accounts"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5460,7 +5460,7 @@ func NewListHoldsRequest(server string, params *ListHoldsParams) (*http.Request,
 		return nil, err
 	}
 
-	operationPath := "/v1/holds"
+	operationPath := "/ledger/v1/holds"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5573,7 +5573,7 @@ func NewCreateHoldRequestWithBody(server string, params *CreateHoldParams, conte
 		return nil, err
 	}
 
-	operationPath := "/v1/holds"
+	operationPath := "/ledger/v1/holds"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5622,7 +5622,7 @@ func NewGetHoldRequest(server string, holdId HoldId, params *GetHoldParams) (*ht
 		return nil, err
 	}
 
-	operationPath := "/v1/holds/" + pathParam0
+	operationPath := "/ledger/v1/holds/" + pathParam0
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5683,7 +5683,7 @@ func NewCancelHoldRequest(server string, holdId HoldId, params *CancelHoldParams
 		return nil, err
 	}
 
-	operationPath := "/v1/holds/" + pathParam0 + "/cancel"
+	operationPath := "/ledger/v1/holds/" + pathParam0 + "/cancel"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5741,7 +5741,7 @@ func NewCommitHoldRequestWithBody(server string, holdId HoldId, params *CommitHo
 		return nil, err
 	}
 
-	operationPath := "/v1/holds/" + pathParam0 + "/commit"
+	operationPath := "/ledger/v1/holds/" + pathParam0 + "/commit"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5783,7 +5783,7 @@ func NewListLedgersRequest(server string, params *ListLedgersParams) (*http.Requ
 		return nil, err
 	}
 
-	operationPath := "/v1/ledgers"
+	operationPath := "/ledger/v1/ledgers"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5860,7 +5860,7 @@ func NewCreateLedgerRequestWithBody(server string, params *CreateLedgerParams, c
 		return nil, err
 	}
 
-	operationPath := "/v1/ledgers"
+	operationPath := "/ledger/v1/ledgers"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5911,7 +5911,7 @@ func NewGetLedgerRequest(server string, ledgerId LedgerId, params *GetLedgerPara
 		return nil, err
 	}
 
-	operationPath := "/v1/ledgers/" + pathParam0
+	operationPath := "/ledger/v1/ledgers/" + pathParam0
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5972,7 +5972,7 @@ func NewListDailyClosesRequest(server string, ledgerId LedgerId, params *ListDai
 		return nil, err
 	}
 
-	operationPath := "/v1/ledgers/" + pathParam0 + "/closes"
+	operationPath := "/ledger/v1/ledgers/" + pathParam0 + "/closes"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -6076,7 +6076,7 @@ func NewGetDailyCloseRequest(server string, ledgerId LedgerId, day DayPath) (*ht
 		return nil, err
 	}
 
-	operationPath := "/v1/ledgers/" + pathParam0 + "/closes/" + pathParam1
+	operationPath := "/ledger/v1/ledgers/" + pathParam0 + "/closes/" + pathParam1
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -6117,7 +6117,7 @@ func NewListDailyCloseBalancesRequest(server string, ledgerId LedgerId, day DayP
 		return nil, err
 	}
 
-	operationPath := "/v1/ledgers/" + pathParam0 + "/closes/" + pathParam1 + "/balances"
+	operationPath := "/ledger/v1/ledgers/" + pathParam0 + "/closes/" + pathParam1 + "/balances"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -6214,7 +6214,7 @@ func NewListRoutesRequest(server string, ledgerId LedgerId, params *ListRoutesPa
 		return nil, err
 	}
 
-	operationPath := "/v1/ledgers/" + pathParam0 + "/routes"
+	operationPath := "/ledger/v1/ledgers/" + pathParam0 + "/routes"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -6298,7 +6298,7 @@ func NewCreateRouteRequestWithBody(server string, ledgerId LedgerId, params *Cre
 		return nil, err
 	}
 
-	operationPath := "/v1/ledgers/" + pathParam0 + "/routes"
+	operationPath := "/ledger/v1/ledgers/" + pathParam0 + "/routes"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -6356,7 +6356,7 @@ func NewDeactivateRouteRequest(server string, ledgerId LedgerId, routeCode Route
 		return nil, err
 	}
 
-	operationPath := "/v1/ledgers/" + pathParam0 + "/routes/" + pathParam1
+	operationPath := "/ledger/v1/ledgers/" + pathParam0 + "/routes/" + pathParam1
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -6412,7 +6412,7 @@ func NewGetRouteRequest(server string, ledgerId LedgerId, routeCode RouteCodePat
 		return nil, err
 	}
 
-	operationPath := "/v1/ledgers/" + pathParam0 + "/routes/" + pathParam1
+	operationPath := "/ledger/v1/ledgers/" + pathParam0 + "/routes/" + pathParam1
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -6491,7 +6491,7 @@ func NewUpdateRouteRequestWithBody(server string, ledgerId LedgerId, routeCode R
 		return nil, err
 	}
 
-	operationPath := "/v1/ledgers/" + pathParam0 + "/routes/" + pathParam1
+	operationPath := "/ledger/v1/ledgers/" + pathParam0 + "/routes/" + pathParam1
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -6549,7 +6549,7 @@ func NewDeactivateFeePackageRequest(server string, ledgerId LedgerId, routeCode 
 		return nil, err
 	}
 
-	operationPath := "/v1/ledgers/" + pathParam0 + "/routes/" + pathParam1 + "/fees"
+	operationPath := "/ledger/v1/ledgers/" + pathParam0 + "/routes/" + pathParam1 + "/fees"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -6605,7 +6605,7 @@ func NewGetFeePackageRequest(server string, ledgerId LedgerId, routeCode RouteCo
 		return nil, err
 	}
 
-	operationPath := "/v1/ledgers/" + pathParam0 + "/routes/" + pathParam1 + "/fees"
+	operationPath := "/ledger/v1/ledgers/" + pathParam0 + "/routes/" + pathParam1 + "/fees"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -6684,7 +6684,7 @@ func NewPutFeePackageRequestWithBody(server string, ledgerId LedgerId, routeCode
 		return nil, err
 	}
 
-	operationPath := "/v1/ledgers/" + pathParam0 + "/routes/" + pathParam1 + "/fees"
+	operationPath := "/ledger/v1/ledgers/" + pathParam0 + "/routes/" + pathParam1 + "/fees"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -6753,7 +6753,7 @@ func NewSimulateFeesRequestWithBody(server string, ledgerId LedgerId, routeCode 
 		return nil, err
 	}
 
-	operationPath := "/v1/ledgers/" + pathParam0 + "/routes/" + pathParam1 + "/fees/simulation"
+	operationPath := "/ledger/v1/ledgers/" + pathParam0 + "/routes/" + pathParam1 + "/fees/simulation"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -6803,7 +6803,7 @@ func NewGetFeePackageVersionRequest(server string, ledgerId LedgerId, routeCode 
 		return nil, err
 	}
 
-	operationPath := "/v1/ledgers/" + pathParam0 + "/routes/" + pathParam1 + "/fees/versions/" + pathParam2
+	operationPath := "/ledger/v1/ledgers/" + pathParam0 + "/routes/" + pathParam1 + "/fees/versions/" + pathParam2
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -6851,7 +6851,7 @@ func NewGetRouteVersionRequest(server string, ledgerId LedgerId, routeCode Route
 		return nil, err
 	}
 
-	operationPath := "/v1/ledgers/" + pathParam0 + "/routes/" + pathParam1 + "/versions/" + pathParam2
+	operationPath := "/ledger/v1/ledgers/" + pathParam0 + "/routes/" + pathParam1 + "/versions/" + pathParam2
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -6878,7 +6878,7 @@ func NewListScheduledTransactionsRequest(server string, params *ListScheduledTra
 		return nil, err
 	}
 
-	operationPath := "/v1/scheduled-transactions"
+	operationPath := "/ledger/v1/scheduled-transactions"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -6991,7 +6991,7 @@ func NewCreateScheduledTransactionRequestWithBody(server string, params *CreateS
 		return nil, err
 	}
 
-	operationPath := "/v1/scheduled-transactions"
+	operationPath := "/ledger/v1/scheduled-transactions"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -7040,7 +7040,7 @@ func NewGetScheduledTransactionRequest(server string, scheduledTransactionId Sch
 		return nil, err
 	}
 
-	operationPath := "/v1/scheduled-transactions/" + pathParam0
+	operationPath := "/ledger/v1/scheduled-transactions/" + pathParam0
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -7101,7 +7101,7 @@ func NewCancelScheduledTransactionRequest(server string, scheduledTransactionId 
 		return nil, err
 	}
 
-	operationPath := "/v1/scheduled-transactions/" + pathParam0 + "/cancel"
+	operationPath := "/ledger/v1/scheduled-transactions/" + pathParam0 + "/cancel"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -7143,7 +7143,7 @@ func NewListTransactionsRequest(server string, params *ListTransactionsParams) (
 		return nil, err
 	}
 
-	operationPath := "/v1/transactions"
+	operationPath := "/ledger/v1/transactions"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -7244,7 +7244,7 @@ func NewCreateTransactionRequestWithBody(server string, params *CreateTransactio
 		return nil, err
 	}
 
-	operationPath := "/v1/transactions"
+	operationPath := "/ledger/v1/transactions"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -7293,7 +7293,7 @@ func NewGetTransactionRequest(server string, transactionId TransactionId, params
 		return nil, err
 	}
 
-	operationPath := "/v1/transactions/" + pathParam0
+	operationPath := "/ledger/v1/transactions/" + pathParam0
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -7365,7 +7365,7 @@ func NewReverseTransactionRequestWithBody(server string, transactionId Transacti
 		return nil, err
 	}
 
-	operationPath := "/v1/transactions/" + pathParam0 + "/reversal"
+	operationPath := "/ledger/v1/transactions/" + pathParam0 + "/reversal"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -7449,7 +7449,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/accounts (the `ListAccounts` operationId).
+	// Corresponds with GET /ledger/v1/accounts (the `ListAccounts` operationId).
 	ListAccountsWithResponse(ctx context.Context, params *ListAccountsParams, reqEditors ...RequestEditorFn) (*ListAccountsResponse, error)
 
 	// CreateAccountWithBodyWithResponse Open an account
@@ -7464,7 +7464,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/accounts (the `CreateAccount` operationId).
+	// Corresponds with POST /ledger/v1/accounts (the `CreateAccount` operationId).
 	CreateAccountWithBodyWithResponse(ctx context.Context, params *CreateAccountParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAccountResponse, error)
 
 	// CreateAccountWithResponse Open an account
@@ -7479,7 +7479,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/accounts (the `CreateAccount` operationId).
+	// Corresponds with POST /ledger/v1/accounts (the `CreateAccount` operationId).
 	CreateAccountWithResponse(ctx context.Context, params *CreateAccountParams, body CreateAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccountResponse, error)
 
 	// GetAccountWithResponse Get an account
@@ -7489,7 +7489,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/accounts/{account_id} (the `GetAccount` operationId).
+	// Corresponds with GET /ledger/v1/accounts/{account_id} (the `GetAccount` operationId).
 	GetAccountWithResponse(ctx context.Context, accountId AccountId, params *GetAccountParams, reqEditors ...RequestEditorFn) (*GetAccountResponse, error)
 
 	// UpdateAccountWithBodyWithResponse Rename, block, unblock or close an account
@@ -7508,7 +7508,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with PATCH /v1/accounts/{account_id} (the `UpdateAccount` operationId).
+	// Corresponds with PATCH /ledger/v1/accounts/{account_id} (the `UpdateAccount` operationId).
 	UpdateAccountWithBodyWithResponse(ctx context.Context, accountId AccountId, params *UpdateAccountParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAccountResponse, error)
 
 	// UpdateAccountWithResponse Rename, block, unblock or close an account
@@ -7527,7 +7527,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with PATCH /v1/accounts/{account_id} (the `UpdateAccount` operationId).
+	// Corresponds with PATCH /ledger/v1/accounts/{account_id} (the `UpdateAccount` operationId).
 	UpdateAccountWithResponse(ctx context.Context, accountId AccountId, params *UpdateAccountParams, body UpdateAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAccountResponse, error)
 
 	// ListBalancesWithResponse List the balances of an account, one per asset and balance key
@@ -7537,7 +7537,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/accounts/{account_id}/balances (the `ListBalances` operationId).
+	// Corresponds with GET /ledger/v1/accounts/{account_id}/balances (the `ListBalances` operationId).
 	ListBalancesWithResponse(ctx context.Context, accountId AccountId, params *ListBalancesParams, reqEditors ...RequestEditorFn) (*ListBalancesResponse, error)
 
 	// GetBalanceWithResponse Get the balance of an account in one asset and balance key
@@ -7546,7 +7546,7 @@ type ClientWithResponsesInterface interface {
 	// balance. A balance that was never used answers `404`.
 	//
 	// With `at`, answers the balance as it was at that instant
-	// (`GET /v1/accounts/{account_id}/balances/BRL?at=2026-12-01T00:00:00Z`). `at` and
+	// (`GET /ledger/v1/accounts/{account_id}/balances/BRL?at=2026-12-01T00:00:00Z`). `at` and
 	// `min_version` can be sent together: the projection must first reach `min_version`
 	// (otherwise `409` `KUMI-0006`), then the balance at `at` is read, so the `version` in
 	// the answer may be lower than `min_version`. A balance with no change at or before `at`
@@ -7554,7 +7554,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/accounts/{account_id}/balances/{asset} (the `GetBalance` operationId).
+	// Corresponds with GET /ledger/v1/accounts/{account_id}/balances/{asset} (the `GetBalance` operationId).
 	GetBalanceWithResponse(ctx context.Context, accountId AccountId, asset AssetCodePath, params *GetBalanceParams, reqEditors ...RequestEditorFn) (*GetBalanceResponse, error)
 
 	// SetOverdraftLimitWithBodyWithResponse Set the overdraft limit of one balance
@@ -7566,7 +7566,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with PUT /v1/accounts/{account_id}/balances/{asset} (the `SetOverdraftLimit` operationId).
+	// Corresponds with PUT /ledger/v1/accounts/{account_id}/balances/{asset} (the `SetOverdraftLimit` operationId).
 	SetOverdraftLimitWithBodyWithResponse(ctx context.Context, accountId AccountId, asset AssetCodePath, params *SetOverdraftLimitParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOverdraftLimitResponse, error)
 
 	// SetOverdraftLimitWithResponse Set the overdraft limit of one balance
@@ -7578,7 +7578,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with PUT /v1/accounts/{account_id}/balances/{asset} (the `SetOverdraftLimit` operationId).
+	// Corresponds with PUT /ledger/v1/accounts/{account_id}/balances/{asset} (the `SetOverdraftLimit` operationId).
 	SetOverdraftLimitWithResponse(ctx context.Context, accountId AccountId, asset AssetCodePath, params *SetOverdraftLimitParams, body SetOverdraftLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOverdraftLimitResponse, error)
 
 	// GetStatementWithResponse Get the statement of one balance of an account
@@ -7587,7 +7587,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/accounts/{account_id}/statement (the `GetStatement` operationId).
+	// Corresponds with GET /ledger/v1/accounts/{account_id}/statement (the `GetStatement` operationId).
 	GetStatementWithResponse(ctx context.Context, accountId AccountId, params *GetStatementParams, reqEditors ...RequestEditorFn) (*GetStatementResponse, error)
 
 	// ListAssetsWithResponse List assets
@@ -7596,7 +7596,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/assets (the `ListAssets` operationId).
+	// Corresponds with GET /ledger/v1/assets (the `ListAssets` operationId).
 	ListAssetsWithResponse(ctx context.Context, params *ListAssetsParams, reqEditors ...RequestEditorFn) (*ListAssetsResponse, error)
 
 	// CreateAssetWithBodyWithResponse Register an asset
@@ -7605,7 +7605,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/assets (the `CreateAsset` operationId).
+	// Corresponds with POST /ledger/v1/assets (the `CreateAsset` operationId).
 	CreateAssetWithBodyWithResponse(ctx context.Context, params *CreateAssetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAssetResponse, error)
 
 	// CreateAssetWithResponse Register an asset
@@ -7614,7 +7614,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/assets (the `CreateAsset` operationId).
+	// Corresponds with POST /ledger/v1/assets (the `CreateAsset` operationId).
 	CreateAssetWithResponse(ctx context.Context, params *CreateAssetParams, body CreateAssetJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAssetResponse, error)
 
 	// GetAssetWithResponse Get an asset by code
@@ -7624,7 +7624,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/assets/{asset} (the `GetAsset` operationId).
+	// Corresponds with GET /ledger/v1/assets/{asset} (the `GetAsset` operationId).
 	GetAssetWithResponse(ctx context.Context, asset AssetCodePath, params *GetAssetParams, reqEditors ...RequestEditorFn) (*GetAssetResponse, error)
 
 	// ListHoldersWithResponse List holders
@@ -7633,7 +7633,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/holders (the `ListHolders` operationId).
+	// Corresponds with GET /ledger/v1/holders (the `ListHolders` operationId).
 	ListHoldersWithResponse(ctx context.Context, params *ListHoldersParams, reqEditors ...RequestEditorFn) (*ListHoldersResponse, error)
 
 	// CreateHolderWithBodyWithResponse Register a holder
@@ -7644,7 +7644,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/holders (the `CreateHolder` operationId).
+	// Corresponds with POST /ledger/v1/holders (the `CreateHolder` operationId).
 	CreateHolderWithBodyWithResponse(ctx context.Context, params *CreateHolderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateHolderResponse, error)
 
 	// CreateHolderWithResponse Register a holder
@@ -7655,7 +7655,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/holders (the `CreateHolder` operationId).
+	// Corresponds with POST /ledger/v1/holders (the `CreateHolder` operationId).
 	CreateHolderWithResponse(ctx context.Context, params *CreateHolderParams, body CreateHolderJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateHolderResponse, error)
 
 	// GetHolderWithResponse Get a holder
@@ -7665,7 +7665,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/holders/{holder_id} (the `GetHolder` operationId).
+	// Corresponds with GET /ledger/v1/holders/{holder_id} (the `GetHolder` operationId).
 	GetHolderWithResponse(ctx context.Context, holderId HolderId, params *GetHolderParams, reqEditors ...RequestEditorFn) (*GetHolderResponse, error)
 
 	// UpdateHolderWithBodyWithResponse Rename, deactivate or reactivate a holder
@@ -7675,7 +7675,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with PATCH /v1/holders/{holder_id} (the `UpdateHolder` operationId).
+	// Corresponds with PATCH /ledger/v1/holders/{holder_id} (the `UpdateHolder` operationId).
 	UpdateHolderWithBodyWithResponse(ctx context.Context, holderId HolderId, params *UpdateHolderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateHolderResponse, error)
 
 	// UpdateHolderWithResponse Rename, deactivate or reactivate a holder
@@ -7685,16 +7685,16 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with PATCH /v1/holders/{holder_id} (the `UpdateHolder` operationId).
+	// Corresponds with PATCH /ledger/v1/holders/{holder_id} (the `UpdateHolder` operationId).
 	UpdateHolderWithResponse(ctx context.Context, holderId HolderId, params *UpdateHolderParams, body UpdateHolderJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateHolderResponse, error)
 
 	// ListHolderAccountsWithResponse List the accounts of a holder
 	//
-	// Same as `GET /v1/accounts?holder_id=`, but answers `404` when the holder does not exist.
+	// Same as `GET /ledger/v1/accounts?holder_id=`, but answers `404` when the holder does not exist.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/holders/{holder_id}/accounts (the `ListHolderAccounts` operationId).
+	// Corresponds with GET /ledger/v1/holders/{holder_id}/accounts (the `ListHolderAccounts` operationId).
 	ListHolderAccountsWithResponse(ctx context.Context, holderId HolderId, params *ListHolderAccountsParams, reqEditors ...RequestEditorFn) (*ListHolderAccountsResponse, error)
 
 	// ListHoldsWithResponse List holds
@@ -7705,7 +7705,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/holds (the `ListHolds` operationId).
+	// Corresponds with GET /ledger/v1/holds (the `ListHolds` operationId).
 	ListHoldsWithResponse(ctx context.Context, params *ListHoldsParams, reqEditors ...RequestEditorFn) (*ListHoldsResponse, error)
 
 	// CreateHoldWithBodyWithResponse Reserve an amount of an account
@@ -7719,7 +7719,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/holds (the `CreateHold` operationId).
+	// Corresponds with POST /ledger/v1/holds (the `CreateHold` operationId).
 	CreateHoldWithBodyWithResponse(ctx context.Context, params *CreateHoldParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateHoldResponse, error)
 
 	// CreateHoldWithResponse Reserve an amount of an account
@@ -7733,7 +7733,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/holds (the `CreateHold` operationId).
+	// Corresponds with POST /ledger/v1/holds (the `CreateHold` operationId).
 	CreateHoldWithResponse(ctx context.Context, params *CreateHoldParams, body CreateHoldJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateHoldResponse, error)
 
 	// GetHoldWithResponse Get a hold
@@ -7745,7 +7745,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/holds/{hold_id} (the `GetHold` operationId).
+	// Corresponds with GET /ledger/v1/holds/{hold_id} (the `GetHold` operationId).
 	GetHoldWithResponse(ctx context.Context, holdId HoldId, params *GetHoldParams, reqEditors ...RequestEditorFn) (*GetHoldResponse, error)
 
 	// CancelHoldWithResponse Cancel a hold
@@ -7754,7 +7754,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/holds/{hold_id}/cancel (the `CancelHold` operationId).
+	// Corresponds with POST /ledger/v1/holds/{hold_id}/cancel (the `CancelHold` operationId).
 	CancelHoldWithResponse(ctx context.Context, holdId HoldId, params *CancelHoldParams, reqEditors ...RequestEditorFn) (*CancelHoldResponse, error)
 
 	// CommitHoldWithBodyWithResponse Commit a hold into a transaction
@@ -7782,7 +7782,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/holds/{hold_id}/commit (the `CommitHold` operationId).
+	// Corresponds with POST /ledger/v1/holds/{hold_id}/commit (the `CommitHold` operationId).
 	CommitHoldWithBodyWithResponse(ctx context.Context, holdId HoldId, params *CommitHoldParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CommitHoldResponse, error)
 
 	// CommitHoldWithResponse Commit a hold into a transaction
@@ -7810,7 +7810,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/holds/{hold_id}/commit (the `CommitHold` operationId).
+	// Corresponds with POST /ledger/v1/holds/{hold_id}/commit (the `CommitHold` operationId).
 	CommitHoldWithResponse(ctx context.Context, holdId HoldId, params *CommitHoldParams, body CommitHoldJSONRequestBody, reqEditors ...RequestEditorFn) (*CommitHoldResponse, error)
 
 	// ListLedgersWithResponse List ledgers
@@ -7819,7 +7819,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/ledgers (the `ListLedgers` operationId).
+	// Corresponds with GET /ledger/v1/ledgers (the `ListLedgers` operationId).
 	ListLedgersWithResponse(ctx context.Context, params *ListLedgersParams, reqEditors ...RequestEditorFn) (*ListLedgersResponse, error)
 
 	// CreateLedgerWithBodyWithResponse Create a ledger
@@ -7831,7 +7831,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/ledgers (the `CreateLedger` operationId).
+	// Corresponds with POST /ledger/v1/ledgers (the `CreateLedger` operationId).
 	CreateLedgerWithBodyWithResponse(ctx context.Context, params *CreateLedgerParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLedgerResponse, error)
 
 	// CreateLedgerWithResponse Create a ledger
@@ -7843,7 +7843,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/ledgers (the `CreateLedger` operationId).
+	// Corresponds with POST /ledger/v1/ledgers (the `CreateLedger` operationId).
 	CreateLedgerWithResponse(ctx context.Context, params *CreateLedgerParams, body CreateLedgerJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLedgerResponse, error)
 
 	// GetLedgerWithResponse Get a ledger
@@ -7853,7 +7853,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/ledgers/{ledger_id} (the `GetLedger` operationId).
+	// Corresponds with GET /ledger/v1/ledgers/{ledger_id} (the `GetLedger` operationId).
 	GetLedgerWithResponse(ctx context.Context, ledgerId LedgerId, params *GetLedgerParams, reqEditors ...RequestEditorFn) (*GetLedgerResponse, error)
 
 	// ListDailyClosesWithResponse List the daily closes of a ledger
@@ -7865,7 +7865,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/ledgers/{ledger_id}/closes (the `ListDailyCloses` operationId).
+	// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/closes (the `ListDailyCloses` operationId).
 	ListDailyClosesWithResponse(ctx context.Context, ledgerId LedgerId, params *ListDailyClosesParams, reqEditors ...RequestEditorFn) (*ListDailyClosesResponse, error)
 
 	// GetDailyCloseWithResponse Get the close of one day of a ledger
@@ -7884,7 +7884,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/ledgers/{ledger_id}/closes/{day} (the `GetDailyClose` operationId).
+	// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/closes/{day} (the `GetDailyClose` operationId).
 	GetDailyCloseWithResponse(ctx context.Context, ledgerId LedgerId, day DayPath, reqEditors ...RequestEditorFn) (*GetDailyCloseResponse, error)
 
 	// ListDailyCloseBalancesWithResponse List the balances that moved on a closed day
@@ -7897,7 +7897,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/ledgers/{ledger_id}/closes/{day}/balances (the `ListDailyCloseBalances` operationId).
+	// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/closes/{day}/balances (the `ListDailyCloseBalances` operationId).
 	ListDailyCloseBalancesWithResponse(ctx context.Context, ledgerId LedgerId, day DayPath, params *ListDailyCloseBalancesParams, reqEditors ...RequestEditorFn) (*ListDailyCloseBalancesResponse, error)
 
 	// ListRoutesWithResponse List the routes of a ledger
@@ -7906,7 +7906,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/ledgers/{ledger_id}/routes (the `ListRoutes` operationId).
+	// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/routes (the `ListRoutes` operationId).
 	ListRoutesWithResponse(ctx context.Context, ledgerId LedgerId, params *ListRoutesParams, reqEditors ...RequestEditorFn) (*ListRoutesResponse, error)
 
 	// CreateRouteWithBodyWithResponse Define an accounting route
@@ -7928,7 +7928,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/ledgers/{ledger_id}/routes (the `CreateRoute` operationId).
+	// Corresponds with POST /ledger/v1/ledgers/{ledger_id}/routes (the `CreateRoute` operationId).
 	CreateRouteWithBodyWithResponse(ctx context.Context, ledgerId LedgerId, params *CreateRouteParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRouteResponse, error)
 
 	// CreateRouteWithResponse Define an accounting route
@@ -7950,7 +7950,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/ledgers/{ledger_id}/routes (the `CreateRoute` operationId).
+	// Corresponds with POST /ledger/v1/ledgers/{ledger_id}/routes (the `CreateRoute` operationId).
 	CreateRouteWithResponse(ctx context.Context, ledgerId LedgerId, params *CreateRouteParams, body CreateRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRouteResponse, error)
 
 	// DeactivateRouteWithResponse Deactivate a route
@@ -7962,7 +7962,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with DELETE /v1/ledgers/{ledger_id}/routes/{route_code} (the `DeactivateRoute` operationId).
+	// Corresponds with DELETE /ledger/v1/ledgers/{ledger_id}/routes/{route_code} (the `DeactivateRoute` operationId).
 	DeactivateRouteWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *DeactivateRouteParams, reqEditors ...RequestEditorFn) (*DeactivateRouteResponse, error)
 
 	// GetRouteWithResponse Get the latest version of a route
@@ -7972,7 +7972,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/ledgers/{ledger_id}/routes/{route_code} (the `GetRoute` operationId).
+	// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code} (the `GetRoute` operationId).
 	GetRouteWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *GetRouteParams, reqEditors ...RequestEditorFn) (*GetRouteResponse, error)
 
 	// UpdateRouteWithBodyWithResponse Publish a new version of a route
@@ -7984,7 +7984,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with PUT /v1/ledgers/{ledger_id}/routes/{route_code} (the `UpdateRoute` operationId).
+	// Corresponds with PUT /ledger/v1/ledgers/{ledger_id}/routes/{route_code} (the `UpdateRoute` operationId).
 	UpdateRouteWithBodyWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *UpdateRouteParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRouteResponse, error)
 
 	// UpdateRouteWithResponse Publish a new version of a route
@@ -7996,7 +7996,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with PUT /v1/ledgers/{ledger_id}/routes/{route_code} (the `UpdateRoute` operationId).
+	// Corresponds with PUT /ledger/v1/ledgers/{ledger_id}/routes/{route_code} (the `UpdateRoute` operationId).
 	UpdateRouteWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *UpdateRouteParams, body UpdateRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRouteResponse, error)
 
 	// DeactivateFeePackageWithResponse Deactivate a route's fee package
@@ -8007,7 +8007,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with DELETE /v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `DeactivateFeePackage` operationId).
+	// Corresponds with DELETE /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `DeactivateFeePackage` operationId).
 	DeactivateFeePackageWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *DeactivateFeePackageParams, reqEditors ...RequestEditorFn) (*DeactivateFeePackageResponse, error)
 
 	// GetFeePackageWithResponse Get the latest version of a route's fee package
@@ -8017,7 +8017,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `GetFeePackage` operationId).
+	// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `GetFeePackage` operationId).
 	GetFeePackageWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *GetFeePackageParams, reqEditors ...RequestEditorFn) (*GetFeePackageResponse, error)
 
 	// PutFeePackageWithBodyWithResponse Publish a version of a route's fee package
@@ -8053,7 +8053,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with PUT /v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `PutFeePackage` operationId).
+	// Corresponds with PUT /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `PutFeePackage` operationId).
 	PutFeePackageWithBodyWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *PutFeePackageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutFeePackageResponse, error)
 
 	// PutFeePackageWithResponse Publish a version of a route's fee package
@@ -8089,7 +8089,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with PUT /v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `PutFeePackage` operationId).
+	// Corresponds with PUT /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `PutFeePackage` operationId).
 	PutFeePackageWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *PutFeePackageParams, body PutFeePackageJSONRequestBody, reqEditors ...RequestEditorFn) (*PutFeePackageResponse, error)
 
 	// SimulateFeesWithBodyWithResponse Compute the legs of a posting by route, fees included, without posting
@@ -8103,7 +8103,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation (the `SimulateFees` operationId).
+	// Corresponds with POST /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation (the `SimulateFees` operationId).
 	SimulateFeesWithBodyWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SimulateFeesResponse, error)
 
 	// SimulateFeesWithResponse Compute the legs of a posting by route, fees included, without posting
@@ -8117,7 +8117,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation (the `SimulateFees` operationId).
+	// Corresponds with POST /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation (the `SimulateFees` operationId).
 	SimulateFeesWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, body SimulateFeesJSONRequestBody, reqEditors ...RequestEditorFn) (*SimulateFeesResponse, error)
 
 	// GetFeePackageVersionWithResponse Get one version of a route's fee package
@@ -8127,7 +8127,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version} (the `GetFeePackageVersion` operationId).
+	// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version} (the `GetFeePackageVersion` operationId).
 	GetFeePackageVersionWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, feeVersion FeeVersionPath, reqEditors ...RequestEditorFn) (*GetFeePackageVersionResponse, error)
 
 	// GetRouteVersionWithResponse Get one version of a route
@@ -8137,7 +8137,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version} (the `GetRouteVersion` operationId).
+	// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version} (the `GetRouteVersion` operationId).
 	GetRouteVersionWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, routeVersion RouteVersionPath, reqEditors ...RequestEditorFn) (*GetRouteVersionResponse, error)
 
 	// ListScheduledTransactionsWithResponse List scheduled transactions
@@ -8147,7 +8147,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/scheduled-transactions (the `ListScheduledTransactions` operationId).
+	// Corresponds with GET /ledger/v1/scheduled-transactions (the `ListScheduledTransactions` operationId).
 	ListScheduledTransactionsWithResponse(ctx context.Context, params *ListScheduledTransactionsParams, reqEditors ...RequestEditorFn) (*ListScheduledTransactionsResponse, error)
 
 	// CreateScheduledTransactionWithBodyWithResponse Schedule a transaction for a future time
@@ -8176,7 +8176,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/scheduled-transactions (the `CreateScheduledTransaction` operationId).
+	// Corresponds with POST /ledger/v1/scheduled-transactions (the `CreateScheduledTransaction` operationId).
 	CreateScheduledTransactionWithBodyWithResponse(ctx context.Context, params *CreateScheduledTransactionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateScheduledTransactionResponse, error)
 
 	// CreateScheduledTransactionWithResponse Schedule a transaction for a future time
@@ -8205,7 +8205,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/scheduled-transactions (the `CreateScheduledTransaction` operationId).
+	// Corresponds with POST /ledger/v1/scheduled-transactions (the `CreateScheduledTransaction` operationId).
 	CreateScheduledTransactionWithResponse(ctx context.Context, params *CreateScheduledTransactionParams, body CreateScheduledTransactionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateScheduledTransactionResponse, error)
 
 	// GetScheduledTransactionWithResponse Get a scheduled transaction
@@ -8215,7 +8215,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/scheduled-transactions/{scheduled_transaction_id} (the `GetScheduledTransaction` operationId).
+	// Corresponds with GET /ledger/v1/scheduled-transactions/{scheduled_transaction_id} (the `GetScheduledTransaction` operationId).
 	GetScheduledTransactionWithResponse(ctx context.Context, scheduledTransactionId ScheduledTransactionId, params *GetScheduledTransactionParams, reqEditors ...RequestEditorFn) (*GetScheduledTransactionResponse, error)
 
 	// CancelScheduledTransactionWithResponse Cancel a scheduled transaction
@@ -8226,7 +8226,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/scheduled-transactions/{scheduled_transaction_id}/cancel (the `CancelScheduledTransaction` operationId).
+	// Corresponds with POST /ledger/v1/scheduled-transactions/{scheduled_transaction_id}/cancel (the `CancelScheduledTransaction` operationId).
 	CancelScheduledTransactionWithResponse(ctx context.Context, scheduledTransactionId ScheduledTransactionId, params *CancelScheduledTransactionParams, reqEditors ...RequestEditorFn) (*CancelScheduledTransactionResponse, error)
 
 	// ListTransactionsWithResponse List transactions
@@ -8236,7 +8236,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/transactions (the `ListTransactions` operationId).
+	// Corresponds with GET /ledger/v1/transactions (the `ListTransactions` operationId).
 	ListTransactionsWithResponse(ctx context.Context, params *ListTransactionsParams, reqEditors ...RequestEditorFn) (*ListTransactionsResponse, error)
 
 	// CreateTransactionWithBodyWithResponse Post a double-entry transaction
@@ -8273,7 +8273,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/transactions (the `CreateTransaction` operationId).
+	// Corresponds with POST /ledger/v1/transactions (the `CreateTransaction` operationId).
 	CreateTransactionWithBodyWithResponse(ctx context.Context, params *CreateTransactionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTransactionResponse, error)
 
 	// CreateTransactionWithResponse Post a double-entry transaction
@@ -8310,7 +8310,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/transactions (the `CreateTransaction` operationId).
+	// Corresponds with POST /ledger/v1/transactions (the `CreateTransaction` operationId).
 	CreateTransactionWithResponse(ctx context.Context, params *CreateTransactionParams, body CreateTransactionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTransactionResponse, error)
 
 	// GetTransactionWithResponse Get a transaction
@@ -8320,7 +8320,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/transactions/{transaction_id} (the `GetTransaction` operationId).
+	// Corresponds with GET /ledger/v1/transactions/{transaction_id} (the `GetTransaction` operationId).
 	GetTransactionWithResponse(ctx context.Context, transactionId TransactionId, params *GetTransactionParams, reqEditors ...RequestEditorFn) (*GetTransactionResponse, error)
 
 	// ReverseTransactionWithBodyWithResponse Reverse a transaction
@@ -8341,7 +8341,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/transactions/{transaction_id}/reversal (the `ReverseTransaction` operationId).
+	// Corresponds with POST /ledger/v1/transactions/{transaction_id}/reversal (the `ReverseTransaction` operationId).
 	ReverseTransactionWithBodyWithResponse(ctx context.Context, transactionId TransactionId, params *ReverseTransactionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReverseTransactionResponse, error)
 
 	// ReverseTransactionWithResponse Reverse a transaction
@@ -8362,7 +8362,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/transactions/{transaction_id}/reversal (the `ReverseTransaction` operationId).
+	// Corresponds with POST /ledger/v1/transactions/{transaction_id}/reversal (the `ReverseTransaction` operationId).
 	ReverseTransactionWithResponse(ctx context.Context, transactionId TransactionId, params *ReverseTransactionParams, body ReverseTransactionJSONRequestBody, reqEditors ...RequestEditorFn) (*ReverseTransactionResponse, error)
 }
 
@@ -13946,7 +13946,7 @@ func (r ReverseTransactionResponse) ContentType() string {
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/accounts (the `ListAccounts` operationId).
+// Corresponds with GET /ledger/v1/accounts (the `ListAccounts` operationId).
 func (c *ClientWithResponses) ListAccountsWithResponse(ctx context.Context, params *ListAccountsParams, reqEditors ...RequestEditorFn) (*ListAccountsResponse, error) {
 	rsp, err := c.ListAccounts(ctx, params, reqEditors...)
 	if err != nil {
@@ -13967,7 +13967,7 @@ func (c *ClientWithResponses) ListAccountsWithResponse(ctx context.Context, para
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/accounts (the `CreateAccount` operationId).
+// Corresponds with POST /ledger/v1/accounts (the `CreateAccount` operationId).
 func (c *ClientWithResponses) CreateAccountWithBodyWithResponse(ctx context.Context, params *CreateAccountParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAccountResponse, error) {
 	rsp, err := c.CreateAccountWithBody(ctx, params, contentType, body, reqEditors...)
 	if err != nil {
@@ -13988,7 +13988,7 @@ func (c *ClientWithResponses) CreateAccountWithBodyWithResponse(ctx context.Cont
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/accounts (the `CreateAccount` operationId).
+// Corresponds with POST /ledger/v1/accounts (the `CreateAccount` operationId).
 func (c *ClientWithResponses) CreateAccountWithResponse(ctx context.Context, params *CreateAccountParams, body CreateAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccountResponse, error) {
 	rsp, err := c.CreateAccount(ctx, params, body, reqEditors...)
 	if err != nil {
@@ -14004,7 +14004,7 @@ func (c *ClientWithResponses) CreateAccountWithResponse(ctx context.Context, par
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/accounts/{account_id} (the `GetAccount` operationId).
+// Corresponds with GET /ledger/v1/accounts/{account_id} (the `GetAccount` operationId).
 func (c *ClientWithResponses) GetAccountWithResponse(ctx context.Context, accountId AccountId, params *GetAccountParams, reqEditors ...RequestEditorFn) (*GetAccountResponse, error) {
 	rsp, err := c.GetAccount(ctx, accountId, params, reqEditors...)
 	if err != nil {
@@ -14029,7 +14029,7 @@ func (c *ClientWithResponses) GetAccountWithResponse(ctx context.Context, accoun
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with PATCH /v1/accounts/{account_id} (the `UpdateAccount` operationId).
+// Corresponds with PATCH /ledger/v1/accounts/{account_id} (the `UpdateAccount` operationId).
 func (c *ClientWithResponses) UpdateAccountWithBodyWithResponse(ctx context.Context, accountId AccountId, params *UpdateAccountParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAccountResponse, error) {
 	rsp, err := c.UpdateAccountWithBody(ctx, accountId, params, contentType, body, reqEditors...)
 	if err != nil {
@@ -14054,7 +14054,7 @@ func (c *ClientWithResponses) UpdateAccountWithBodyWithResponse(ctx context.Cont
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with PATCH /v1/accounts/{account_id} (the `UpdateAccount` operationId).
+// Corresponds with PATCH /ledger/v1/accounts/{account_id} (the `UpdateAccount` operationId).
 func (c *ClientWithResponses) UpdateAccountWithResponse(ctx context.Context, accountId AccountId, params *UpdateAccountParams, body UpdateAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAccountResponse, error) {
 	rsp, err := c.UpdateAccount(ctx, accountId, params, body, reqEditors...)
 	if err != nil {
@@ -14070,7 +14070,7 @@ func (c *ClientWithResponses) UpdateAccountWithResponse(ctx context.Context, acc
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/accounts/{account_id}/balances (the `ListBalances` operationId).
+// Corresponds with GET /ledger/v1/accounts/{account_id}/balances (the `ListBalances` operationId).
 func (c *ClientWithResponses) ListBalancesWithResponse(ctx context.Context, accountId AccountId, params *ListBalancesParams, reqEditors ...RequestEditorFn) (*ListBalancesResponse, error) {
 	rsp, err := c.ListBalances(ctx, accountId, params, reqEditors...)
 	if err != nil {
@@ -14085,7 +14085,7 @@ func (c *ClientWithResponses) ListBalancesWithResponse(ctx context.Context, acco
 // balance. A balance that was never used answers `404`.
 //
 // With `at`, answers the balance as it was at that instant
-// (`GET /v1/accounts/{account_id}/balances/BRL?at=2026-12-01T00:00:00Z`). `at` and
+// (`GET /ledger/v1/accounts/{account_id}/balances/BRL?at=2026-12-01T00:00:00Z`). `at` and
 // `min_version` can be sent together: the projection must first reach `min_version`
 // (otherwise `409` `KUMI-0006`), then the balance at `at` is read, so the `version` in
 // the answer may be lower than `min_version`. A balance with no change at or before `at`
@@ -14093,7 +14093,7 @@ func (c *ClientWithResponses) ListBalancesWithResponse(ctx context.Context, acco
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/accounts/{account_id}/balances/{asset} (the `GetBalance` operationId).
+// Corresponds with GET /ledger/v1/accounts/{account_id}/balances/{asset} (the `GetBalance` operationId).
 func (c *ClientWithResponses) GetBalanceWithResponse(ctx context.Context, accountId AccountId, asset AssetCodePath, params *GetBalanceParams, reqEditors ...RequestEditorFn) (*GetBalanceResponse, error) {
 	rsp, err := c.GetBalance(ctx, accountId, asset, params, reqEditors...)
 	if err != nil {
@@ -14111,7 +14111,7 @@ func (c *ClientWithResponses) GetBalanceWithResponse(ctx context.Context, accoun
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with PUT /v1/accounts/{account_id}/balances/{asset} (the `SetOverdraftLimit` operationId).
+// Corresponds with PUT /ledger/v1/accounts/{account_id}/balances/{asset} (the `SetOverdraftLimit` operationId).
 func (c *ClientWithResponses) SetOverdraftLimitWithBodyWithResponse(ctx context.Context, accountId AccountId, asset AssetCodePath, params *SetOverdraftLimitParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOverdraftLimitResponse, error) {
 	rsp, err := c.SetOverdraftLimitWithBody(ctx, accountId, asset, params, contentType, body, reqEditors...)
 	if err != nil {
@@ -14129,7 +14129,7 @@ func (c *ClientWithResponses) SetOverdraftLimitWithBodyWithResponse(ctx context.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with PUT /v1/accounts/{account_id}/balances/{asset} (the `SetOverdraftLimit` operationId).
+// Corresponds with PUT /ledger/v1/accounts/{account_id}/balances/{asset} (the `SetOverdraftLimit` operationId).
 func (c *ClientWithResponses) SetOverdraftLimitWithResponse(ctx context.Context, accountId AccountId, asset AssetCodePath, params *SetOverdraftLimitParams, body SetOverdraftLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOverdraftLimitResponse, error) {
 	rsp, err := c.SetOverdraftLimit(ctx, accountId, asset, params, body, reqEditors...)
 	if err != nil {
@@ -14144,7 +14144,7 @@ func (c *ClientWithResponses) SetOverdraftLimitWithResponse(ctx context.Context,
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/accounts/{account_id}/statement (the `GetStatement` operationId).
+// Corresponds with GET /ledger/v1/accounts/{account_id}/statement (the `GetStatement` operationId).
 func (c *ClientWithResponses) GetStatementWithResponse(ctx context.Context, accountId AccountId, params *GetStatementParams, reqEditors ...RequestEditorFn) (*GetStatementResponse, error) {
 	rsp, err := c.GetStatement(ctx, accountId, params, reqEditors...)
 	if err != nil {
@@ -14159,7 +14159,7 @@ func (c *ClientWithResponses) GetStatementWithResponse(ctx context.Context, acco
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/assets (the `ListAssets` operationId).
+// Corresponds with GET /ledger/v1/assets (the `ListAssets` operationId).
 func (c *ClientWithResponses) ListAssetsWithResponse(ctx context.Context, params *ListAssetsParams, reqEditors ...RequestEditorFn) (*ListAssetsResponse, error) {
 	rsp, err := c.ListAssets(ctx, params, reqEditors...)
 	if err != nil {
@@ -14174,7 +14174,7 @@ func (c *ClientWithResponses) ListAssetsWithResponse(ctx context.Context, params
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/assets (the `CreateAsset` operationId).
+// Corresponds with POST /ledger/v1/assets (the `CreateAsset` operationId).
 func (c *ClientWithResponses) CreateAssetWithBodyWithResponse(ctx context.Context, params *CreateAssetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAssetResponse, error) {
 	rsp, err := c.CreateAssetWithBody(ctx, params, contentType, body, reqEditors...)
 	if err != nil {
@@ -14189,7 +14189,7 @@ func (c *ClientWithResponses) CreateAssetWithBodyWithResponse(ctx context.Contex
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/assets (the `CreateAsset` operationId).
+// Corresponds with POST /ledger/v1/assets (the `CreateAsset` operationId).
 func (c *ClientWithResponses) CreateAssetWithResponse(ctx context.Context, params *CreateAssetParams, body CreateAssetJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAssetResponse, error) {
 	rsp, err := c.CreateAsset(ctx, params, body, reqEditors...)
 	if err != nil {
@@ -14205,7 +14205,7 @@ func (c *ClientWithResponses) CreateAssetWithResponse(ctx context.Context, param
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/assets/{asset} (the `GetAsset` operationId).
+// Corresponds with GET /ledger/v1/assets/{asset} (the `GetAsset` operationId).
 func (c *ClientWithResponses) GetAssetWithResponse(ctx context.Context, asset AssetCodePath, params *GetAssetParams, reqEditors ...RequestEditorFn) (*GetAssetResponse, error) {
 	rsp, err := c.GetAsset(ctx, asset, params, reqEditors...)
 	if err != nil {
@@ -14220,7 +14220,7 @@ func (c *ClientWithResponses) GetAssetWithResponse(ctx context.Context, asset As
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/holders (the `ListHolders` operationId).
+// Corresponds with GET /ledger/v1/holders (the `ListHolders` operationId).
 func (c *ClientWithResponses) ListHoldersWithResponse(ctx context.Context, params *ListHoldersParams, reqEditors ...RequestEditorFn) (*ListHoldersResponse, error) {
 	rsp, err := c.ListHolders(ctx, params, reqEditors...)
 	if err != nil {
@@ -14237,7 +14237,7 @@ func (c *ClientWithResponses) ListHoldersWithResponse(ctx context.Context, param
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/holders (the `CreateHolder` operationId).
+// Corresponds with POST /ledger/v1/holders (the `CreateHolder` operationId).
 func (c *ClientWithResponses) CreateHolderWithBodyWithResponse(ctx context.Context, params *CreateHolderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateHolderResponse, error) {
 	rsp, err := c.CreateHolderWithBody(ctx, params, contentType, body, reqEditors...)
 	if err != nil {
@@ -14254,7 +14254,7 @@ func (c *ClientWithResponses) CreateHolderWithBodyWithResponse(ctx context.Conte
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/holders (the `CreateHolder` operationId).
+// Corresponds with POST /ledger/v1/holders (the `CreateHolder` operationId).
 func (c *ClientWithResponses) CreateHolderWithResponse(ctx context.Context, params *CreateHolderParams, body CreateHolderJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateHolderResponse, error) {
 	rsp, err := c.CreateHolder(ctx, params, body, reqEditors...)
 	if err != nil {
@@ -14270,7 +14270,7 @@ func (c *ClientWithResponses) CreateHolderWithResponse(ctx context.Context, para
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/holders/{holder_id} (the `GetHolder` operationId).
+// Corresponds with GET /ledger/v1/holders/{holder_id} (the `GetHolder` operationId).
 func (c *ClientWithResponses) GetHolderWithResponse(ctx context.Context, holderId HolderId, params *GetHolderParams, reqEditors ...RequestEditorFn) (*GetHolderResponse, error) {
 	rsp, err := c.GetHolder(ctx, holderId, params, reqEditors...)
 	if err != nil {
@@ -14286,7 +14286,7 @@ func (c *ClientWithResponses) GetHolderWithResponse(ctx context.Context, holderI
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with PATCH /v1/holders/{holder_id} (the `UpdateHolder` operationId).
+// Corresponds with PATCH /ledger/v1/holders/{holder_id} (the `UpdateHolder` operationId).
 func (c *ClientWithResponses) UpdateHolderWithBodyWithResponse(ctx context.Context, holderId HolderId, params *UpdateHolderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateHolderResponse, error) {
 	rsp, err := c.UpdateHolderWithBody(ctx, holderId, params, contentType, body, reqEditors...)
 	if err != nil {
@@ -14302,7 +14302,7 @@ func (c *ClientWithResponses) UpdateHolderWithBodyWithResponse(ctx context.Conte
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with PATCH /v1/holders/{holder_id} (the `UpdateHolder` operationId).
+// Corresponds with PATCH /ledger/v1/holders/{holder_id} (the `UpdateHolder` operationId).
 func (c *ClientWithResponses) UpdateHolderWithResponse(ctx context.Context, holderId HolderId, params *UpdateHolderParams, body UpdateHolderJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateHolderResponse, error) {
 	rsp, err := c.UpdateHolder(ctx, holderId, params, body, reqEditors...)
 	if err != nil {
@@ -14313,11 +14313,11 @@ func (c *ClientWithResponses) UpdateHolderWithResponse(ctx context.Context, hold
 
 // ListHolderAccountsWithResponse List the accounts of a holder
 //
-// Same as `GET /v1/accounts?holder_id=`, but answers `404` when the holder does not exist.
+// Same as `GET /ledger/v1/accounts?holder_id=`, but answers `404` when the holder does not exist.
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/holders/{holder_id}/accounts (the `ListHolderAccounts` operationId).
+// Corresponds with GET /ledger/v1/holders/{holder_id}/accounts (the `ListHolderAccounts` operationId).
 func (c *ClientWithResponses) ListHolderAccountsWithResponse(ctx context.Context, holderId HolderId, params *ListHolderAccountsParams, reqEditors ...RequestEditorFn) (*ListHolderAccountsResponse, error) {
 	rsp, err := c.ListHolderAccounts(ctx, holderId, params, reqEditors...)
 	if err != nil {
@@ -14334,7 +14334,7 @@ func (c *ClientWithResponses) ListHolderAccountsWithResponse(ctx context.Context
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/holds (the `ListHolds` operationId).
+// Corresponds with GET /ledger/v1/holds (the `ListHolds` operationId).
 func (c *ClientWithResponses) ListHoldsWithResponse(ctx context.Context, params *ListHoldsParams, reqEditors ...RequestEditorFn) (*ListHoldsResponse, error) {
 	rsp, err := c.ListHolds(ctx, params, reqEditors...)
 	if err != nil {
@@ -14354,7 +14354,7 @@ func (c *ClientWithResponses) ListHoldsWithResponse(ctx context.Context, params 
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/holds (the `CreateHold` operationId).
+// Corresponds with POST /ledger/v1/holds (the `CreateHold` operationId).
 func (c *ClientWithResponses) CreateHoldWithBodyWithResponse(ctx context.Context, params *CreateHoldParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateHoldResponse, error) {
 	rsp, err := c.CreateHoldWithBody(ctx, params, contentType, body, reqEditors...)
 	if err != nil {
@@ -14374,7 +14374,7 @@ func (c *ClientWithResponses) CreateHoldWithBodyWithResponse(ctx context.Context
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/holds (the `CreateHold` operationId).
+// Corresponds with POST /ledger/v1/holds (the `CreateHold` operationId).
 func (c *ClientWithResponses) CreateHoldWithResponse(ctx context.Context, params *CreateHoldParams, body CreateHoldJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateHoldResponse, error) {
 	rsp, err := c.CreateHold(ctx, params, body, reqEditors...)
 	if err != nil {
@@ -14392,7 +14392,7 @@ func (c *ClientWithResponses) CreateHoldWithResponse(ctx context.Context, params
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/holds/{hold_id} (the `GetHold` operationId).
+// Corresponds with GET /ledger/v1/holds/{hold_id} (the `GetHold` operationId).
 func (c *ClientWithResponses) GetHoldWithResponse(ctx context.Context, holdId HoldId, params *GetHoldParams, reqEditors ...RequestEditorFn) (*GetHoldResponse, error) {
 	rsp, err := c.GetHold(ctx, holdId, params, reqEditors...)
 	if err != nil {
@@ -14407,7 +14407,7 @@ func (c *ClientWithResponses) GetHoldWithResponse(ctx context.Context, holdId Ho
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/holds/{hold_id}/cancel (the `CancelHold` operationId).
+// Corresponds with POST /ledger/v1/holds/{hold_id}/cancel (the `CancelHold` operationId).
 func (c *ClientWithResponses) CancelHoldWithResponse(ctx context.Context, holdId HoldId, params *CancelHoldParams, reqEditors ...RequestEditorFn) (*CancelHoldResponse, error) {
 	rsp, err := c.CancelHold(ctx, holdId, params, reqEditors...)
 	if err != nil {
@@ -14441,7 +14441,7 @@ func (c *ClientWithResponses) CancelHoldWithResponse(ctx context.Context, holdId
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/holds/{hold_id}/commit (the `CommitHold` operationId).
+// Corresponds with POST /ledger/v1/holds/{hold_id}/commit (the `CommitHold` operationId).
 func (c *ClientWithResponses) CommitHoldWithBodyWithResponse(ctx context.Context, holdId HoldId, params *CommitHoldParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CommitHoldResponse, error) {
 	rsp, err := c.CommitHoldWithBody(ctx, holdId, params, contentType, body, reqEditors...)
 	if err != nil {
@@ -14475,7 +14475,7 @@ func (c *ClientWithResponses) CommitHoldWithBodyWithResponse(ctx context.Context
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/holds/{hold_id}/commit (the `CommitHold` operationId).
+// Corresponds with POST /ledger/v1/holds/{hold_id}/commit (the `CommitHold` operationId).
 func (c *ClientWithResponses) CommitHoldWithResponse(ctx context.Context, holdId HoldId, params *CommitHoldParams, body CommitHoldJSONRequestBody, reqEditors ...RequestEditorFn) (*CommitHoldResponse, error) {
 	rsp, err := c.CommitHold(ctx, holdId, params, body, reqEditors...)
 	if err != nil {
@@ -14490,7 +14490,7 @@ func (c *ClientWithResponses) CommitHoldWithResponse(ctx context.Context, holdId
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/ledgers (the `ListLedgers` operationId).
+// Corresponds with GET /ledger/v1/ledgers (the `ListLedgers` operationId).
 func (c *ClientWithResponses) ListLedgersWithResponse(ctx context.Context, params *ListLedgersParams, reqEditors ...RequestEditorFn) (*ListLedgersResponse, error) {
 	rsp, err := c.ListLedgers(ctx, params, reqEditors...)
 	if err != nil {
@@ -14508,7 +14508,7 @@ func (c *ClientWithResponses) ListLedgersWithResponse(ctx context.Context, param
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/ledgers (the `CreateLedger` operationId).
+// Corresponds with POST /ledger/v1/ledgers (the `CreateLedger` operationId).
 func (c *ClientWithResponses) CreateLedgerWithBodyWithResponse(ctx context.Context, params *CreateLedgerParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLedgerResponse, error) {
 	rsp, err := c.CreateLedgerWithBody(ctx, params, contentType, body, reqEditors...)
 	if err != nil {
@@ -14526,7 +14526,7 @@ func (c *ClientWithResponses) CreateLedgerWithBodyWithResponse(ctx context.Conte
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/ledgers (the `CreateLedger` operationId).
+// Corresponds with POST /ledger/v1/ledgers (the `CreateLedger` operationId).
 func (c *ClientWithResponses) CreateLedgerWithResponse(ctx context.Context, params *CreateLedgerParams, body CreateLedgerJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLedgerResponse, error) {
 	rsp, err := c.CreateLedger(ctx, params, body, reqEditors...)
 	if err != nil {
@@ -14542,7 +14542,7 @@ func (c *ClientWithResponses) CreateLedgerWithResponse(ctx context.Context, para
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/ledgers/{ledger_id} (the `GetLedger` operationId).
+// Corresponds with GET /ledger/v1/ledgers/{ledger_id} (the `GetLedger` operationId).
 func (c *ClientWithResponses) GetLedgerWithResponse(ctx context.Context, ledgerId LedgerId, params *GetLedgerParams, reqEditors ...RequestEditorFn) (*GetLedgerResponse, error) {
 	rsp, err := c.GetLedger(ctx, ledgerId, params, reqEditors...)
 	if err != nil {
@@ -14560,7 +14560,7 @@ func (c *ClientWithResponses) GetLedgerWithResponse(ctx context.Context, ledgerI
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/ledgers/{ledger_id}/closes (the `ListDailyCloses` operationId).
+// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/closes (the `ListDailyCloses` operationId).
 func (c *ClientWithResponses) ListDailyClosesWithResponse(ctx context.Context, ledgerId LedgerId, params *ListDailyClosesParams, reqEditors ...RequestEditorFn) (*ListDailyClosesResponse, error) {
 	rsp, err := c.ListDailyCloses(ctx, ledgerId, params, reqEditors...)
 	if err != nil {
@@ -14585,7 +14585,7 @@ func (c *ClientWithResponses) ListDailyClosesWithResponse(ctx context.Context, l
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/ledgers/{ledger_id}/closes/{day} (the `GetDailyClose` operationId).
+// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/closes/{day} (the `GetDailyClose` operationId).
 func (c *ClientWithResponses) GetDailyCloseWithResponse(ctx context.Context, ledgerId LedgerId, day DayPath, reqEditors ...RequestEditorFn) (*GetDailyCloseResponse, error) {
 	rsp, err := c.GetDailyClose(ctx, ledgerId, day, reqEditors...)
 	if err != nil {
@@ -14604,7 +14604,7 @@ func (c *ClientWithResponses) GetDailyCloseWithResponse(ctx context.Context, led
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/ledgers/{ledger_id}/closes/{day}/balances (the `ListDailyCloseBalances` operationId).
+// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/closes/{day}/balances (the `ListDailyCloseBalances` operationId).
 func (c *ClientWithResponses) ListDailyCloseBalancesWithResponse(ctx context.Context, ledgerId LedgerId, day DayPath, params *ListDailyCloseBalancesParams, reqEditors ...RequestEditorFn) (*ListDailyCloseBalancesResponse, error) {
 	rsp, err := c.ListDailyCloseBalances(ctx, ledgerId, day, params, reqEditors...)
 	if err != nil {
@@ -14619,7 +14619,7 @@ func (c *ClientWithResponses) ListDailyCloseBalancesWithResponse(ctx context.Con
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/ledgers/{ledger_id}/routes (the `ListRoutes` operationId).
+// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/routes (the `ListRoutes` operationId).
 func (c *ClientWithResponses) ListRoutesWithResponse(ctx context.Context, ledgerId LedgerId, params *ListRoutesParams, reqEditors ...RequestEditorFn) (*ListRoutesResponse, error) {
 	rsp, err := c.ListRoutes(ctx, ledgerId, params, reqEditors...)
 	if err != nil {
@@ -14647,7 +14647,7 @@ func (c *ClientWithResponses) ListRoutesWithResponse(ctx context.Context, ledger
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/ledgers/{ledger_id}/routes (the `CreateRoute` operationId).
+// Corresponds with POST /ledger/v1/ledgers/{ledger_id}/routes (the `CreateRoute` operationId).
 func (c *ClientWithResponses) CreateRouteWithBodyWithResponse(ctx context.Context, ledgerId LedgerId, params *CreateRouteParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRouteResponse, error) {
 	rsp, err := c.CreateRouteWithBody(ctx, ledgerId, params, contentType, body, reqEditors...)
 	if err != nil {
@@ -14675,7 +14675,7 @@ func (c *ClientWithResponses) CreateRouteWithBodyWithResponse(ctx context.Contex
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/ledgers/{ledger_id}/routes (the `CreateRoute` operationId).
+// Corresponds with POST /ledger/v1/ledgers/{ledger_id}/routes (the `CreateRoute` operationId).
 func (c *ClientWithResponses) CreateRouteWithResponse(ctx context.Context, ledgerId LedgerId, params *CreateRouteParams, body CreateRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRouteResponse, error) {
 	rsp, err := c.CreateRoute(ctx, ledgerId, params, body, reqEditors...)
 	if err != nil {
@@ -14693,7 +14693,7 @@ func (c *ClientWithResponses) CreateRouteWithResponse(ctx context.Context, ledge
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with DELETE /v1/ledgers/{ledger_id}/routes/{route_code} (the `DeactivateRoute` operationId).
+// Corresponds with DELETE /ledger/v1/ledgers/{ledger_id}/routes/{route_code} (the `DeactivateRoute` operationId).
 func (c *ClientWithResponses) DeactivateRouteWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *DeactivateRouteParams, reqEditors ...RequestEditorFn) (*DeactivateRouteResponse, error) {
 	rsp, err := c.DeactivateRoute(ctx, ledgerId, routeCode, params, reqEditors...)
 	if err != nil {
@@ -14709,7 +14709,7 @@ func (c *ClientWithResponses) DeactivateRouteWithResponse(ctx context.Context, l
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/ledgers/{ledger_id}/routes/{route_code} (the `GetRoute` operationId).
+// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code} (the `GetRoute` operationId).
 func (c *ClientWithResponses) GetRouteWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *GetRouteParams, reqEditors ...RequestEditorFn) (*GetRouteResponse, error) {
 	rsp, err := c.GetRoute(ctx, ledgerId, routeCode, params, reqEditors...)
 	if err != nil {
@@ -14727,7 +14727,7 @@ func (c *ClientWithResponses) GetRouteWithResponse(ctx context.Context, ledgerId
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with PUT /v1/ledgers/{ledger_id}/routes/{route_code} (the `UpdateRoute` operationId).
+// Corresponds with PUT /ledger/v1/ledgers/{ledger_id}/routes/{route_code} (the `UpdateRoute` operationId).
 func (c *ClientWithResponses) UpdateRouteWithBodyWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *UpdateRouteParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRouteResponse, error) {
 	rsp, err := c.UpdateRouteWithBody(ctx, ledgerId, routeCode, params, contentType, body, reqEditors...)
 	if err != nil {
@@ -14745,7 +14745,7 @@ func (c *ClientWithResponses) UpdateRouteWithBodyWithResponse(ctx context.Contex
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with PUT /v1/ledgers/{ledger_id}/routes/{route_code} (the `UpdateRoute` operationId).
+// Corresponds with PUT /ledger/v1/ledgers/{ledger_id}/routes/{route_code} (the `UpdateRoute` operationId).
 func (c *ClientWithResponses) UpdateRouteWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *UpdateRouteParams, body UpdateRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRouteResponse, error) {
 	rsp, err := c.UpdateRoute(ctx, ledgerId, routeCode, params, body, reqEditors...)
 	if err != nil {
@@ -14762,7 +14762,7 @@ func (c *ClientWithResponses) UpdateRouteWithResponse(ctx context.Context, ledge
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with DELETE /v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `DeactivateFeePackage` operationId).
+// Corresponds with DELETE /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `DeactivateFeePackage` operationId).
 func (c *ClientWithResponses) DeactivateFeePackageWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *DeactivateFeePackageParams, reqEditors ...RequestEditorFn) (*DeactivateFeePackageResponse, error) {
 	rsp, err := c.DeactivateFeePackage(ctx, ledgerId, routeCode, params, reqEditors...)
 	if err != nil {
@@ -14778,7 +14778,7 @@ func (c *ClientWithResponses) DeactivateFeePackageWithResponse(ctx context.Conte
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `GetFeePackage` operationId).
+// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `GetFeePackage` operationId).
 func (c *ClientWithResponses) GetFeePackageWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *GetFeePackageParams, reqEditors ...RequestEditorFn) (*GetFeePackageResponse, error) {
 	rsp, err := c.GetFeePackage(ctx, ledgerId, routeCode, params, reqEditors...)
 	if err != nil {
@@ -14820,7 +14820,7 @@ func (c *ClientWithResponses) GetFeePackageWithResponse(ctx context.Context, led
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with PUT /v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `PutFeePackage` operationId).
+// Corresponds with PUT /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `PutFeePackage` operationId).
 func (c *ClientWithResponses) PutFeePackageWithBodyWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *PutFeePackageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutFeePackageResponse, error) {
 	rsp, err := c.PutFeePackageWithBody(ctx, ledgerId, routeCode, params, contentType, body, reqEditors...)
 	if err != nil {
@@ -14862,7 +14862,7 @@ func (c *ClientWithResponses) PutFeePackageWithBodyWithResponse(ctx context.Cont
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with PUT /v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `PutFeePackage` operationId).
+// Corresponds with PUT /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees (the `PutFeePackage` operationId).
 func (c *ClientWithResponses) PutFeePackageWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, params *PutFeePackageParams, body PutFeePackageJSONRequestBody, reqEditors ...RequestEditorFn) (*PutFeePackageResponse, error) {
 	rsp, err := c.PutFeePackage(ctx, ledgerId, routeCode, params, body, reqEditors...)
 	if err != nil {
@@ -14882,7 +14882,7 @@ func (c *ClientWithResponses) PutFeePackageWithResponse(ctx context.Context, led
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation (the `SimulateFees` operationId).
+// Corresponds with POST /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation (the `SimulateFees` operationId).
 func (c *ClientWithResponses) SimulateFeesWithBodyWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SimulateFeesResponse, error) {
 	rsp, err := c.SimulateFeesWithBody(ctx, ledgerId, routeCode, contentType, body, reqEditors...)
 	if err != nil {
@@ -14902,7 +14902,7 @@ func (c *ClientWithResponses) SimulateFeesWithBodyWithResponse(ctx context.Conte
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation (the `SimulateFees` operationId).
+// Corresponds with POST /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation (the `SimulateFees` operationId).
 func (c *ClientWithResponses) SimulateFeesWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, body SimulateFeesJSONRequestBody, reqEditors ...RequestEditorFn) (*SimulateFeesResponse, error) {
 	rsp, err := c.SimulateFees(ctx, ledgerId, routeCode, body, reqEditors...)
 	if err != nil {
@@ -14918,7 +14918,7 @@ func (c *ClientWithResponses) SimulateFeesWithResponse(ctx context.Context, ledg
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version} (the `GetFeePackageVersion` operationId).
+// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version} (the `GetFeePackageVersion` operationId).
 func (c *ClientWithResponses) GetFeePackageVersionWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, feeVersion FeeVersionPath, reqEditors ...RequestEditorFn) (*GetFeePackageVersionResponse, error) {
 	rsp, err := c.GetFeePackageVersion(ctx, ledgerId, routeCode, feeVersion, reqEditors...)
 	if err != nil {
@@ -14934,7 +14934,7 @@ func (c *ClientWithResponses) GetFeePackageVersionWithResponse(ctx context.Conte
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version} (the `GetRouteVersion` operationId).
+// Corresponds with GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version} (the `GetRouteVersion` operationId).
 func (c *ClientWithResponses) GetRouteVersionWithResponse(ctx context.Context, ledgerId LedgerId, routeCode RouteCodePath, routeVersion RouteVersionPath, reqEditors ...RequestEditorFn) (*GetRouteVersionResponse, error) {
 	rsp, err := c.GetRouteVersion(ctx, ledgerId, routeCode, routeVersion, reqEditors...)
 	if err != nil {
@@ -14950,7 +14950,7 @@ func (c *ClientWithResponses) GetRouteVersionWithResponse(ctx context.Context, l
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/scheduled-transactions (the `ListScheduledTransactions` operationId).
+// Corresponds with GET /ledger/v1/scheduled-transactions (the `ListScheduledTransactions` operationId).
 func (c *ClientWithResponses) ListScheduledTransactionsWithResponse(ctx context.Context, params *ListScheduledTransactionsParams, reqEditors ...RequestEditorFn) (*ListScheduledTransactionsResponse, error) {
 	rsp, err := c.ListScheduledTransactions(ctx, params, reqEditors...)
 	if err != nil {
@@ -14985,7 +14985,7 @@ func (c *ClientWithResponses) ListScheduledTransactionsWithResponse(ctx context.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/scheduled-transactions (the `CreateScheduledTransaction` operationId).
+// Corresponds with POST /ledger/v1/scheduled-transactions (the `CreateScheduledTransaction` operationId).
 func (c *ClientWithResponses) CreateScheduledTransactionWithBodyWithResponse(ctx context.Context, params *CreateScheduledTransactionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateScheduledTransactionResponse, error) {
 	rsp, err := c.CreateScheduledTransactionWithBody(ctx, params, contentType, body, reqEditors...)
 	if err != nil {
@@ -15020,7 +15020,7 @@ func (c *ClientWithResponses) CreateScheduledTransactionWithBodyWithResponse(ctx
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/scheduled-transactions (the `CreateScheduledTransaction` operationId).
+// Corresponds with POST /ledger/v1/scheduled-transactions (the `CreateScheduledTransaction` operationId).
 func (c *ClientWithResponses) CreateScheduledTransactionWithResponse(ctx context.Context, params *CreateScheduledTransactionParams, body CreateScheduledTransactionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateScheduledTransactionResponse, error) {
 	rsp, err := c.CreateScheduledTransaction(ctx, params, body, reqEditors...)
 	if err != nil {
@@ -15036,7 +15036,7 @@ func (c *ClientWithResponses) CreateScheduledTransactionWithResponse(ctx context
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/scheduled-transactions/{scheduled_transaction_id} (the `GetScheduledTransaction` operationId).
+// Corresponds with GET /ledger/v1/scheduled-transactions/{scheduled_transaction_id} (the `GetScheduledTransaction` operationId).
 func (c *ClientWithResponses) GetScheduledTransactionWithResponse(ctx context.Context, scheduledTransactionId ScheduledTransactionId, params *GetScheduledTransactionParams, reqEditors ...RequestEditorFn) (*GetScheduledTransactionResponse, error) {
 	rsp, err := c.GetScheduledTransaction(ctx, scheduledTransactionId, params, reqEditors...)
 	if err != nil {
@@ -15053,7 +15053,7 @@ func (c *ClientWithResponses) GetScheduledTransactionWithResponse(ctx context.Co
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/scheduled-transactions/{scheduled_transaction_id}/cancel (the `CancelScheduledTransaction` operationId).
+// Corresponds with POST /ledger/v1/scheduled-transactions/{scheduled_transaction_id}/cancel (the `CancelScheduledTransaction` operationId).
 func (c *ClientWithResponses) CancelScheduledTransactionWithResponse(ctx context.Context, scheduledTransactionId ScheduledTransactionId, params *CancelScheduledTransactionParams, reqEditors ...RequestEditorFn) (*CancelScheduledTransactionResponse, error) {
 	rsp, err := c.CancelScheduledTransaction(ctx, scheduledTransactionId, params, reqEditors...)
 	if err != nil {
@@ -15069,7 +15069,7 @@ func (c *ClientWithResponses) CancelScheduledTransactionWithResponse(ctx context
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/transactions (the `ListTransactions` operationId).
+// Corresponds with GET /ledger/v1/transactions (the `ListTransactions` operationId).
 func (c *ClientWithResponses) ListTransactionsWithResponse(ctx context.Context, params *ListTransactionsParams, reqEditors ...RequestEditorFn) (*ListTransactionsResponse, error) {
 	rsp, err := c.ListTransactions(ctx, params, reqEditors...)
 	if err != nil {
@@ -15112,7 +15112,7 @@ func (c *ClientWithResponses) ListTransactionsWithResponse(ctx context.Context, 
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/transactions (the `CreateTransaction` operationId).
+// Corresponds with POST /ledger/v1/transactions (the `CreateTransaction` operationId).
 func (c *ClientWithResponses) CreateTransactionWithBodyWithResponse(ctx context.Context, params *CreateTransactionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTransactionResponse, error) {
 	rsp, err := c.CreateTransactionWithBody(ctx, params, contentType, body, reqEditors...)
 	if err != nil {
@@ -15155,7 +15155,7 @@ func (c *ClientWithResponses) CreateTransactionWithBodyWithResponse(ctx context.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/transactions (the `CreateTransaction` operationId).
+// Corresponds with POST /ledger/v1/transactions (the `CreateTransaction` operationId).
 func (c *ClientWithResponses) CreateTransactionWithResponse(ctx context.Context, params *CreateTransactionParams, body CreateTransactionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTransactionResponse, error) {
 	rsp, err := c.CreateTransaction(ctx, params, body, reqEditors...)
 	if err != nil {
@@ -15171,7 +15171,7 @@ func (c *ClientWithResponses) CreateTransactionWithResponse(ctx context.Context,
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/transactions/{transaction_id} (the `GetTransaction` operationId).
+// Corresponds with GET /ledger/v1/transactions/{transaction_id} (the `GetTransaction` operationId).
 func (c *ClientWithResponses) GetTransactionWithResponse(ctx context.Context, transactionId TransactionId, params *GetTransactionParams, reqEditors ...RequestEditorFn) (*GetTransactionResponse, error) {
 	rsp, err := c.GetTransaction(ctx, transactionId, params, reqEditors...)
 	if err != nil {
@@ -15198,7 +15198,7 @@ func (c *ClientWithResponses) GetTransactionWithResponse(ctx context.Context, tr
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/transactions/{transaction_id}/reversal (the `ReverseTransaction` operationId).
+// Corresponds with POST /ledger/v1/transactions/{transaction_id}/reversal (the `ReverseTransaction` operationId).
 func (c *ClientWithResponses) ReverseTransactionWithBodyWithResponse(ctx context.Context, transactionId TransactionId, params *ReverseTransactionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReverseTransactionResponse, error) {
 	rsp, err := c.ReverseTransactionWithBody(ctx, transactionId, params, contentType, body, reqEditors...)
 	if err != nil {
@@ -15225,7 +15225,7 @@ func (c *ClientWithResponses) ReverseTransactionWithBodyWithResponse(ctx context
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/transactions/{transaction_id}/reversal (the `ReverseTransaction` operationId).
+// Corresponds with POST /ledger/v1/transactions/{transaction_id}/reversal (the `ReverseTransaction` operationId).
 func (c *ClientWithResponses) ReverseTransactionWithResponse(ctx context.Context, transactionId TransactionId, params *ReverseTransactionParams, body ReverseTransactionJSONRequestBody, reqEditors ...RequestEditorFn) (*ReverseTransactionResponse, error) {
 	rsp, err := c.ReverseTransaction(ctx, transactionId, params, body, reqEditors...)
 	if err != nil {
@@ -21662,142 +21662,142 @@ func ParseReverseTransactionResponse(rsp *http.Response) (*ReverseTransactionRes
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// ListAccounts List accounts
-	// (GET /v1/accounts)
+	// (GET /ledger/v1/accounts)
 	ListAccounts(w http.ResponseWriter, r *http.Request, params ListAccountsParams)
 	// CreateAccount Open an account
-	// (POST /v1/accounts)
+	// (POST /ledger/v1/accounts)
 	CreateAccount(w http.ResponseWriter, r *http.Request, params CreateAccountParams)
 	// GetAccount Get an account
-	// (GET /v1/accounts/{account_id})
+	// (GET /ledger/v1/accounts/{account_id})
 	GetAccount(w http.ResponseWriter, r *http.Request, accountId AccountId, params GetAccountParams)
 	// UpdateAccount Rename, block, unblock or close an account
-	// (PATCH /v1/accounts/{account_id})
+	// (PATCH /ledger/v1/accounts/{account_id})
 	UpdateAccount(w http.ResponseWriter, r *http.Request, accountId AccountId, params UpdateAccountParams)
 	// ListBalances List the balances of an account, one per asset and balance key
-	// (GET /v1/accounts/{account_id}/balances)
+	// (GET /ledger/v1/accounts/{account_id}/balances)
 	ListBalances(w http.ResponseWriter, r *http.Request, accountId AccountId, params ListBalancesParams)
 	// GetBalance Get the balance of an account in one asset and balance key
-	// (GET /v1/accounts/{account_id}/balances/{asset})
+	// (GET /ledger/v1/accounts/{account_id}/balances/{asset})
 	GetBalance(w http.ResponseWriter, r *http.Request, accountId AccountId, asset AssetCodePath, params GetBalanceParams)
 	// SetOverdraftLimit Set the overdraft limit of one balance
-	// (PUT /v1/accounts/{account_id}/balances/{asset})
+	// (PUT /ledger/v1/accounts/{account_id}/balances/{asset})
 	SetOverdraftLimit(w http.ResponseWriter, r *http.Request, accountId AccountId, asset AssetCodePath, params SetOverdraftLimitParams)
 	// GetStatement Get the statement of one balance of an account
-	// (GET /v1/accounts/{account_id}/statement)
+	// (GET /ledger/v1/accounts/{account_id}/statement)
 	GetStatement(w http.ResponseWriter, r *http.Request, accountId AccountId, params GetStatementParams)
 	// ListAssets List assets
-	// (GET /v1/assets)
+	// (GET /ledger/v1/assets)
 	ListAssets(w http.ResponseWriter, r *http.Request, params ListAssetsParams)
 	// CreateAsset Register an asset
-	// (POST /v1/assets)
+	// (POST /ledger/v1/assets)
 	CreateAsset(w http.ResponseWriter, r *http.Request, params CreateAssetParams)
 	// GetAsset Get an asset by code
-	// (GET /v1/assets/{asset})
+	// (GET /ledger/v1/assets/{asset})
 	GetAsset(w http.ResponseWriter, r *http.Request, asset AssetCodePath, params GetAssetParams)
 	// ListHolders List holders
-	// (GET /v1/holders)
+	// (GET /ledger/v1/holders)
 	ListHolders(w http.ResponseWriter, r *http.Request, params ListHoldersParams)
 	// CreateHolder Register a holder
-	// (POST /v1/holders)
+	// (POST /ledger/v1/holders)
 	CreateHolder(w http.ResponseWriter, r *http.Request, params CreateHolderParams)
 	// GetHolder Get a holder
-	// (GET /v1/holders/{holder_id})
+	// (GET /ledger/v1/holders/{holder_id})
 	GetHolder(w http.ResponseWriter, r *http.Request, holderId HolderId, params GetHolderParams)
 	// UpdateHolder Rename, deactivate or reactivate a holder
-	// (PATCH /v1/holders/{holder_id})
+	// (PATCH /ledger/v1/holders/{holder_id})
 	UpdateHolder(w http.ResponseWriter, r *http.Request, holderId HolderId, params UpdateHolderParams)
 	// ListHolderAccounts List the accounts of a holder
-	// (GET /v1/holders/{holder_id}/accounts)
+	// (GET /ledger/v1/holders/{holder_id}/accounts)
 	ListHolderAccounts(w http.ResponseWriter, r *http.Request, holderId HolderId, params ListHolderAccountsParams)
 	// ListHolds List holds
-	// (GET /v1/holds)
+	// (GET /ledger/v1/holds)
 	ListHolds(w http.ResponseWriter, r *http.Request, params ListHoldsParams)
 	// CreateHold Reserve an amount of an account
-	// (POST /v1/holds)
+	// (POST /ledger/v1/holds)
 	CreateHold(w http.ResponseWriter, r *http.Request, params CreateHoldParams)
 	// GetHold Get a hold
-	// (GET /v1/holds/{hold_id})
+	// (GET /ledger/v1/holds/{hold_id})
 	GetHold(w http.ResponseWriter, r *http.Request, holdId HoldId, params GetHoldParams)
 	// CancelHold Cancel a hold
-	// (POST /v1/holds/{hold_id}/cancel)
+	// (POST /ledger/v1/holds/{hold_id}/cancel)
 	CancelHold(w http.ResponseWriter, r *http.Request, holdId HoldId, params CancelHoldParams)
 	// CommitHold Commit a hold into a transaction
-	// (POST /v1/holds/{hold_id}/commit)
+	// (POST /ledger/v1/holds/{hold_id}/commit)
 	CommitHold(w http.ResponseWriter, r *http.Request, holdId HoldId, params CommitHoldParams)
 	// ListLedgers List ledgers
-	// (GET /v1/ledgers)
+	// (GET /ledger/v1/ledgers)
 	ListLedgers(w http.ResponseWriter, r *http.Request, params ListLedgersParams)
 	// CreateLedger Create a ledger
-	// (POST /v1/ledgers)
+	// (POST /ledger/v1/ledgers)
 	CreateLedger(w http.ResponseWriter, r *http.Request, params CreateLedgerParams)
 	// GetLedger Get a ledger
-	// (GET /v1/ledgers/{ledger_id})
+	// (GET /ledger/v1/ledgers/{ledger_id})
 	GetLedger(w http.ResponseWriter, r *http.Request, ledgerId LedgerId, params GetLedgerParams)
 	// ListDailyCloses List the daily closes of a ledger
-	// (GET /v1/ledgers/{ledger_id}/closes)
+	// (GET /ledger/v1/ledgers/{ledger_id}/closes)
 	ListDailyCloses(w http.ResponseWriter, r *http.Request, ledgerId LedgerId, params ListDailyClosesParams)
 	// GetDailyClose Get the close of one day of a ledger
-	// (GET /v1/ledgers/{ledger_id}/closes/{day})
+	// (GET /ledger/v1/ledgers/{ledger_id}/closes/{day})
 	GetDailyClose(w http.ResponseWriter, r *http.Request, ledgerId LedgerId, day DayPath)
 	// ListDailyCloseBalances List the balances that moved on a closed day
-	// (GET /v1/ledgers/{ledger_id}/closes/{day}/balances)
+	// (GET /ledger/v1/ledgers/{ledger_id}/closes/{day}/balances)
 	ListDailyCloseBalances(w http.ResponseWriter, r *http.Request, ledgerId LedgerId, day DayPath, params ListDailyCloseBalancesParams)
 	// ListRoutes List the routes of a ledger
-	// (GET /v1/ledgers/{ledger_id}/routes)
+	// (GET /ledger/v1/ledgers/{ledger_id}/routes)
 	ListRoutes(w http.ResponseWriter, r *http.Request, ledgerId LedgerId, params ListRoutesParams)
 	// CreateRoute Define an accounting route
-	// (POST /v1/ledgers/{ledger_id}/routes)
+	// (POST /ledger/v1/ledgers/{ledger_id}/routes)
 	CreateRoute(w http.ResponseWriter, r *http.Request, ledgerId LedgerId, params CreateRouteParams)
 	// DeactivateRoute Deactivate a route
-	// (DELETE /v1/ledgers/{ledger_id}/routes/{route_code})
+	// (DELETE /ledger/v1/ledgers/{ledger_id}/routes/{route_code})
 	DeactivateRoute(w http.ResponseWriter, r *http.Request, ledgerId LedgerId, routeCode RouteCodePath, params DeactivateRouteParams)
 	// GetRoute Get the latest version of a route
-	// (GET /v1/ledgers/{ledger_id}/routes/{route_code})
+	// (GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code})
 	GetRoute(w http.ResponseWriter, r *http.Request, ledgerId LedgerId, routeCode RouteCodePath, params GetRouteParams)
 	// UpdateRoute Publish a new version of a route
-	// (PUT /v1/ledgers/{ledger_id}/routes/{route_code})
+	// (PUT /ledger/v1/ledgers/{ledger_id}/routes/{route_code})
 	UpdateRoute(w http.ResponseWriter, r *http.Request, ledgerId LedgerId, routeCode RouteCodePath, params UpdateRouteParams)
 	// DeactivateFeePackage Deactivate a route's fee package
-	// (DELETE /v1/ledgers/{ledger_id}/routes/{route_code}/fees)
+	// (DELETE /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees)
 	DeactivateFeePackage(w http.ResponseWriter, r *http.Request, ledgerId LedgerId, routeCode RouteCodePath, params DeactivateFeePackageParams)
 	// GetFeePackage Get the latest version of a route's fee package
-	// (GET /v1/ledgers/{ledger_id}/routes/{route_code}/fees)
+	// (GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees)
 	GetFeePackage(w http.ResponseWriter, r *http.Request, ledgerId LedgerId, routeCode RouteCodePath, params GetFeePackageParams)
 	// PutFeePackage Publish a version of a route's fee package
-	// (PUT /v1/ledgers/{ledger_id}/routes/{route_code}/fees)
+	// (PUT /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees)
 	PutFeePackage(w http.ResponseWriter, r *http.Request, ledgerId LedgerId, routeCode RouteCodePath, params PutFeePackageParams)
 	// SimulateFees Compute the legs of a posting by route, fees included, without posting
-	// (POST /v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation)
+	// (POST /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation)
 	SimulateFees(w http.ResponseWriter, r *http.Request, ledgerId LedgerId, routeCode RouteCodePath)
 	// GetFeePackageVersion Get one version of a route's fee package
-	// (GET /v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version})
+	// (GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version})
 	GetFeePackageVersion(w http.ResponseWriter, r *http.Request, ledgerId LedgerId, routeCode RouteCodePath, feeVersion FeeVersionPath)
 	// GetRouteVersion Get one version of a route
-	// (GET /v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version})
+	// (GET /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version})
 	GetRouteVersion(w http.ResponseWriter, r *http.Request, ledgerId LedgerId, routeCode RouteCodePath, routeVersion RouteVersionPath)
 	// ListScheduledTransactions List scheduled transactions
-	// (GET /v1/scheduled-transactions)
+	// (GET /ledger/v1/scheduled-transactions)
 	ListScheduledTransactions(w http.ResponseWriter, r *http.Request, params ListScheduledTransactionsParams)
 	// CreateScheduledTransaction Schedule a transaction for a future time
-	// (POST /v1/scheduled-transactions)
+	// (POST /ledger/v1/scheduled-transactions)
 	CreateScheduledTransaction(w http.ResponseWriter, r *http.Request, params CreateScheduledTransactionParams)
 	// GetScheduledTransaction Get a scheduled transaction
-	// (GET /v1/scheduled-transactions/{scheduled_transaction_id})
+	// (GET /ledger/v1/scheduled-transactions/{scheduled_transaction_id})
 	GetScheduledTransaction(w http.ResponseWriter, r *http.Request, scheduledTransactionId ScheduledTransactionId, params GetScheduledTransactionParams)
 	// CancelScheduledTransaction Cancel a scheduled transaction
-	// (POST /v1/scheduled-transactions/{scheduled_transaction_id}/cancel)
+	// (POST /ledger/v1/scheduled-transactions/{scheduled_transaction_id}/cancel)
 	CancelScheduledTransaction(w http.ResponseWriter, r *http.Request, scheduledTransactionId ScheduledTransactionId, params CancelScheduledTransactionParams)
 	// ListTransactions List transactions
-	// (GET /v1/transactions)
+	// (GET /ledger/v1/transactions)
 	ListTransactions(w http.ResponseWriter, r *http.Request, params ListTransactionsParams)
 	// CreateTransaction Post a double-entry transaction
-	// (POST /v1/transactions)
+	// (POST /ledger/v1/transactions)
 	CreateTransaction(w http.ResponseWriter, r *http.Request, params CreateTransactionParams)
 	// GetTransaction Get a transaction
-	// (GET /v1/transactions/{transaction_id})
+	// (GET /ledger/v1/transactions/{transaction_id})
 	GetTransaction(w http.ResponseWriter, r *http.Request, transactionId TransactionId, params GetTransactionParams)
 	// ReverseTransaction Reverse a transaction
-	// (POST /v1/transactions/{transaction_id}/reversal)
+	// (POST /ledger/v1/transactions/{transaction_id}/reversal)
 	ReverseTransaction(w http.ResponseWriter, r *http.Request, transactionId TransactionId, params ReverseTransactionParams)
 }
 
@@ -24503,52 +24503,52 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ledgers", wrapper.ListLedgers)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ledgers", wrapper.CreateLedger)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ledgers/{ledger_id}", wrapper.GetLedger)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ledgers/{ledger_id}/routes", wrapper.ListRoutes)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ledgers/{ledger_id}/routes", wrapper.CreateRoute)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/ledgers/{ledger_id}/routes/{route_code}", wrapper.DeactivateRoute)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ledgers/{ledger_id}/routes/{route_code}", wrapper.GetRoute)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/ledgers/{ledger_id}/routes/{route_code}", wrapper.UpdateRoute)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version}", wrapper.GetRouteVersion)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/ledgers/{ledger_id}/routes/{route_code}/fees", wrapper.DeactivateFeePackage)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ledgers/{ledger_id}/routes/{route_code}/fees", wrapper.GetFeePackage)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/ledgers/{ledger_id}/routes/{route_code}/fees", wrapper.PutFeePackage)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version}", wrapper.GetFeePackageVersion)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation", wrapper.SimulateFees)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/assets", wrapper.ListAssets)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/assets", wrapper.CreateAsset)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/assets/{asset}", wrapper.GetAsset)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/accounts", wrapper.ListAccounts)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/accounts", wrapper.CreateAccount)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/accounts/{account_id}", wrapper.GetAccount)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/accounts/{account_id}", wrapper.UpdateAccount)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/accounts/{account_id}/balances", wrapper.ListBalances)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/accounts/{account_id}/balances/{asset}", wrapper.GetBalance)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/accounts/{account_id}/balances/{asset}", wrapper.SetOverdraftLimit)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/accounts/{account_id}/statement", wrapper.GetStatement)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/holders", wrapper.ListHolders)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/holders", wrapper.CreateHolder)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/holders/{holder_id}", wrapper.GetHolder)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/holders/{holder_id}", wrapper.UpdateHolder)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/holders/{holder_id}/accounts", wrapper.ListHolderAccounts)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/transactions", wrapper.ListTransactions)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/transactions", wrapper.CreateTransaction)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/transactions/{transaction_id}", wrapper.GetTransaction)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/transactions/{transaction_id}/reversal", wrapper.ReverseTransaction)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/holds", wrapper.ListHolds)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/holds", wrapper.CreateHold)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/holds/{hold_id}", wrapper.GetHold)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/holds/{hold_id}/commit", wrapper.CommitHold)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/holds/{hold_id}/cancel", wrapper.CancelHold)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/scheduled-transactions", wrapper.ListScheduledTransactions)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/scheduled-transactions", wrapper.CreateScheduledTransaction)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/scheduled-transactions/{scheduled_transaction_id}", wrapper.GetScheduledTransaction)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/scheduled-transactions/{scheduled_transaction_id}/cancel", wrapper.CancelScheduledTransaction)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ledgers/{ledger_id}/closes", wrapper.ListDailyCloses)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ledgers/{ledger_id}/closes/{day}", wrapper.GetDailyClose)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ledgers/{ledger_id}/closes/{day}/balances", wrapper.ListDailyCloseBalances)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/ledgers", wrapper.ListLedgers)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/ledger/v1/ledgers", wrapper.CreateLedger)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/ledgers/{ledger_id}", wrapper.GetLedger)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/ledgers/{ledger_id}/routes", wrapper.ListRoutes)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/ledger/v1/ledgers/{ledger_id}/routes", wrapper.CreateRoute)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/ledger/v1/ledgers/{ledger_id}/routes/{route_code}", wrapper.DeactivateRoute)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/ledgers/{ledger_id}/routes/{route_code}", wrapper.GetRoute)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/ledger/v1/ledgers/{ledger_id}/routes/{route_code}", wrapper.UpdateRoute)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version}", wrapper.GetRouteVersion)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees", wrapper.DeactivateFeePackage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees", wrapper.GetFeePackage)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees", wrapper.PutFeePackage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version}", wrapper.GetFeePackageVersion)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation", wrapper.SimulateFees)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/assets", wrapper.ListAssets)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/ledger/v1/assets", wrapper.CreateAsset)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/assets/{asset}", wrapper.GetAsset)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/accounts", wrapper.ListAccounts)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/ledger/v1/accounts", wrapper.CreateAccount)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/accounts/{account_id}", wrapper.GetAccount)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/ledger/v1/accounts/{account_id}", wrapper.UpdateAccount)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/accounts/{account_id}/balances", wrapper.ListBalances)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/accounts/{account_id}/balances/{asset}", wrapper.GetBalance)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/ledger/v1/accounts/{account_id}/balances/{asset}", wrapper.SetOverdraftLimit)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/accounts/{account_id}/statement", wrapper.GetStatement)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/holders", wrapper.ListHolders)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/ledger/v1/holders", wrapper.CreateHolder)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/holders/{holder_id}", wrapper.GetHolder)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/ledger/v1/holders/{holder_id}", wrapper.UpdateHolder)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/holders/{holder_id}/accounts", wrapper.ListHolderAccounts)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/transactions", wrapper.ListTransactions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/ledger/v1/transactions", wrapper.CreateTransaction)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/transactions/{transaction_id}", wrapper.GetTransaction)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/ledger/v1/transactions/{transaction_id}/reversal", wrapper.ReverseTransaction)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/holds", wrapper.ListHolds)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/ledger/v1/holds", wrapper.CreateHold)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/holds/{hold_id}", wrapper.GetHold)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/ledger/v1/holds/{hold_id}/commit", wrapper.CommitHold)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/ledger/v1/holds/{hold_id}/cancel", wrapper.CancelHold)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/scheduled-transactions", wrapper.ListScheduledTransactions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/ledger/v1/scheduled-transactions", wrapper.CreateScheduledTransaction)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/scheduled-transactions/{scheduled_transaction_id}", wrapper.GetScheduledTransaction)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/ledger/v1/scheduled-transactions/{scheduled_transaction_id}/cancel", wrapper.CancelScheduledTransaction)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/ledgers/{ledger_id}/closes", wrapper.ListDailyCloses)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/ledgers/{ledger_id}/closes/{day}", wrapper.GetDailyClose)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ledger/v1/ledgers/{ledger_id}/closes/{day}/balances", wrapper.ListDailyCloseBalances)
 
 	return m
 }
@@ -24559,401 +24559,401 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
 	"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",
-	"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",
-	"t/fNRFT/Rkav4OH3/wYA",
+	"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",
+	"fuULvVMXHqrVqhnCvW8movo3CnoFF7//NwA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
