@@ -52,7 +52,7 @@ func (a *routeAPI) openAccount(allowOverdraft bool) ledgerrest.Id {
 }
 
 func (a *routeAPI) routesPath(suffix string) string {
-	return "/ledger/v1/ledgers/" + a.ledger.Id.String() + "/routes" + suffix
+	return "/kura/v1/ledgers/" + a.ledger.Id.String() + "/routes" + suffix
 }
 
 func (a *routeAPI) postTransaction(key string, body ledgerrest.CreateTransactionRequest) catalogResponse {
@@ -61,7 +61,7 @@ func (a *routeAPI) postTransaction(key string, body ledgerrest.CreateTransaction
 	if err != nil {
 		a.t.Fatal(err)
 	}
-	req := httptest.NewRequest(http.MethodPost, "/ledger/v1/transactions", bytes.NewReader(raw))
+	req := httptest.NewRequest(http.MethodPost, "/kura/v1/transactions", bytes.NewReader(raw))
 	req.Header.Set("Idempotency-Key", key)
 	setToken(req, a.tenant)
 	rec := httptest.NewRecorder()
@@ -196,7 +196,7 @@ func TestRoutesRefuseInvalidTemplates(t *testing.T) {
 		{"balanced only across assets", api.routesPath(""), []ledgerrest.RouteLeg{paramLeg("payer", "debit", callAmount), points}, http.StatusUnprocessableEntity, catalogapi.ErrUnbalancedRoute},
 		{"unknown account", api.routesPath(""), []ledgerrest.RouteLeg{paramLeg("payer", "debit", callAmount), fixedLeg("bank", unknownAccount, callAmount)}, http.StatusUnprocessableEntity, catalogapi.ErrUnknownAccount},
 		{"unknown asset", api.routesPath(""), []ledgerrest.RouteLeg{func() ledgerrest.RouteLeg { l := paramLeg("payer", "debit", callAmount); l.Asset = "ZZZ"; return l }(), usd}, http.StatusUnprocessableEntity, catalogapi.ErrUnknownAsset},
-		{"unknown ledger", "/ledger/v1/ledgers/" + ids.NewV7().String() + "/routes", []ledgerrest.RouteLeg{paramLeg("payer", "debit", callAmount), paramLeg("payee", "credit", callAmount)}, http.StatusUnprocessableEntity, catalogapi.ErrUnknownLedger},
+		{"unknown ledger", "/kura/v1/ledgers/" + ids.NewV7().String() + "/routes", []ledgerrest.RouteLeg{paramLeg("payer", "debit", callAmount), paramLeg("payee", "credit", callAmount)}, http.StatusUnprocessableEntity, catalogapi.ErrUnknownLedger},
 		{"account and parameter", api.routesPath(""), []ledgerrest.RouteLeg{paramLeg("payer", "debit", callAmount), func() ledgerrest.RouteLeg {
 			l := fixedLeg("bank", bank, callAmount)
 			p := "bank"

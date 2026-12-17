@@ -153,66 +153,66 @@ func TestEveryContractOperationAnswersWhatTheContractDocuments(t *testing.T) {
 func (c *conformance) checkLedgersAndHolders(unknown string) (ledgerrest.Ledger, ledgerrest.Holder) {
 	c.t.Helper()
 	var ledger ledgerrest.Ledger
-	c.expect(c.call(http.MethodPost, "/ledger/v1/ledgers", map[string]any{"name": "conformance-" + ids.NewV7().String()}), http.StatusCreated, &ledger)
-	c.expect(c.call(http.MethodPost, "/ledger/v1/ledgers", map[string]any{}), http.StatusBadRequest, nil)
-	c.awaitProjected("/ledger/v1/ledgers/" + ledger.Id.String())
-	c.expect(c.call(http.MethodGet, "/ledger/v1/ledgers?limit=1", nil), http.StatusOK, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/ledgers?limit=0", nil), http.StatusBadRequest, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/ledgers/"+ledger.Id.String(), nil), http.StatusOK, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/ledgers/not-a-uuid", nil), http.StatusBadRequest, nil)
+	c.expect(c.call(http.MethodPost, "/kura/v1/ledgers", map[string]any{"name": "conformance-" + ids.NewV7().String()}), http.StatusCreated, &ledger)
+	c.expect(c.call(http.MethodPost, "/kura/v1/ledgers", map[string]any{}), http.StatusBadRequest, nil)
+	c.awaitProjected("/kura/v1/ledgers/" + ledger.Id.String())
+	c.expect(c.call(http.MethodGet, "/kura/v1/ledgers?limit=1", nil), http.StatusOK, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/ledgers?limit=0", nil), http.StatusBadRequest, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/ledgers/"+ledger.Id.String(), nil), http.StatusOK, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/ledgers/not-a-uuid", nil), http.StatusBadRequest, nil)
 
 	var holder ledgerrest.Holder
-	c.expect(c.call(http.MethodPost, "/ledger/v1/holders", map[string]any{"document": buildCPF(), "type": "individual", "name": "Conformance"}), http.StatusCreated, &holder)
-	c.expect(c.call(http.MethodPost, "/ledger/v1/holders", map[string]any{"document": "1", "type": "individual", "name": "Conformance"}), http.StatusBadRequest, nil)
-	c.awaitProjected("/ledger/v1/holders/" + holder.Id.String())
-	c.expect(c.call(http.MethodGet, "/ledger/v1/holders?type=individual", nil), http.StatusOK, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/holders?type=robot", nil), http.StatusBadRequest, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/holders/"+holder.Id.String(), nil), http.StatusOK, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/holders/"+unknown, nil), http.StatusNotFound, nil)
-	c.expect(c.call(http.MethodPatch, "/ledger/v1/holders/"+holder.Id.String(), map[string]any{"name": "Renamed"}), http.StatusOK, nil)
-	c.expect(c.call(http.MethodPatch, "/ledger/v1/holders/"+holder.Id.String(), map[string]any{}), http.StatusBadRequest, nil)
+	c.expect(c.call(http.MethodPost, "/kura/v1/holders", map[string]any{"document": buildCPF(), "type": "individual", "name": "Conformance"}), http.StatusCreated, &holder)
+	c.expect(c.call(http.MethodPost, "/kura/v1/holders", map[string]any{"document": "1", "type": "individual", "name": "Conformance"}), http.StatusBadRequest, nil)
+	c.awaitProjected("/kura/v1/holders/" + holder.Id.String())
+	c.expect(c.call(http.MethodGet, "/kura/v1/holders?type=individual", nil), http.StatusOK, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/holders?type=robot", nil), http.StatusBadRequest, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/holders/"+holder.Id.String(), nil), http.StatusOK, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/holders/"+unknown, nil), http.StatusNotFound, nil)
+	c.expect(c.call(http.MethodPatch, "/kura/v1/holders/"+holder.Id.String(), map[string]any{"name": "Renamed"}), http.StatusOK, nil)
+	c.expect(c.call(http.MethodPatch, "/kura/v1/holders/"+holder.Id.String(), map[string]any{}), http.StatusBadRequest, nil)
 	return ledger, holder
 }
 
 func (c *conformance) checkAccountsAndAssets(ledger ledgerrest.Ledger, holder ledgerrest.Holder, unknown string) (source, destination ledgerrest.Account) {
 	c.t.Helper()
 	asset := "C" + strings.ToUpper(strings.ReplaceAll(ids.NewV7().String(), "-", "")[20:32])
-	c.expect(c.call(http.MethodPost, "/ledger/v1/assets", map[string]any{"code": asset, "name": asset, "scale": 2}), http.StatusCreated, nil)
-	c.expect(c.call(http.MethodPost, "/ledger/v1/assets", map[string]any{"code": "lower", "name": "x", "scale": 2}), http.StatusBadRequest, nil)
-	if response := c.call(http.MethodPost, "/ledger/v1/assets", map[string]any{"code": "BRL", "name": "Real", "scale": 2}); response.status != http.StatusCreated && response.status != http.StatusConflict {
+	c.expect(c.call(http.MethodPost, "/kura/v1/assets", map[string]any{"code": asset, "name": asset, "scale": 2}), http.StatusCreated, nil)
+	c.expect(c.call(http.MethodPost, "/kura/v1/assets", map[string]any{"code": "lower", "name": "x", "scale": 2}), http.StatusBadRequest, nil)
+	if response := c.call(http.MethodPost, "/kura/v1/assets", map[string]any{"code": "BRL", "name": "Real", "scale": 2}); response.status != http.StatusCreated && response.status != http.StatusConflict {
 		c.t.Fatalf("BRL: %d %s", response.status, response.body)
 	}
-	c.awaitProjected("/ledger/v1/assets/" + asset)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/assets", nil), http.StatusOK, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/assets?cursor=not-a-cursor", nil), http.StatusBadRequest, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/assets/"+asset, nil), http.StatusOK, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/assets/ZZZZZZZZZZZZZZZ", nil), http.StatusNotFound, nil)
+	c.awaitProjected("/kura/v1/assets/" + asset)
+	c.expect(c.call(http.MethodGet, "/kura/v1/assets", nil), http.StatusOK, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/assets?cursor=not-a-cursor", nil), http.StatusBadRequest, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/assets/"+asset, nil), http.StatusOK, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/assets/ZZZZZZZZZZZZZZZ", nil), http.StatusNotFound, nil)
 
-	c.expect(c.call(http.MethodPost, "/ledger/v1/accounts", map[string]any{
+	c.expect(c.call(http.MethodPost, "/kura/v1/accounts", map[string]any{
 		"ledger_id": ledger.Id, "alias": "@source", "name": "Source", "allow_overdraft": true,
 	}), http.StatusCreated, &source)
-	c.expect(c.call(http.MethodPost, "/ledger/v1/accounts", map[string]any{
+	c.expect(c.call(http.MethodPost, "/kura/v1/accounts", map[string]any{
 		"ledger_id": ledger.Id, "alias": "@destination", "name": "Destination", "holder_id": holder.Id,
 	}), http.StatusCreated, &destination)
-	c.expect(c.call(http.MethodPost, "/ledger/v1/accounts", map[string]any{"ledger_id": ledger.Id, "unknown": true}), http.StatusBadRequest, nil)
-	c.awaitProjected("/ledger/v1/accounts/" + source.Id.String())
-	c.awaitProjected("/ledger/v1/accounts/" + destination.Id.String())
-	c.expect(c.call(http.MethodGet, "/ledger/v1/accounts?ledger_id="+ledger.Id.String(), nil), http.StatusOK, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/accounts?ledger_id=not-a-uuid", nil), http.StatusBadRequest, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/accounts/"+source.Id.String(), nil), http.StatusOK, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/accounts/"+unknown, nil), http.StatusNotFound, nil)
-	c.expect(c.call(http.MethodPatch, "/ledger/v1/accounts/"+source.Id.String(), map[string]any{"name": "Source account"}), http.StatusOK, nil)
-	c.expect(c.call(http.MethodPatch, "/ledger/v1/accounts/"+source.Id.String(), map[string]any{"status": "frozen"}), http.StatusBadRequest, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/holders/"+holder.Id.String()+"/accounts", nil), http.StatusOK, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/holders/not-a-uuid/accounts", nil), http.StatusBadRequest, nil)
-	c.expect(c.call(http.MethodPut, "/ledger/v1/accounts/"+source.Id.String()+"/balances/BRL", map[string]any{"overdraft_limit": "50000"}), http.StatusOK, nil)
-	c.expect(c.call(http.MethodPut, "/ledger/v1/accounts/"+destination.Id.String()+"/balances/BRL", map[string]any{"overdraft_limit": "1"}), http.StatusBadRequest, nil)
+	c.expect(c.call(http.MethodPost, "/kura/v1/accounts", map[string]any{"ledger_id": ledger.Id, "unknown": true}), http.StatusBadRequest, nil)
+	c.awaitProjected("/kura/v1/accounts/" + source.Id.String())
+	c.awaitProjected("/kura/v1/accounts/" + destination.Id.String())
+	c.expect(c.call(http.MethodGet, "/kura/v1/accounts?ledger_id="+ledger.Id.String(), nil), http.StatusOK, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/accounts?ledger_id=not-a-uuid", nil), http.StatusBadRequest, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/accounts/"+source.Id.String(), nil), http.StatusOK, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/accounts/"+unknown, nil), http.StatusNotFound, nil)
+	c.expect(c.call(http.MethodPatch, "/kura/v1/accounts/"+source.Id.String(), map[string]any{"name": "Source account"}), http.StatusOK, nil)
+	c.expect(c.call(http.MethodPatch, "/kura/v1/accounts/"+source.Id.String(), map[string]any{"status": "frozen"}), http.StatusBadRequest, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/holders/"+holder.Id.String()+"/accounts", nil), http.StatusOK, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/holders/not-a-uuid/accounts", nil), http.StatusBadRequest, nil)
+	c.expect(c.call(http.MethodPut, "/kura/v1/accounts/"+source.Id.String()+"/balances/BRL", map[string]any{"overdraft_limit": "50000"}), http.StatusOK, nil)
+	c.expect(c.call(http.MethodPut, "/kura/v1/accounts/"+destination.Id.String()+"/balances/BRL", map[string]any{"overdraft_limit": "1"}), http.StatusBadRequest, nil)
 	return source, destination
 }
 
 func (c *conformance) checkRoutesAndFees(ledger ledgerrest.Ledger, source, destination ledgerrest.Account) {
 	c.t.Helper()
-	routes := "/ledger/v1/ledgers/" + ledger.Id.String() + "/routes"
+	routes := "/kura/v1/ledgers/" + ledger.Id.String() + "/routes"
 	legs := []ledgerrest.RouteLeg{paramLeg("payer", "debit", callAmount), fixedLeg("settlement", destination.Id, callAmount)}
 	c.expect(c.call(http.MethodPost, routes, ledgerrest.CreateRouteRequest{Code: "conformance.out", Legs: legs}), http.StatusCreated, nil)
 	c.expect(c.call(http.MethodPost, routes, map[string]any{}), http.StatusBadRequest, nil)
@@ -251,60 +251,60 @@ func (c *conformance) checkPostingsAndHolds(ledger ledgerrest.Ledger, source, de
 		{"account_id": destination.Id, "direction": "credit", "amount": "1000", "asset": "BRL"},
 	}}
 	var transaction ledgerrest.Transaction
-	c.expect(c.call(http.MethodPost, "/ledger/v1/transactions", transfer, withKey()...), http.StatusCreated, &transaction)
-	c.expect(c.call(http.MethodPost, "/ledger/v1/transactions", transfer), http.StatusBadRequest, nil)
-	c.expect(c.call(http.MethodPost, "/ledger/v1/transactions/"+transaction.Id.String()+"/reversal", map[string]any{}, withKey()...), http.StatusCreated, nil)
-	c.expect(c.call(http.MethodPost, "/ledger/v1/transactions/not-a-uuid/reversal", map[string]any{}, withKey()...), http.StatusBadRequest, nil)
+	c.expect(c.call(http.MethodPost, "/kura/v1/transactions", transfer, withKey()...), http.StatusCreated, &transaction)
+	c.expect(c.call(http.MethodPost, "/kura/v1/transactions", transfer), http.StatusBadRequest, nil)
+	c.expect(c.call(http.MethodPost, "/kura/v1/transactions/"+transaction.Id.String()+"/reversal", map[string]any{}, withKey()...), http.StatusCreated, nil)
+	c.expect(c.call(http.MethodPost, "/kura/v1/transactions/not-a-uuid/reversal", map[string]any{}, withKey()...), http.StatusBadRequest, nil)
 
 	hold := map[string]any{"ledger_id": ledger.Id, "account_id": source.Id, "amount": "300", "asset": "BRL"}
 	var committed, canceled ledgerrest.Hold
-	c.expect(c.call(http.MethodPost, "/ledger/v1/holds", hold, withKey()...), http.StatusCreated, &committed)
-	c.expect(c.call(http.MethodPost, "/ledger/v1/holds", hold), http.StatusBadRequest, nil)
-	c.expect(c.call(http.MethodPost, "/ledger/v1/holds", hold, withKey()...), http.StatusCreated, &canceled)
+	c.expect(c.call(http.MethodPost, "/kura/v1/holds", hold, withKey()...), http.StatusCreated, &committed)
+	c.expect(c.call(http.MethodPost, "/kura/v1/holds", hold), http.StatusBadRequest, nil)
+	c.expect(c.call(http.MethodPost, "/kura/v1/holds", hold, withKey()...), http.StatusCreated, &canceled)
 	capture := `{"legs":[` + buildLegJSON(ids.UUID(source.Id), "debit", "300") + `,` + buildLegJSON(ids.UUID(destination.Id), "credit", "300") + `]}`
-	c.expect(c.call(http.MethodPost, "/ledger/v1/holds/"+committed.Id.String()+"/commit", capture, withKey()...), http.StatusOK, nil)
-	c.expect(c.call(http.MethodPost, "/ledger/v1/holds/"+unknown+"/commit", capture, withKey()...), http.StatusNotFound, nil)
-	c.expect(c.call(http.MethodPost, "/ledger/v1/holds/"+canceled.Id.String()+"/cancel", nil, withKey()...), http.StatusOK, &canceled)
-	c.expect(c.call(http.MethodPost, "/ledger/v1/holds/"+unknown+"/cancel", nil, withKey()...), http.StatusNotFound, nil)
+	c.expect(c.call(http.MethodPost, "/kura/v1/holds/"+committed.Id.String()+"/commit", capture, withKey()...), http.StatusOK, nil)
+	c.expect(c.call(http.MethodPost, "/kura/v1/holds/"+unknown+"/commit", capture, withKey()...), http.StatusNotFound, nil)
+	c.expect(c.call(http.MethodPost, "/kura/v1/holds/"+canceled.Id.String()+"/cancel", nil, withKey()...), http.StatusOK, &canceled)
+	c.expect(c.call(http.MethodPost, "/kura/v1/holds/"+unknown+"/cancel", nil, withKey()...), http.StatusNotFound, nil)
 	return transaction, canceled
 }
 
 func (c *conformance) checkQueries(transaction ledgerrest.Transaction, destination ledgerrest.Account, unknown string) {
 	c.t.Helper()
-	path := "/ledger/v1/transactions/" + transaction.Id.String()
+	path := "/kura/v1/transactions/" + transaction.Id.String()
 	testkit.WaitFor(c.t, "the projection of the transaction", func() bool {
 		return c.client.send(http.MethodGet, path, nil).status == http.StatusOK
 	})
 	c.expect(c.call(http.MethodGet, path+"?min_version=1", nil), http.StatusOK, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/transactions?ledger_id="+transaction.LedgerId.String()+"&limit=1", nil), http.StatusOK, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/transactions?ledger_id=not-a-uuid", nil), http.StatusBadRequest, nil)
-	behind := c.call(http.MethodGet, "/ledger/v1/transactions/"+unknown+"?min_version=999", nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/transactions?ledger_id="+transaction.LedgerId.String()+"&limit=1", nil), http.StatusOK, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/transactions?ledger_id=not-a-uuid", nil), http.StatusBadRequest, nil)
+	behind := c.call(http.MethodGet, "/kura/v1/transactions/"+unknown+"?min_version=999", nil)
 	c.expect(behind, http.StatusConflict, nil)
 	if behind.headers.Get("Retry-After") == "" {
 		c.t.Errorf("409 without Retry-After")
 	}
 
-	balances := "/ledger/v1/accounts/" + destination.Id.String() + "/balances"
+	balances := "/kura/v1/accounts/" + destination.Id.String() + "/balances"
 	c.expect(c.call(http.MethodGet, balances, nil), http.StatusOK, nil)
 	c.expect(c.call(http.MethodGet, balances+"?limit=x", nil), http.StatusBadRequest, nil)
 	c.expect(c.call(http.MethodGet, balances+"/BRL", nil), http.StatusOK, nil)
 	c.expect(c.call(http.MethodGet, balances+"/BRL?at=yesterday", nil), http.StatusBadRequest, nil)
 
-	statement := "/ledger/v1/accounts/" + destination.Id.String() + "/statement"
+	statement := "/kura/v1/accounts/" + destination.Id.String() + "/statement"
 	c.expect(c.call(http.MethodGet, statement+"?asset=BRL", nil), http.StatusOK, nil)
 	c.expect(c.call(http.MethodGet, statement, nil), http.StatusBadRequest, nil)
 }
 
 func (c *conformance) checkHoldQueries(hold ledgerrest.Hold, account ledgerrest.Account, unknown string) {
 	c.t.Helper()
-	path := "/ledger/v1/holds/" + hold.Id.String()
+	path := "/kura/v1/holds/" + hold.Id.String()
 	testkit.WaitFor(c.t, "the projection of the canceled hold", func() bool {
 		return c.client.send(http.MethodGet, path+"?min_version="+strconv.FormatInt(hold.Version, 10), nil).status == http.StatusOK
 	})
 	c.expect(c.call(http.MethodGet, path, nil), http.StatusOK, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/holds/"+unknown, nil), http.StatusNotFound, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/holds?account_id="+account.Id.String()+"&status=canceled", nil), http.StatusOK, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/holds?status=expired", nil), http.StatusBadRequest, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/holds/"+unknown, nil), http.StatusNotFound, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/holds?account_id="+account.Id.String()+"&status=canceled", nil), http.StatusOK, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/holds?status=expired", nil), http.StatusBadRequest, nil)
 }
 
 func (c *conformance) checkScheduledTransactions(ledger ledgerrest.Ledger, source, destination ledgerrest.Account, unknown string) {
@@ -315,24 +315,24 @@ func (c *conformance) checkScheduledTransactions(ledger ledgerrest.Ledger, sourc
 	}
 	request := ledgerrest.CreateScheduledTransactionRequest{LedgerId: ledger.Id, ExecuteAt: time.Now().Add(time.Hour), Legs: &legs}
 	var scheduled ledgerrest.ScheduledTransaction
-	c.expect(c.call(http.MethodPost, "/ledger/v1/scheduled-transactions", request, withKey()...), http.StatusCreated, &scheduled)
-	c.expect(c.call(http.MethodPost, "/ledger/v1/scheduled-transactions", request), http.StatusBadRequest, nil)
-	c.expect(c.call(http.MethodPost, "/ledger/v1/scheduled-transactions/"+scheduled.Id.String()+"/cancel", nil), http.StatusOK, &scheduled)
-	c.expect(c.call(http.MethodPost, "/ledger/v1/scheduled-transactions/"+unknown+"/cancel", nil), http.StatusNotFound, nil)
+	c.expect(c.call(http.MethodPost, "/kura/v1/scheduled-transactions", request, withKey()...), http.StatusCreated, &scheduled)
+	c.expect(c.call(http.MethodPost, "/kura/v1/scheduled-transactions", request), http.StatusBadRequest, nil)
+	c.expect(c.call(http.MethodPost, "/kura/v1/scheduled-transactions/"+scheduled.Id.String()+"/cancel", nil), http.StatusOK, &scheduled)
+	c.expect(c.call(http.MethodPost, "/kura/v1/scheduled-transactions/"+unknown+"/cancel", nil), http.StatusNotFound, nil)
 
-	path := "/ledger/v1/scheduled-transactions/" + scheduled.Id.String()
+	path := "/kura/v1/scheduled-transactions/" + scheduled.Id.String()
 	c.awaitProjected(path + "?min_version=" + strconv.FormatInt(scheduled.Version, 10))
 	c.expect(c.call(http.MethodGet, path, nil), http.StatusOK, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/scheduled-transactions/"+unknown, nil), http.StatusNotFound, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/scheduled-transactions?ledger_id="+ledger.Id.String()+"&status=canceled", nil), http.StatusOK, nil)
-	c.expect(c.call(http.MethodGet, "/ledger/v1/scheduled-transactions?status=pending", nil), http.StatusBadRequest, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/scheduled-transactions/"+unknown, nil), http.StatusNotFound, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/scheduled-transactions?ledger_id="+ledger.Id.String()+"&status=canceled", nil), http.StatusOK, nil)
+	c.expect(c.call(http.MethodGet, "/kura/v1/scheduled-transactions?status=pending", nil), http.StatusBadRequest, nil)
 }
 
 // checkDailyCloses moves the creation of a new ledger one day back, so that the closing worker closes that day.
 func (c *conformance) checkDailyCloses() {
 	c.t.Helper()
 	var ledger ledgerrest.Ledger
-	c.expect(c.call(http.MethodPost, "/ledger/v1/ledgers", map[string]any{"name": "closes-" + ids.NewV7().String(), "timezone": "America/Sao_Paulo"}), http.StatusCreated, &ledger)
+	c.expect(c.call(http.MethodPost, "/kura/v1/ledgers", map[string]any{"name": "closes-" + ids.NewV7().String(), "timezone": "America/Sao_Paulo"}), http.StatusCreated, &ledger)
 	tag, err := connect(c.t, shared.adminURL).Exec(context.Background(), `UPDATE tenant_a_catalog.ledgers SET created_at = created_at - interval '1 day' WHERE id = $1`, ledger.Id)
 	if err != nil || tag.RowsAffected() != 1 {
 		c.t.Fatalf("backdate the ledger: %v", err)
@@ -341,7 +341,7 @@ func (c *conformance) checkDailyCloses() {
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	closes := "/ledger/v1/ledgers/" + ledger.Id.String() + "/closes"
+	closes := "/kura/v1/ledgers/" + ledger.Id.String() + "/closes"
 	day := closes + "/" + ledger.CreatedAt.In(loc).AddDate(0, 0, -1).Format("2006-01-02")
 	c.awaitProjected(day)
 	c.expect(c.call(http.MethodGet, closes+"?from=2020-01-01", nil), http.StatusOK, nil)

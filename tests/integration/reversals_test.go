@@ -25,7 +25,7 @@ import (
 
 func (h *holdAPI) reverse(transactionID fmt.Stringer, key, body string) *httptest.ResponseRecorder {
 	h.t.Helper()
-	return h.send("/ledger/v1/transactions/"+transactionID.String()+"/reversal", key, body)
+	return h.send("/kura/v1/transactions/"+transactionID.String()+"/reversal", key, body)
 }
 
 func (h *holdAPI) transfer(from, to ids.UUID, amount string) ledgerrest.Transaction {
@@ -184,17 +184,17 @@ func TestProjectionShowsTheReversalLink(t *testing.T) {
 	original := client.transfer(source.LedgerId, source, destination, asset, "700")
 
 	var partial, reversal ledgerrest.Transaction
-	client.expect(client.send(http.MethodPost, "/ledger/v1/transactions/"+original.Id.String()+"/reversal", map[string]any{
+	client.expect(client.send(http.MethodPost, "/kura/v1/transactions/"+original.Id.String()+"/reversal", map[string]any{
 		"legs": []map[string]any{
 			{"account_id": source.Id, "direction": "debit", "amount": "200", "asset": asset},
 			{"account_id": destination.Id, "direction": "credit", "amount": "200", "asset": asset},
 		},
 	}), http.StatusCreated, &partial)
-	client.expect(client.send(http.MethodPost, "/ledger/v1/transactions/"+original.Id.String()+"/reversal", map[string]any{"description": "refund"}), http.StatusCreated, &reversal)
-	statementPath := "/ledger/v1/accounts/" + destination.Id.String() + "/statement?asset=" + asset
+	client.expect(client.send(http.MethodPost, "/kura/v1/transactions/"+original.Id.String()+"/reversal", map[string]any{"description": "refund"}), http.StatusCreated, &reversal)
+	statementPath := "/kura/v1/accounts/" + destination.Id.String() + "/statement?asset=" + asset
 	testkit.WaitFor(t, "the projection of the reversal", func() bool {
 		var got ledgerrest.Transaction
-		response := client.send(http.MethodGet, "/ledger/v1/transactions/"+original.Id.String()+"?min_version=1", nil)
+		response := client.send(http.MethodGet, "/kura/v1/transactions/"+original.Id.String()+"?min_version=1", nil)
 		if response.status != http.StatusOK || json.Unmarshal(response.body, &got) != nil {
 			return false
 		}
@@ -203,13 +203,13 @@ func TestProjectionShowsTheReversalLink(t *testing.T) {
 
 	assertStatementLinks(t, client.readStatement(destination.Id, url.Values{"asset": {asset}}), original, partial, reversal)
 	var balance ledgerrest.Balance
-	client.expect(client.send(http.MethodGet, "/ledger/v1/accounts/"+destination.Id.String()+"/balances/"+asset+"?min_version=3", nil), http.StatusOK, &balance)
+	client.expect(client.send(http.MethodGet, "/kura/v1/accounts/"+destination.Id.String()+"/balances/"+asset+"?min_version=3", nil), http.StatusOK, &balance)
 	if balance.Posted != "0" || balance.Version != 3 {
 		t.Errorf("destination balance = %+v, want 0 at version 3", balance)
 	}
 
 	var got ledgerrest.Transaction
-	client.expect(client.send(http.MethodGet, "/ledger/v1/transactions/"+original.Id.String(), nil), http.StatusOK, &got)
+	client.expect(client.send(http.MethodGet, "/kura/v1/transactions/"+original.Id.String(), nil), http.StatusOK, &got)
 	if got.Version != 3 || got.ReversedBy == nil || *got.ReversedBy != reversal.Id || got.Reversals == nil || len(*got.Reversals) != 2 {
 		t.Errorf("original transaction = %+v", got)
 	}

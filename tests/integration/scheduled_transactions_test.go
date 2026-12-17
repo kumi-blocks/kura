@@ -99,13 +99,13 @@ func (s *scheduledAPI) buildTransfer(amount string, executeAt time.Time) ledgerr
 func (s *scheduledAPI) schedule(request ledgerrest.CreateScheduledTransactionRequest) ledgerrest.ScheduledTransaction {
 	s.t.Helper()
 	var scheduled ledgerrest.ScheduledTransaction
-	s.expect(s.sendWithKey("/ledger/v1/scheduled-transactions", ids.NewV7().String(), request), http.StatusCreated, &scheduled)
+	s.expect(s.sendWithKey("/kura/v1/scheduled-transactions", ids.NewV7().String(), request), http.StatusCreated, &scheduled)
 	return scheduled
 }
 
 func (s *scheduledAPI) cancel(id ledgerrest.Id) catalogResponse {
 	s.t.Helper()
-	return s.sendWithKey("/ledger/v1/scheduled-transactions/"+id.String()+"/cancel", "", nil)
+	return s.sendWithKey("/kura/v1/scheduled-transactions/"+id.String()+"/cancel", "", nil)
 }
 
 func (s *scheduledAPI) runDue(poster *command.PostDueScheduledTransactions) command.PostDueScheduledTransactionsOutput {
@@ -215,13 +215,13 @@ func (s *scheduledAPI) expectProjectedPosting(id ledgerrest.Id, executeAt time.T
 	s.t.Helper()
 	t := s.t
 	var got ledgerrest.ScheduledTransaction
-	s.expect(s.send(http.MethodGet, "/ledger/v1/scheduled-transactions/"+id.String()+"?min_version=2", nil), http.StatusOK, &got)
+	s.expect(s.send(http.MethodGet, "/kura/v1/scheduled-transactions/"+id.String()+"?min_version=2", nil), http.StatusOK, &got)
 	if got.Status != ledgerrest.ScheduledTransactionStatusPosted || got.Version != 2 || got.TransactionId == nil || got.ExecutedAt == nil ||
 		got.ExecutedAt.Before(executeAt) || *got.Description != "Rent" {
 		t.Fatalf("projected = %+v", got)
 	}
 	var transaction ledgerrest.Transaction
-	s.expect(s.send(http.MethodGet, "/ledger/v1/transactions/"+got.TransactionId.String(), nil), http.StatusOK, &transaction)
+	s.expect(s.send(http.MethodGet, "/kura/v1/transactions/"+got.TransactionId.String(), nil), http.StatusOK, &transaction)
 	if transaction.ScheduledTransactionId == nil || *transaction.ScheduledTransactionId != got.Id || *transaction.ExternalId != *got.ExternalId ||
 		!transaction.CreatedAt.Equal(*got.ExecutedAt) || transaction.Type != ledgerrest.Posting {
 		t.Fatalf("transaction = %+v", transaction)
@@ -249,7 +249,7 @@ func TestScheduledTransactionFailsOnInsufficientFundsWithoutMovingMoney(t *testi
 	s.expectEventTypes(scheduled.Id, ledgerpg.ScheduledTransactionCreatedV1, ledgerpg.ScheduledTransactionFailedV1)
 
 	var got ledgerrest.ScheduledTransaction
-	s.expect(s.send(http.MethodGet, "/ledger/v1/scheduled-transactions/"+scheduled.Id.String()+"?min_version=2", nil), http.StatusOK, &got)
+	s.expect(s.send(http.MethodGet, "/kura/v1/scheduled-transactions/"+scheduled.Id.String()+"?min_version=2", nil), http.StatusOK, &got)
 	if got.Status != ledgerrest.ScheduledTransactionStatusFailed || got.Failure == nil || got.Failure.Code != string(domain.ErrInsufficientFunds.Code) ||
 		got.Failure.Detail == nil || got.TransactionId != nil {
 		t.Fatalf("projected = %+v", got)
@@ -263,7 +263,7 @@ func TestScheduledTransactionFailsOnInsufficientFundsWithoutMovingMoney(t *testi
 func TestCancelRetriedWithItsKeyReplaysTheFirstAnswer(t *testing.T) {
 	s := newScheduledAPI(t)
 	scheduled := s.schedule(s.buildTransfer("10", time.Now().Add(time.Hour)))
-	path := "/ledger/v1/scheduled-transactions/" + scheduled.Id.String() + "/cancel"
+	path := "/kura/v1/scheduled-transactions/" + scheduled.Id.String() + "/cancel"
 	key := ids.NewV7().String()
 
 	first := s.sendWithKey(path, key, nil)
@@ -327,13 +327,13 @@ func TestScheduledTransactionExternalID(t *testing.T) {
 	request := s.buildTransfer("10", time.Now().Add(time.Hour))
 	request.ExternalId = &externalID
 	key := ids.NewV7().String()
-	first := s.sendWithKey("/ledger/v1/scheduled-transactions", key, request)
+	first := s.sendWithKey("/kura/v1/scheduled-transactions", key, request)
 	s.expect(first, http.StatusCreated, nil)
-	replay := s.sendWithKey("/ledger/v1/scheduled-transactions", key, request)
+	replay := s.sendWithKey("/kura/v1/scheduled-transactions", key, request)
 	if replay.status != http.StatusCreated || replay.headers.Get("Idempotent-Replayed") != "true" {
 		t.Fatalf("replay: %d %s", replay.status, replay.body)
 	}
-	s.expectProblem(s.sendWithKey("/ledger/v1/scheduled-transactions", ids.NewV7().String(), request), http.StatusConflict, errs.Conflict)
+	s.expectProblem(s.sendWithKey("/kura/v1/scheduled-transactions", ids.NewV7().String(), request), http.StatusConflict, errs.Conflict)
 
 	taken := "taken-" + ids.NewV7().String()
 	legs := []ledgerrest.Leg{
@@ -358,17 +358,17 @@ func TestScheduledTransactionExternalID(t *testing.T) {
 func TestScheduledTransactionRefusesWhatCanBeCheckedNow(t *testing.T) {
 	s := newScheduledAPI(t)
 	past := s.buildTransfer("10", time.Now().Add(-time.Minute))
-	problem := s.expectProblem(s.sendWithKey("/ledger/v1/scheduled-transactions", ids.NewV7().String(), past), http.StatusBadRequest, errs.ValidationFailed)
+	problem := s.expectProblem(s.sendWithKey("/kura/v1/scheduled-transactions", ids.NewV7().String(), past), http.StatusBadRequest, errs.ValidationFailed)
 	if len(problem.Errors) != 1 || problem.Errors[0].Field != "execute_at" {
 		t.Fatalf("errors = %+v", problem.Errors)
 	}
 	unknown := s.buildTransfer("10", time.Now().Add(time.Hour))
 	(*unknown.Legs)[1].AccountId = ledgerrest.Id(ids.NewV7())
-	s.expectProblem(s.sendWithKey("/ledger/v1/scheduled-transactions", ids.NewV7().String(), unknown), http.StatusUnprocessableEntity, catalogapi.ErrUnknownAccount)
+	s.expectProblem(s.sendWithKey("/kura/v1/scheduled-transactions", ids.NewV7().String(), unknown), http.StatusUnprocessableEntity, catalogapi.ErrUnknownAccount)
 	s.expect(s.updateStatus(s.payee, ledgerrest.AccountStatusBlocked), http.StatusOK, nil)
-	s.expectProblem(s.sendWithKey("/ledger/v1/scheduled-transactions", ids.NewV7().String(), s.buildTransfer("10", time.Now().Add(time.Hour))),
+	s.expectProblem(s.sendWithKey("/kura/v1/scheduled-transactions", ids.NewV7().String(), s.buildTransfer("10", time.Now().Add(time.Hour))),
 		http.StatusUnprocessableEntity, catalogapi.ErrAccountBlocked)
-	s.expectProblem(s.sendWithKey("/ledger/v1/scheduled-transactions", "", s.buildTransfer("10", time.Now().Add(time.Hour))), http.StatusBadRequest, errs.IdempotencyKeyRequired)
+	s.expectProblem(s.sendWithKey("/kura/v1/scheduled-transactions", "", s.buildTransfer("10", time.Now().Add(time.Hour))), http.StatusBadRequest, errs.IdempotencyKeyRequired)
 }
 
 func TestScheduledRouteIsPostedWithTheRouteVersionCurrentAtExecution(t *testing.T) {
@@ -390,12 +390,12 @@ func TestScheduledRouteIsPostedWithTheRouteVersionCurrentAtExecution(t *testing.
 	s.runDue(newScheduledPoster(t))
 
 	var got ledgerrest.ScheduledTransaction
-	s.expect(s.send(http.MethodGet, "/ledger/v1/scheduled-transactions/"+scheduled.Id.String()+"?min_version=2", nil), http.StatusOK, &got)
+	s.expect(s.send(http.MethodGet, "/kura/v1/scheduled-transactions/"+scheduled.Id.String()+"?min_version=2", nil), http.StatusOK, &got)
 	if got.Status != ledgerrest.ScheduledTransactionStatusPosted || got.TransactionId == nil {
 		t.Fatalf("scheduled = %+v", got)
 	}
 	var transaction ledgerrest.Transaction
-	s.expect(s.send(http.MethodGet, "/ledger/v1/transactions/"+got.TransactionId.String(), nil), http.StatusOK, &transaction)
+	s.expect(s.send(http.MethodGet, "/kura/v1/transactions/"+got.TransactionId.String(), nil), http.StatusOK, &transaction)
 	if transaction.RouteVersion == nil || *transaction.RouteVersion != 2 || transaction.Entries[1].AccountId != newBank {
 		t.Fatalf("transaction = %+v, want route version 2 crediting the new bank", transaction)
 	}
@@ -404,11 +404,11 @@ func TestScheduledRouteIsPostedWithTheRouteVersionCurrentAtExecution(t *testing.
 	}
 
 	var list ledgerrest.ScheduledTransactionList
-	s.expect(s.send(http.MethodGet, "/ledger/v1/scheduled-transactions?status=posted&ledger_id="+s.ledger.Id.String(), nil), http.StatusOK, &list)
+	s.expect(s.send(http.MethodGet, "/kura/v1/scheduled-transactions?status=posted&ledger_id="+s.ledger.Id.String(), nil), http.StatusOK, &list)
 	if len(list.Data) != 1 || list.Data[0].Id != scheduled.Id {
 		t.Fatalf("list = %+v", list)
 	}
-	s.expect(s.send(http.MethodGet, "/ledger/v1/scheduled-transactions?status=scheduled&ledger_id="+s.ledger.Id.String(), nil), http.StatusOK, &list)
+	s.expect(s.send(http.MethodGet, "/kura/v1/scheduled-transactions?status=scheduled&ledger_id="+s.ledger.Id.String(), nil), http.StatusOK, &list)
 	if len(list.Data) != 0 {
 		t.Fatalf("scheduled list = %+v, want empty", list)
 	}

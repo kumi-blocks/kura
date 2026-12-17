@@ -37,7 +37,7 @@ func postReversal(t *testing.T, reverser *fakeReverser, key, id, body string) *h
 		*ReversalRoutes
 		httpkit.NotServed
 	}{ReversalRoutes: NewReversalRoutes(logger, reverser)})
-	req := httptest.NewRequest(http.MethodPost, "/ledger/v1/transactions/"+id+"/reversal", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/kura/v1/transactions/"+id+"/reversal", strings.NewReader(body))
 	if key != "" {
 		req.Header.Set("Idempotency-Key", key)
 	}

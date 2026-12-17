@@ -85,7 +85,7 @@ func startKura(t *testing.T) string {
 	})
 	baseURL := "http://" + addr
 	testkit.WaitFor(t, "the http api", func() bool {
-		resp, err := http.Get(baseURL + "/ledger/v1/ping")
+		resp, err := http.Get(baseURL + "/kura/v1/ping")
 		if err != nil {
 			return false
 		}
@@ -116,7 +116,7 @@ func (c *kuraClient) send(method, path string, body any) kuraResponse {
 	}
 	setToken(req, c.tenant)
 	req.Header.Set("Content-Type", "application/json")
-	if method == http.MethodPost && strings.HasPrefix(path, "/ledger/v1/transactions") {
+	if method == http.MethodPost && strings.HasPrefix(path, "/kura/v1/transactions") {
 		req.Header.Set("Idempotency-Key", ids.NewV7().String())
 	}
 	resp, err := http.DefaultClient.Do(req)
@@ -146,12 +146,12 @@ func (c *kuraClient) expect(response kuraResponse, status int, dst any) {
 func (c *kuraClient) createAccounts(asset string) (source, destination ledgerrest.Account) {
 	c.t.Helper()
 	var ledger ledgerrest.Ledger
-	c.expect(c.send(http.MethodPost, "/ledger/v1/ledgers", map[string]any{"name": "projection-" + ids.NewV7().String()}), http.StatusCreated, &ledger)
-	c.expect(c.send(http.MethodPost, "/ledger/v1/assets", map[string]any{"code": asset, "name": asset, "scale": 2}), http.StatusCreated, nil)
-	c.expect(c.send(http.MethodPost, "/ledger/v1/accounts", map[string]any{
+	c.expect(c.send(http.MethodPost, "/kura/v1/ledgers", map[string]any{"name": "projection-" + ids.NewV7().String()}), http.StatusCreated, &ledger)
+	c.expect(c.send(http.MethodPost, "/kura/v1/assets", map[string]any{"code": asset, "name": asset, "scale": 2}), http.StatusCreated, nil)
+	c.expect(c.send(http.MethodPost, "/kura/v1/accounts", map[string]any{
 		"ledger_id": ledger.Id, "alias": "source-" + asset, "name": "Source", "allow_overdraft": true,
 	}), http.StatusCreated, &source)
-	c.expect(c.send(http.MethodPost, "/ledger/v1/accounts", map[string]any{
+	c.expect(c.send(http.MethodPost, "/kura/v1/accounts", map[string]any{
 		"ledger_id": ledger.Id, "alias": "destination-" + asset, "name": "Destination",
 	}), http.StatusCreated, &destination)
 	return source, destination
@@ -160,7 +160,7 @@ func (c *kuraClient) createAccounts(asset string) (source, destination ledgerres
 func (c *kuraClient) transfer(ledgerID ledgerrest.Id, from, to ledgerrest.Account, asset, amount string) ledgerrest.Transaction {
 	c.t.Helper()
 	var transaction ledgerrest.Transaction
-	c.expect(c.send(http.MethodPost, "/ledger/v1/transactions", map[string]any{
+	c.expect(c.send(http.MethodPost, "/kura/v1/transactions", map[string]any{
 		"ledger_id":   ledgerID,
 		"description": "transfer " + amount,
 		"legs": []map[string]any{
@@ -174,7 +174,7 @@ func (c *kuraClient) transfer(ledgerID ledgerrest.Id, from, to ledgerrest.Accoun
 func (c *kuraClient) readStatement(accountID ledgerrest.Id, query url.Values) ledgerrest.StatementList {
 	c.t.Helper()
 	var list ledgerrest.StatementList
-	c.expect(c.send(http.MethodGet, "/ledger/v1/accounts/"+accountID.String()+"/statement?"+query.Encode(), nil), http.StatusOK, &list)
+	c.expect(c.send(http.MethodGet, "/kura/v1/accounts/"+accountID.String()+"/statement?"+query.Encode(), nil), http.StatusOK, &list)
 	return list
 }
 
@@ -190,7 +190,7 @@ func TestProjectionServesWhatTheLedgerWrote(t *testing.T) {
 	if third.Entries[1].AccountId != destination.Id || lastVersion != 3 {
 		t.Fatalf("unexpected entries of the third transaction: %+v", third.Entries)
 	}
-	statementPath := "/ledger/v1/accounts/" + destination.Id.String() + "/statement?asset=" + asset
+	statementPath := "/kura/v1/accounts/" + destination.Id.String() + "/statement?asset=" + asset
 
 	t.Run("min_version not reached answers 409 with Retry-After", func(t *testing.T) {
 		assertProjectionBehind(t, client, statementPath)
@@ -208,7 +208,7 @@ func TestProjectionServesWhatTheLedgerWrote(t *testing.T) {
 	})
 	t.Run("transaction by id", func(t *testing.T) {
 		var got ledgerrest.Transaction
-		client.expect(client.send(http.MethodGet, "/ledger/v1/transactions/"+second.Id.String()+"?min_version=1", nil), http.StatusOK, &got)
+		client.expect(client.send(http.MethodGet, "/kura/v1/transactions/"+second.Id.String()+"?min_version=1", nil), http.StatusOK, &got)
 		if got.Id != second.Id || len(got.Entries) != 2 || *got.Entries[1].BalanceAfter != "3000" {
 			t.Errorf("transaction = %+v", got)
 		}
@@ -236,14 +236,14 @@ func assertProjectionBehind(t *testing.T, client *kuraClient, statementPath stri
 	if problem.Code != errs.Conflict.Code || response.headers.Get("Retry-After") == "" {
 		t.Fatalf("want KUMI-0006 with Retry-After, got %s %q", response.body, response.headers.Get("Retry-After"))
 	}
-	client.expect(client.send(http.MethodGet, "/ledger/v1/transactions/"+ids.NewV7().String()+"?min_version=1", nil), http.StatusConflict, nil)
-	client.expect(client.send(http.MethodGet, "/ledger/v1/transactions/"+ids.NewV7().String(), nil), http.StatusNotFound, nil)
+	client.expect(client.send(http.MethodGet, "/kura/v1/transactions/"+ids.NewV7().String()+"?min_version=1", nil), http.StatusConflict, nil)
+	client.expect(client.send(http.MethodGet, "/kura/v1/transactions/"+ids.NewV7().String(), nil), http.StatusNotFound, nil)
 }
 
 func assertCurrentBalance(t *testing.T, client *kuraClient, accountID ledgerrest.Id, asset, posted string) {
 	t.Helper()
 	var now ledgerrest.Balance
-	client.expect(client.send(http.MethodGet, "/ledger/v1/accounts/"+accountID.String()+"/balances/"+asset+"?min_version=3", nil), http.StatusOK, &now)
+	client.expect(client.send(http.MethodGet, "/kura/v1/accounts/"+accountID.String()+"/balances/"+asset+"?min_version=3", nil), http.StatusOK, &now)
 	if now.Posted != posted || now.Available != posted || now.Version != 3 {
 		t.Errorf("current balance = %+v, want posted %s at version 3", now, posted)
 	}
@@ -254,12 +254,12 @@ func assertBalanceHistory(t *testing.T, client *kuraClient, accountID ledgerrest
 	assertCurrentBalance(t, client, accountID, asset, "6000")
 	at := url.QueryEscape(first.CreatedAt.Format(time.RFC3339Nano))
 	var past ledgerrest.Balance
-	client.expect(client.send(http.MethodGet, "/ledger/v1/accounts/"+accountID.String()+"/balances/"+asset+"?at="+at, nil), http.StatusOK, &past)
+	client.expect(client.send(http.MethodGet, "/kura/v1/accounts/"+accountID.String()+"/balances/"+asset+"?at="+at, nil), http.StatusOK, &past)
 	if past.Posted != "1000" || past.Version != 1 {
 		t.Errorf("balance at %s = %+v, want posted 1000 at version 1", first.CreatedAt, past)
 	}
 	var list ledgerrest.BalanceList
-	client.expect(client.send(http.MethodGet, "/ledger/v1/accounts/"+accountID.String()+"/balances?at="+at, nil), http.StatusOK, &list)
+	client.expect(client.send(http.MethodGet, "/kura/v1/accounts/"+accountID.String()+"/balances?at="+at, nil), http.StatusOK, &list)
 	if len(list.Data) != 1 || list.Data[0].Posted != "1000" {
 		t.Errorf("balances at %s = %+v", first.CreatedAt, list.Data)
 	}

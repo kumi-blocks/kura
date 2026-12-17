@@ -44,11 +44,11 @@ func TestCatalogRoutesNeedTheirScopes(t *testing.T) {
 		status        int
 		code          errs.Code
 	}{
-		{"read scope reads", http.MethodGet, "/ledger/v1/ledgers", "Bearer " + authtest.BuildToken(api.tenant.ID, string(httpkit.ScopeLedgersRead)), http.StatusOK, ""},
-		{"write needs write scope", http.MethodPost, "/ledger/v1/ledgers", "Bearer " + authtest.BuildToken(api.tenant.ID, string(httpkit.ScopeLedgersRead)), http.StatusForbidden, errs.InsufficientScope.Code},
-		{"scope of another resource", http.MethodGet, "/ledger/v1/ledgers", "Bearer " + authtest.BuildToken(api.tenant.ID, string(httpkit.ScopeAccountsRead)), http.StatusForbidden, errs.InsufficientScope.Code},
-		{"forged token", http.MethodGet, "/ledger/v1/ledgers", "Bearer " + authtest.NewIssuer().SignToken(authtest.Token{TenantID: api.tenant.ID, Scopes: httpkit.ListScopes()}), http.StatusUnauthorized, errs.Unauthenticated.Code},
-		{"unsigned token", http.MethodGet, "/ledger/v1/ledgers", "Bearer e30.eyJ0aWQiOiIwMTk5MDAwMC0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMGEifQ.unsigned", http.StatusUnauthorized, errs.Unauthenticated.Code},
+		{"read scope reads", http.MethodGet, "/kura/v1/ledgers", "Bearer " + authtest.BuildToken(api.tenant.ID, string(httpkit.ScopeLedgersRead)), http.StatusOK, ""},
+		{"write needs write scope", http.MethodPost, "/kura/v1/ledgers", "Bearer " + authtest.BuildToken(api.tenant.ID, string(httpkit.ScopeLedgersRead)), http.StatusForbidden, errs.InsufficientScope.Code},
+		{"scope of another resource", http.MethodGet, "/kura/v1/ledgers", "Bearer " + authtest.BuildToken(api.tenant.ID, string(httpkit.ScopeAccountsRead)), http.StatusForbidden, errs.InsufficientScope.Code},
+		{"forged token", http.MethodGet, "/kura/v1/ledgers", "Bearer " + authtest.NewIssuer().SignToken(authtest.Token{TenantID: api.tenant.ID, Scopes: httpkit.ListScopes()}), http.StatusUnauthorized, errs.Unauthenticated.Code},
+		{"unsigned token", http.MethodGet, "/kura/v1/ledgers", "Bearer e30.eyJ0aWQiOiIwMTk5MDAwMC0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMGEifQ.unsigned", http.StatusUnauthorized, errs.Unauthenticated.Code},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

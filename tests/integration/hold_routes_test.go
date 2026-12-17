@@ -72,13 +72,13 @@ func (h *holdRouteAPI) placeHold() ledgerrest.Hold {
 	h.t.Helper()
 	var hold ledgerrest.Hold
 	request := ledgerrest.CreateHoldRequest{LedgerId: h.ledger.Id, AccountId: h.payer, Amount: "300", Asset: "BRL"}
-	h.expect(h.sendWithKey("/ledger/v1/holds", ids.NewV7().String(), request), http.StatusCreated, &hold)
+	h.expect(h.sendWithKey("/kura/v1/holds", ids.NewV7().String(), request), http.StatusCreated, &hold)
 	return hold
 }
 
 func (h *holdRouteAPI) commitByRoute(holdID ledgerrest.Id, key, code, amount string, accounts map[string]ledgerrest.Id) catalogResponse {
 	h.t.Helper()
-	return h.sendWithKey("/ledger/v1/holds/"+holdID.String()+"/commit", key, ledgerrest.CommitHoldRequest{RouteCode: &code, Amount: &amount, Accounts: &accounts})
+	return h.sendWithKey("/kura/v1/holds/"+holdID.String()+"/commit", key, ledgerrest.CommitHoldRequest{RouteCode: &code, Amount: &amount, Accounts: &accounts})
 }
 
 func (h *holdRouteAPI) createRoute(code string, legs ...ledgerrest.RouteLeg) {
@@ -227,9 +227,9 @@ func TestCommitHoldByRouteRefusals(t *testing.T) {
 	code, amount := "pix.capture", "100"
 	legs := []ledgerrest.Leg{{AccountId: h.payer, Direction: "debit", Amount: "1", Asset: "BRL"}, {AccountId: h.settlement, Direction: "credit", Amount: "1", Asset: "BRL"}}
 	withLegs := ledgerrest.CommitHoldRequest{RouteCode: &code, Amount: &amount, Accounts: &settlementOnly, Legs: &legs}
-	h.expectProblem(h.sendWithKey("/ledger/v1/holds/"+hold.Id.String()+"/commit", ids.NewV7().String(), withLegs), http.StatusBadRequest, errs.ValidationFailed)
+	h.expectProblem(h.sendWithKey("/kura/v1/holds/"+hold.Id.String()+"/commit", ids.NewV7().String(), withLegs), http.StatusBadRequest, errs.ValidationFailed)
 	noAmount := ledgerrest.CommitHoldRequest{RouteCode: &code, Accounts: &settlementOnly}
-	h.expectProblem(h.sendWithKey("/ledger/v1/holds/"+hold.Id.String()+"/commit", ids.NewV7().String(), noAmount), http.StatusBadRequest, errs.ValidationFailed)
+	h.expectProblem(h.sendWithKey("/kura/v1/holds/"+hold.Id.String()+"/commit", ids.NewV7().String(), noAmount), http.StatusBadRequest, errs.ValidationFailed)
 
 	h.expectBalance(h.payer, 1000, 300)
 	h.expectBalance(h.settlement, 0, 0)

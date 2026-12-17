@@ -90,7 +90,7 @@ func TestRevokedSubjectIsRefusedOnceTheReplicaIsReady(t *testing.T) {
 	})
 
 	listLedgers := func(subject string) int {
-		req, err := http.NewRequest(http.MethodGet, "http://"+httpAddr+"/ledger/v1/ledgers", nil)
+		req, err := http.NewRequest(http.MethodGet, "http://"+httpAddr+"/kura/v1/ledgers", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

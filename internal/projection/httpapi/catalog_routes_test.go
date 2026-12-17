@@ -81,15 +81,15 @@ func TestCatalogReadsWriteTheProjectedBodies(t *testing.T) {
 	router := newRouterWith(&stubReadModel{}, &stubCatalog{})
 	id, ledger := ids.NewV7().String(), ids.NewV7().String()
 	for _, path := range []string{
-		"/ledger/v1/ledgers/" + id, "/ledger/v1/assets/BRL", "/ledger/v1/accounts/" + id, "/ledger/v1/holders/" + id,
-		"/ledger/v1/ledgers/" + ledger + "/routes/pix.out", "/ledger/v1/ledgers/" + ledger + "/routes/pix.out/versions/1",
-		"/ledger/v1/ledgers/" + ledger + "/routes/pix.out/fees", "/ledger/v1/ledgers/" + ledger + "/routes/pix.out/fees/versions/1",
+		"/kura/v1/ledgers/" + id, "/kura/v1/assets/BRL", "/kura/v1/accounts/" + id, "/kura/v1/holders/" + id,
+		"/kura/v1/ledgers/" + ledger + "/routes/pix.out", "/kura/v1/ledgers/" + ledger + "/routes/pix.out/versions/1",
+		"/kura/v1/ledgers/" + ledger + "/routes/pix.out/fees", "/kura/v1/ledgers/" + ledger + "/routes/pix.out/fees/versions/1",
 	} {
 		if rec := serve(router, path); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"id":"s"}` {
 			t.Errorf("%s: status %d body %s", path, rec.Code, rec.Body)
 		}
 	}
-	for _, path := range []string{"/ledger/v1/ledgers", "/ledger/v1/assets", "/ledger/v1/accounts", "/ledger/v1/holders", "/ledger/v1/holders/" + id + "/accounts"} {
+	for _, path := range []string{"/kura/v1/ledgers", "/kura/v1/assets", "/kura/v1/accounts", "/kura/v1/holders", "/kura/v1/holders/" + id + "/accounts"} {
 		if rec := serve(router, path); rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), `{"data":[{"id":"s"}]`) {
 			t.Errorf("%s: status %d body %s", path, rec.Code, rec.Body)
 		}
@@ -97,7 +97,7 @@ func TestCatalogReadsWriteTheProjectedBodies(t *testing.T) {
 }
 
 func TestListRoutesPagesByCode(t *testing.T) {
-	rec := serve(newRouterWith(&stubReadModel{}, &stubCatalog{}), "/ledger/v1/ledgers/"+ids.NewV7().String()+"/routes?limit=1")
+	rec := serve(newRouterWith(&stubReadModel{}, &stubCatalog{}), "/kura/v1/ledgers/"+ids.NewV7().String()+"/routes?limit=1")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"has_more":true`) || !strings.Contains(rec.Body.String(), `"next_cursor":"`) {
 		t.Fatalf("status %d body %s", rec.Code, rec.Body)
 	}
@@ -108,15 +108,15 @@ func TestCatalogReadsPassFiltersAndVersions(t *testing.T) {
 	router := newRouterWith(&stubReadModel{}, catalog)
 	ledger, holder := ids.NewV7(), ids.NewV7()
 
-	serve(router, "/ledger/v1/accounts?ledger_id="+ledger.String()+"&holder_id="+holder.String()+"&alias=%40a&external_id=e-1")
+	serve(router, "/kura/v1/accounts?ledger_id="+ledger.String()+"&holder_id="+holder.String()+"&alias=%40a&external_id=e-1")
 	if f := catalog.accounts; *f.LedgerID != ledger || *f.HolderID != holder || *f.Alias != "@a" || *f.ExternalID != "e-1" {
 		t.Errorf("account filter = %+v", f)
 	}
-	serve(router, "/ledger/v1/holders?type=company&status=inactive")
+	serve(router, "/kura/v1/holders?type=company&status=inactive")
 	if f := catalog.holders; *f.Type != "company" || *f.Status != "inactive" {
 		t.Errorf("holder filter = %+v", f)
 	}
-	serve(router, "/ledger/v1/ledgers/"+ledger.String()+"/routes/pix.out/fees/versions/7")
+	serve(router, "/kura/v1/ledgers/"+ledger.String()+"/routes/pix.out/fees/versions/7")
 	if catalog.route != (domain.RouteRef{LedgerID: ledger, Code: "pix.out", Version: 7}) {
 		t.Errorf("route = %+v", catalog.route)
 	}
@@ -126,13 +126,13 @@ func TestCatalogReadsAreValidated(t *testing.T) {
 	router := newRouterWith(&stubReadModel{}, &stubCatalog{})
 	ledger := ids.NewV7().String()
 	for _, path := range []string{
-		"/ledger/v1/ledgers/not-a-uuid", "/ledger/v1/ledgers?limit=0", "/ledger/v1/assets/brl", "/ledger/v1/assets?cursor=bad",
-		"/ledger/v1/accounts/not-a-uuid", "/ledger/v1/accounts?ledger_id=x", "/ledger/v1/accounts?holder_id=x", "/ledger/v1/accounts?alias=",
-		"/ledger/v1/holders/not-a-uuid/accounts", "/ledger/v1/holders?type=robot", "/ledger/v1/holders?status=gone",
-		"/ledger/v1/ledgers/" + ledger + "/routes/Pix", "/ledger/v1/ledgers/" + ledger + "/routes/pix.out/versions/first",
-		"/ledger/v1/ledgers/" + ledger + "/routes/pix.out/fees/versions/0", "/ledger/v1/ledgers/x/routes",
-		"/ledger/v1/ledgers/" + ledger + "/routes/pix.out?min_version=0", "/ledger/v1/ledgers/" + ledger + "/routes/pix.out/fees?min_version=x",
-		"/ledger/v1/ledgers/x/routes/pix.out/fees", "/ledger/v1/assets/BRL?min_version=0",
+		"/kura/v1/ledgers/not-a-uuid", "/kura/v1/ledgers?limit=0", "/kura/v1/assets/brl", "/kura/v1/assets?cursor=bad",
+		"/kura/v1/accounts/not-a-uuid", "/kura/v1/accounts?ledger_id=x", "/kura/v1/accounts?holder_id=x", "/kura/v1/accounts?alias=",
+		"/kura/v1/holders/not-a-uuid/accounts", "/kura/v1/holders?type=robot", "/kura/v1/holders?status=gone",
+		"/kura/v1/ledgers/" + ledger + "/routes/Pix", "/kura/v1/ledgers/" + ledger + "/routes/pix.out/versions/first",
+		"/kura/v1/ledgers/" + ledger + "/routes/pix.out/fees/versions/0", "/kura/v1/ledgers/x/routes",
+		"/kura/v1/ledgers/" + ledger + "/routes/pix.out?min_version=0", "/kura/v1/ledgers/" + ledger + "/routes/pix.out/fees?min_version=x",
+		"/kura/v1/ledgers/x/routes/pix.out/fees", "/kura/v1/assets/BRL?min_version=0",
 	} {
 		if rec := serve(router, path); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: status %d, want 400: %s", path, rec.Code, rec.Body)
@@ -143,16 +143,16 @@ func TestCatalogReadsAreValidated(t *testing.T) {
 func TestCatalogReadBehindTheWriteAnswersConflict(t *testing.T) {
 	router := newRouterWith(&stubReadModel{}, &stubCatalog{missing: true})
 	id := ids.NewV7().String()
-	if rec := serve(router, "/ledger/v1/accounts/"+id+"?min_version=1"); rec.Code != http.StatusConflict || rec.Header().Get("Retry-After") == "" {
+	if rec := serve(router, "/kura/v1/accounts/"+id+"?min_version=1"); rec.Code != http.StatusConflict || rec.Header().Get("Retry-After") == "" {
 		t.Errorf("not projected yet with min_version: status %d", rec.Code)
 	}
-	if rec := serve(router, "/ledger/v1/accounts/"+id); rec.Code != http.StatusNotFound {
+	if rec := serve(router, "/kura/v1/accounts/"+id); rec.Code != http.StatusNotFound {
 		t.Errorf("not projected without min_version: status %d", rec.Code)
 	}
-	if rec := serve(router, "/ledger/v1/holders/"+id+"/accounts"); rec.Code != http.StatusNotFound {
+	if rec := serve(router, "/kura/v1/holders/"+id+"/accounts"); rec.Code != http.StatusNotFound {
 		t.Errorf("accounts of an unknown holder: status %d", rec.Code)
 	}
-	if rec := serve(newRouterWith(&stubReadModel{}, &stubCatalog{}), "/ledger/v1/ledgers/"+id+"?min_version=2"); rec.Code != http.StatusConflict {
+	if rec := serve(newRouterWith(&stubReadModel{}, &stubCatalog{}), "/kura/v1/ledgers/"+id+"?min_version=2"); rec.Code != http.StatusConflict {
 		t.Errorf("behind min_version: status %d", rec.Code)
 	}
 }

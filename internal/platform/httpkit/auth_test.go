@@ -29,19 +29,19 @@ func newStubRouter(t *testing.T, patterns ...string) http.Handler {
 }
 
 func TestScopesAreEnforcedPerRoute(t *testing.T) {
-	router := newStubRouter(t, "POST /ledger/v1/transactions", "GET /ledger/v1/transactions/{transaction_id}", "DELETE /ledger/v1/transactions/{transaction_id}")
+	router := newStubRouter(t, "POST /kura/v1/transactions", "GET /kura/v1/transactions/{transaction_id}", "DELETE /kura/v1/transactions/{transaction_id}")
 	cases := []struct {
 		name, method, path string
 		scopes             []string
 		status             int
 		code               errs.Code
 	}{
-		{"write with write scope", http.MethodPost, "/ledger/v1/transactions", []string{string(ScopeTransactionsWrite)}, http.StatusNoContent, ""},
-		{"write with read scope", http.MethodPost, "/ledger/v1/transactions", []string{string(ScopeTransactionsRead)}, http.StatusForbidden, errs.InsufficientScope.Code},
-		{"write without scopes", http.MethodPost, "/ledger/v1/transactions", nil, http.StatusForbidden, errs.InsufficientScope.Code},
-		{"read with read scope", http.MethodGet, "/ledger/v1/transactions/1", []string{string(ScopeTransactionsRead)}, http.StatusNoContent, ""},
-		{"read with write scope", http.MethodGet, "/ledger/v1/transactions/1", []string{string(ScopeTransactionsWrite)}, http.StatusForbidden, errs.InsufficientScope.Code},
-		{"route without a permission", http.MethodDelete, "/ledger/v1/transactions/1", ListScopes(), http.StatusForbidden, errs.InsufficientScope.Code},
+		{"write with write scope", http.MethodPost, "/kura/v1/transactions", []string{string(ScopeTransactionsWrite)}, http.StatusNoContent, ""},
+		{"write with read scope", http.MethodPost, "/kura/v1/transactions", []string{string(ScopeTransactionsRead)}, http.StatusForbidden, errs.InsufficientScope.Code},
+		{"write without scopes", http.MethodPost, "/kura/v1/transactions", nil, http.StatusForbidden, errs.InsufficientScope.Code},
+		{"read with read scope", http.MethodGet, "/kura/v1/transactions/1", []string{string(ScopeTransactionsRead)}, http.StatusNoContent, ""},
+		{"read with write scope", http.MethodGet, "/kura/v1/transactions/1", []string{string(ScopeTransactionsWrite)}, http.StatusForbidden, errs.InsufficientScope.Code},
+		{"route without a permission", http.MethodDelete, "/kura/v1/transactions/1", ListScopes(), http.StatusForbidden, errs.InsufficientScope.Code},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -112,15 +112,15 @@ func TestAdmissionRunsInOrderAfterTokenScopeAndTenant(t *testing.T) {
 		t.Fatal(err)
 	}
 	router := http.NewServeMux()
-	router.Handle("GET /ledger/v1/ledgers", authenticate(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })))
+	router.Handle("GET /kura/v1/ledgers", authenticate(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })))
 
-	if status, _ := serve(t, router, http.MethodGet, "/ledger/v1/ledgers", ""); status != http.StatusUnauthorized || len(calls) != 0 {
+	if status, _ := serve(t, router, http.MethodGet, "/kura/v1/ledgers", ""); status != http.StatusUnauthorized || len(calls) != 0 {
 		t.Fatalf("without token: status %d, admission %v", status, calls)
 	}
-	if status, _ := serve(t, router, http.MethodGet, "/ledger/v1/ledgers", "Bearer "+authtest.BuildToken(tenantID, string(ScopeAccountsRead))); status != http.StatusForbidden || len(calls) != 0 {
+	if status, _ := serve(t, router, http.MethodGet, "/kura/v1/ledgers", "Bearer "+authtest.BuildToken(tenantID, string(ScopeAccountsRead))); status != http.StatusForbidden || len(calls) != 0 {
 		t.Fatalf("without scope: status %d, admission %v", status, calls)
 	}
-	status, _ := serve(t, router, http.MethodGet, "/ledger/v1/ledgers", "Bearer "+authtest.BuildToken(tenantID, string(ScopeLedgersRead)))
+	status, _ := serve(t, router, http.MethodGet, "/kura/v1/ledgers", "Bearer "+authtest.BuildToken(tenantID, string(ScopeLedgersRead)))
 	if status != http.StatusOK || !slices.Equal(calls, []string{"rate limit", "quota"}) {
 		t.Errorf("status %d, admission ran %v", status, calls)
 	}

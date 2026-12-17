@@ -69,7 +69,7 @@ func TestCreateScheduledTransactionReturnsTheScheduledTransaction(t *testing.T) 
 	body := `{"ledger_id":"` + ids.NewV7().String() + `","execute_at":"2027-01-05T09:00:00.123456-03:00","external_id":"rent",
 		"route_code":"pix.out","amount":"300","accounts":{"payer":"` + payer.String() + `"}}`
 
-	rec := sendScheduled(t, scheduler, "/ledger/v1/scheduled-transactions", "key-1", body)
+	rec := sendScheduled(t, scheduler, "/kura/v1/scheduled-transactions", "key-1", body)
 
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
@@ -109,7 +109,7 @@ func TestCreateScheduledTransactionRejectsInvalidRequests(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			scheduler := &fakeScheduler{}
-			rec := sendScheduled(t, scheduler, "/ledger/v1/scheduled-transactions", tt.key, tt.body)
+			rec := sendScheduled(t, scheduler, "/kura/v1/scheduled-transactions", tt.key, tt.body)
 			problem := readProblem(t, rec)
 			if string(problem.Code) != tt.code {
 				t.Fatalf("code %s, want %s: %s", problem.Code, tt.code, rec.Body.String())
@@ -129,16 +129,16 @@ func TestCancelScheduledTransactionAcceptsAnOptionalKey(t *testing.T) {
 	id := ids.NewV7()
 
 	for _, key := range []string{"", "key-1"} {
-		rec := sendScheduled(t, scheduler, "/ledger/v1/scheduled-transactions/"+id.String()+"/cancel", key, "")
+		rec := sendScheduled(t, scheduler, "/kura/v1/scheduled-transactions/"+id.String()+"/cancel", key, "")
 		if rec.Code != http.StatusOK || scheduler.canceled.ScheduledTransactionID != id {
 			t.Fatalf("key %q: status %d: %s", key, rec.Code, rec.Body.String())
 		}
 	}
-	rec := sendScheduled(t, scheduler, "/ledger/v1/scheduled-transactions/"+id.String()+"/cancel", strings.Repeat("k", 256), "")
+	rec := sendScheduled(t, scheduler, "/kura/v1/scheduled-transactions/"+id.String()+"/cancel", strings.Repeat("k", 256), "")
 	if problem := readProblem(t, rec); problem.Code != "KUMI-0001" {
 		t.Fatalf("long key: %s", rec.Body.String())
 	}
-	rec = sendScheduled(t, scheduler, "/ledger/v1/scheduled-transactions/nope/cancel", "", "")
+	rec = sendScheduled(t, scheduler, "/kura/v1/scheduled-transactions/nope/cancel", "", "")
 	if problem := readProblem(t, rec); problem.Code != "KUMI-0001" {
 		t.Fatalf("bad id: %s", rec.Body.String())
 	}
@@ -148,7 +148,7 @@ func TestCancelScheduledTransactionAnswersNotPending(t *testing.T) {
 	id := ids.NewV7()
 	scheduler := &fakeScheduler{cancelErr: errs.Newf(domain.ErrScheduledTransactionNotPending, "Scheduled transaction %s is posted.", id)}
 
-	rec := sendScheduled(t, scheduler, "/ledger/v1/scheduled-transactions/"+id.String()+"/cancel", "", "")
+	rec := sendScheduled(t, scheduler, "/kura/v1/scheduled-transactions/"+id.String()+"/cancel", "", "")
 
 	if problem := readProblem(t, rec); rec.Code != http.StatusConflict || problem.Code != "KURA-0024" {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())

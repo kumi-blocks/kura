@@ -26,10 +26,10 @@ func TestScheduledTransactionReadsWriteTheProjectedBodies(t *testing.T) {
 	router := newRouterWith(&stubReadModel{}, catalog)
 	ledger := ids.NewV7()
 
-	if rec := serve(router, "/ledger/v1/scheduled-transactions/"+ids.NewV7().String()); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"id":"s"}` {
+	if rec := serve(router, "/kura/v1/scheduled-transactions/"+ids.NewV7().String()); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"id":"s"}` {
 		t.Errorf("get: status %d body %s", rec.Code, rec.Body)
 	}
-	rec := serve(router, "/ledger/v1/scheduled-transactions?ledger_id="+ledger.String()+"&status=failed&external_id=rent")
+	rec := serve(router, "/kura/v1/scheduled-transactions?ledger_id="+ledger.String()+"&status=failed&external_id=rent")
 	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), `{"data":[{"id":"s"}]`) {
 		t.Errorf("list: status %d body %s", rec.Code, rec.Body)
 	}
@@ -41,9 +41,9 @@ func TestScheduledTransactionReadsWriteTheProjectedBodies(t *testing.T) {
 func TestScheduledTransactionReadsAreValidated(t *testing.T) {
 	router := newRouterWith(&stubReadModel{}, &stubCatalog{})
 	for _, path := range []string{
-		"/ledger/v1/scheduled-transactions/not-a-uuid", "/ledger/v1/scheduled-transactions?status=done", "/ledger/v1/scheduled-transactions?ledger_id=x",
-		"/ledger/v1/scheduled-transactions?external_id=", "/ledger/v1/scheduled-transactions?limit=0",
-		"/ledger/v1/scheduled-transactions/" + ids.NewV7().String() + "?min_version=0",
+		"/kura/v1/scheduled-transactions/not-a-uuid", "/kura/v1/scheduled-transactions?status=done", "/kura/v1/scheduled-transactions?ledger_id=x",
+		"/kura/v1/scheduled-transactions?external_id=", "/kura/v1/scheduled-transactions?limit=0",
+		"/kura/v1/scheduled-transactions/" + ids.NewV7().String() + "?min_version=0",
 	} {
 		if rec := serve(router, path); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: status %d, want 400: %s", path, rec.Code, rec.Body)
@@ -53,14 +53,14 @@ func TestScheduledTransactionReadsAreValidated(t *testing.T) {
 
 func TestScheduledTransactionBehindTheWriteAnswersConflict(t *testing.T) {
 	id := ids.NewV7().String()
-	if rec := serve(newRouterWith(&stubReadModel{}, &stubCatalog{}), "/ledger/v1/scheduled-transactions/"+id+"?min_version=2"); rec.Code != http.StatusConflict {
+	if rec := serve(newRouterWith(&stubReadModel{}, &stubCatalog{}), "/kura/v1/scheduled-transactions/"+id+"?min_version=2"); rec.Code != http.StatusConflict {
 		t.Errorf("behind min_version: status %d", rec.Code)
 	}
 	missing := newRouterWith(&stubReadModel{}, &stubCatalog{missing: true})
-	if rec := serve(missing, "/ledger/v1/scheduled-transactions/"+id+"?min_version=1"); rec.Code != http.StatusConflict {
+	if rec := serve(missing, "/kura/v1/scheduled-transactions/"+id+"?min_version=1"); rec.Code != http.StatusConflict {
 		t.Errorf("not projected yet with min_version: status %d", rec.Code)
 	}
-	if rec := serve(missing, "/ledger/v1/scheduled-transactions/"+id); rec.Code != http.StatusNotFound {
+	if rec := serve(missing, "/kura/v1/scheduled-transactions/"+id); rec.Code != http.StatusNotFound {
 		t.Errorf("not projected without min_version: status %d", rec.Code)
 	}
 }

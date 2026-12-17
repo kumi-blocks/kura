@@ -52,7 +52,7 @@ func serve(t *testing.T, router http.Handler, method, path, authorization string
 }
 
 func TestPingNeedsNoToken(t *testing.T) {
-	if status, _ := serve(t, newTestRouter(t), http.MethodGet, "/ledger/v1/ping", ""); status != http.StatusOK {
+	if status, _ := serve(t, newTestRouter(t), http.MethodGet, "/kura/v1/ping", ""); status != http.StatusOK {
 		t.Fatalf("status = %d", status)
 	}
 }
@@ -70,7 +70,7 @@ func TestProtectedRoutesRejectRequestsWithoutAValidToken(t *testing.T) {
 	router := newTestRouter(t)
 	for name, authorization := range cases {
 		t.Run(name, func(t *testing.T) {
-			status, problem := serve(t, router, http.MethodGet, "/ledger/v1/transactions", authorization)
+			status, problem := serve(t, router, http.MethodGet, "/kura/v1/transactions", authorization)
 			if status != http.StatusUnauthorized || problem.Code != errs.Unauthenticated.Code {
 				t.Errorf("got %d %s", status, problem.Code)
 			}
@@ -79,14 +79,14 @@ func TestProtectedRoutesRejectRequestsWithoutAValidToken(t *testing.T) {
 }
 
 func TestUnknownTenantIsNotResolved(t *testing.T) {
-	status, problem := serve(t, newTestRouter(t), http.MethodGet, "/ledger/v1/transactions", "Bearer "+authtest.BuildToken(ids.NewV7()))
+	status, problem := serve(t, newTestRouter(t), http.MethodGet, "/kura/v1/transactions", "Bearer "+authtest.BuildToken(ids.NewV7()))
 	if status != http.StatusUnauthorized || problem.Code != errs.TenantNotResolved.Code {
 		t.Fatalf("got %d %s", status, problem.Code)
 	}
 }
 
 func TestKnownTenantReachesTheUnknownRoute(t *testing.T) {
-	status, problem := serve(t, newTestRouter(t), http.MethodGet, "/ledger/v1/transactions", "Bearer "+authtest.BuildToken(tenantID))
+	status, problem := serve(t, newTestRouter(t), http.MethodGet, "/kura/v1/transactions", "Bearer "+authtest.BuildToken(tenantID))
 	if status != http.StatusNotFound || problem.Code != errs.NotFound.Code {
 		t.Fatalf("got %d %s", status, problem.Code)
 	}

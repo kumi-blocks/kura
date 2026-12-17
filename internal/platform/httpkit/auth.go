@@ -10,25 +10,25 @@ import (
 )
 
 const (
-	ScopeLedgersRead       auth.Permission = "ledger:ledgers:read"
-	ScopeLedgersWrite      auth.Permission = "ledger:ledgers:write"
-	ScopeAssetsRead        auth.Permission = "ledger:assets:read"
-	ScopeAssetsWrite       auth.Permission = "ledger:assets:write"
-	ScopeAccountsRead      auth.Permission = "ledger:accounts:read"
-	ScopeAccountsWrite     auth.Permission = "ledger:accounts:write"
-	ScopeBalancesRead      auth.Permission = "ledger:balances:read"
-	ScopeBalancesWrite     auth.Permission = "ledger:balances:write"
-	ScopeStatementsRead    auth.Permission = "ledger:statements:read"
-	ScopeTransactionsRead  auth.Permission = "ledger:transactions:read"
-	ScopeTransactionsWrite auth.Permission = "ledger:transactions:write"
-	ScopeHoldsRead         auth.Permission = "ledger:holds:read"
-	ScopeHoldsWrite        auth.Permission = "ledger:holds:write"
-	ScopeHoldersRead       auth.Permission = "ledger:holders:read"
-	ScopeHoldersWrite      auth.Permission = "ledger:holders:write"
-	ScopeRoutesRead        auth.Permission = "ledger:routes:read"
-	ScopeRoutesWrite       auth.Permission = "ledger:routes:write"
-	ScopeFeesRead          auth.Permission = "ledger:fees:read"
-	ScopeFeesWrite         auth.Permission = "ledger:fees:write"
+	ScopeLedgersRead       auth.Permission = "kura:ledgers:read"
+	ScopeLedgersWrite      auth.Permission = "kura:ledgers:write"
+	ScopeAssetsRead        auth.Permission = "kura:assets:read"
+	ScopeAssetsWrite       auth.Permission = "kura:assets:write"
+	ScopeAccountsRead      auth.Permission = "kura:accounts:read"
+	ScopeAccountsWrite     auth.Permission = "kura:accounts:write"
+	ScopeBalancesRead      auth.Permission = "kura:balances:read"
+	ScopeBalancesWrite     auth.Permission = "kura:balances:write"
+	ScopeStatementsRead    auth.Permission = "kura:statements:read"
+	ScopeTransactionsRead  auth.Permission = "kura:transactions:read"
+	ScopeTransactionsWrite auth.Permission = "kura:transactions:write"
+	ScopeHoldsRead         auth.Permission = "kura:holds:read"
+	ScopeHoldsWrite        auth.Permission = "kura:holds:write"
+	ScopeHoldersRead       auth.Permission = "kura:holders:read"
+	ScopeHoldersWrite      auth.Permission = "kura:holders:write"
+	ScopeRoutesRead        auth.Permission = "kura:routes:read"
+	ScopeRoutesWrite       auth.Permission = "kura:routes:write"
+	ScopeFeesRead          auth.Permission = "kura:fees:read"
+	ScopeFeesWrite         auth.Permission = "kura:fees:write"
 )
 
 // RoutePermissions is keyed by the exact ServeMux pattern and read from the security requirement of each contract
@@ -43,7 +43,7 @@ func readRoutePermissions() map[string]auth.Permission {
 	return permissions
 }
 
-const unknownRoutePattern = "/ledger/v1/"
+const unknownRoutePattern = "/kura/v1/"
 
 func NewRoutePolicy() (*auth.RoutePolicy, error) {
 	return auth.NewRoutePolicy(RoutePermissions, unknownRoutePattern)

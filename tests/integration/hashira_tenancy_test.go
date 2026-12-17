@@ -176,7 +176,7 @@ func startKuraOnHashira(t *testing.T, f *fakeHashira, overrides map[string]strin
 	})
 	baseURL := "http://" + addr
 	testkit.WaitFor(t, "the http api", func() bool {
-		resp, err := http.Get(baseURL + "/ledger/v1/ping")
+		resp, err := http.Get(baseURL + "/kura/v1/ping")
 		if err != nil {
 			return false
 		}
@@ -188,7 +188,7 @@ func startKuraOnHashira(t *testing.T, f *fakeHashira, overrides map[string]strin
 
 func listLedgers(t *testing.T, baseURL string, tenantID ids.UUID) (int, errs.Code) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodGet, baseURL+"/ledger/v1/ledgers", nil)
+	req, err := http.NewRequest(http.MethodGet, baseURL+"/kura/v1/ledgers", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

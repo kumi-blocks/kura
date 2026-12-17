@@ -34,7 +34,7 @@ info:
     without it the response is `403` `KUMI-0004`. A write scope does not grant reads.
 
     The scope of each operation is in its `security` requirement (`bearerAuth`).
-    `GET /ledger/v1/holders/{holder_id}/accounts` lists accounts, so it needs `ledger:accounts:read`.
+    `GET /kura/v1/holders/{holder_id}/accounts` lists accounts, so it needs `kura:accounts:read`.
 
     ## Holders
     A holder is the person (`individual`, with a CPF) or company (`company`, with a CNPJ) an
@@ -53,7 +53,7 @@ info:
     leg of the same transaction.
 
     ## Fees
-    A route may have one fee package (`/ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees`).
+    A route may have one fee package (`/kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees`).
     Every posting by that route, and every hold committed by it, gets the package's fee legs
     (`kind: fee`) in the same transaction, after the route legs: the payment and its fee
     succeed or fail together. `POST .../fees/simulation` runs the same calculation without
@@ -105,11 +105,11 @@ tags:
   - name: closes
 
 paths:
-  /ledger/v1/ledgers:
+  /kura/v1/ledgers:
     post:
       tags: [ledgers]
       operationId: createLedger
-      security: [{bearerAuth: ["ledger:ledgers:write"]}]
+      security: [{bearerAuth: ["kura:ledgers:write"]}]
       summary: Create a ledger
       description: |
         A ledger groups the accounts, routes and transactions that post together. The name is
@@ -151,7 +151,7 @@ paths:
     get:
       tags: [ledgers]
       operationId: listLedgers
-      security: [{bearerAuth: ["ledger:ledgers:read"]}]
+      security: [{bearerAuth: ["kura:ledgers:read"]}]
       summary: List ledgers
       description: |
         Newest first. Page with `limit` and `page.next_cursor`.
@@ -181,13 +181,13 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/ledgers/{ledger_id}:
+  /kura/v1/ledgers/{ledger_id}:
     parameters:
       - $ref: "#/components/parameters/LedgerId"
     get:
       tags: [ledgers]
       operationId: getLedger
-      security: [{bearerAuth: ["ledger:ledgers:read"]}]
+      security: [{bearerAuth: ["kura:ledgers:read"]}]
       summary: Get a ledger
       description: |
         Send the `version` a write returned as `min_version` to read your own write (see
@@ -216,13 +216,13 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/ledgers/{ledger_id}/routes:
+  /kura/v1/ledgers/{ledger_id}/routes:
     parameters:
       - $ref: "#/components/parameters/LedgerId"
     post:
       tags: [routes]
       operationId: createRoute
-      security: [{bearerAuth: ["ledger:routes:write"]}]
+      security: [{bearerAuth: ["kura:routes:write"]}]
       summary: Define an accounting route
       description: |
         A route is a named template of the legs of a transaction. Clients post by route with
@@ -286,7 +286,7 @@ paths:
     get:
       tags: [routes]
       operationId: listRoutes
-      security: [{bearerAuth: ["ledger:routes:read"]}]
+      security: [{bearerAuth: ["kura:routes:read"]}]
       summary: List the routes of a ledger
       description: Each route appears once, at its latest version.
       x-kumi-surface: query
@@ -313,14 +313,14 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/ledgers/{ledger_id}/routes/{route_code}:
+  /kura/v1/ledgers/{ledger_id}/routes/{route_code}:
     parameters:
       - $ref: "#/components/parameters/LedgerId"
       - $ref: "#/components/parameters/RouteCodePath"
     get:
       tags: [routes]
       operationId: getRoute
-      security: [{bearerAuth: ["ledger:routes:read"]}]
+      security: [{bearerAuth: ["kura:routes:read"]}]
       summary: Get the latest version of a route
       description: |
         Answers the latest version, active or inactive. Use getRouteVersion to read a version that
@@ -351,7 +351,7 @@ paths:
     put:
       tags: [routes]
       operationId: updateRoute
-      security: [{bearerAuth: ["ledger:routes:write"]}]
+      security: [{bearerAuth: ["kura:routes:write"]}]
       summary: Publish a new version of a route
       description: |
         Replaces the legs and the description with a new version (`version` + 1), active.
@@ -398,7 +398,7 @@ paths:
     delete:
       tags: [routes]
       operationId: deactivateRoute
-      security: [{bearerAuth: ["ledger:routes:write"]}]
+      security: [{bearerAuth: ["kura:routes:write"]}]
       summary: Deactivate a route
       description: |
         Publishes a new version with `status: inactive` and the same legs. Posting by an
@@ -441,7 +441,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version}:
+  /kura/v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version}:
     parameters:
       - $ref: "#/components/parameters/LedgerId"
       - $ref: "#/components/parameters/RouteCodePath"
@@ -449,7 +449,7 @@ paths:
     get:
       tags: [routes]
       operationId: getRouteVersion
-      security: [{bearerAuth: ["ledger:routes:read"]}]
+      security: [{bearerAuth: ["kura:routes:read"]}]
       summary: Get one version of a route
       description: |
         A version never changes once published, so this read takes no `min_version`; a version
@@ -475,14 +475,14 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees:
+  /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees:
     parameters:
       - $ref: "#/components/parameters/LedgerId"
       - $ref: "#/components/parameters/RouteCodePath"
     get:
       tags: [fees]
       operationId: getFeePackage
-      security: [{bearerAuth: ["ledger:fees:read"]}]
+      security: [{bearerAuth: ["kura:fees:read"]}]
       summary: Get the latest version of a route's fee package
       description: |
         Answers the latest version, active or inactive. A route without a fee package answers
@@ -513,7 +513,7 @@ paths:
     put:
       tags: [fees]
       operationId: putFeePackage
-      security: [{bearerAuth: ["ledger:fees:write"]}]
+      security: [{bearerAuth: ["kura:fees:write"]}]
       summary: Publish a version of a route's fee package
       description: |
         A route has at most one fee package. The first call creates it at `version` 1
@@ -602,7 +602,7 @@ paths:
     delete:
       tags: [fees]
       operationId: deactivateFeePackage
-      security: [{bearerAuth: ["ledger:fees:write"]}]
+      security: [{bearerAuth: ["kura:fees:write"]}]
       summary: Deactivate a route's fee package
       description: |
         Publishes a new version with `status: inactive` and the same fees. Postings by the
@@ -634,7 +634,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version}:
+  /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version}:
     parameters:
       - $ref: "#/components/parameters/LedgerId"
       - $ref: "#/components/parameters/RouteCodePath"
@@ -642,7 +642,7 @@ paths:
     get:
       tags: [fees]
       operationId: getFeePackageVersion
-      security: [{bearerAuth: ["ledger:fees:read"]}]
+      security: [{bearerAuth: ["kura:fees:read"]}]
       summary: Get one version of a route's fee package
       description: |
         A version never changes once published, so this read takes no `min_version`; a version
@@ -668,14 +668,14 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation:
+  /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation:
     parameters:
       - $ref: "#/components/parameters/LedgerId"
       - $ref: "#/components/parameters/RouteCodePath"
     post:
       tags: [fees]
       operationId: simulateFees
-      security: [{bearerAuth: ["ledger:fees:read"]}]
+      security: [{bearerAuth: ["kura:fees:read"]}]
       summary: Compute the legs of a posting by route, fees included, without posting
       description: |
         Builds the legs that createTransaction would post for the same `route_code`,
@@ -715,11 +715,11 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/assets:
+  /kura/v1/assets:
     post:
       tags: [assets]
       operationId: createAsset
-      security: [{bearerAuth: ["ledger:assets:write"]}]
+      security: [{bearerAuth: ["kura:assets:write"]}]
       summary: Register an asset
       description: The code and the scale of an asset can never change.
       x-kumi-surface: write
@@ -759,7 +759,7 @@ paths:
     get:
       tags: [assets]
       operationId: listAssets
-      security: [{bearerAuth: ["ledger:assets:read"]}]
+      security: [{bearerAuth: ["kura:assets:read"]}]
       summary: List assets
       description: |
         Newest first. Page with `limit` and `page.next_cursor`.
@@ -789,13 +789,13 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/assets/{asset}:
+  /kura/v1/assets/{asset}:
     parameters:
       - $ref: "#/components/parameters/AssetCodePath"
     get:
       tags: [assets]
       operationId: getAsset
-      security: [{bearerAuth: ["ledger:assets:read"]}]
+      security: [{bearerAuth: ["kura:assets:read"]}]
       summary: Get an asset by code
       description: |
         Read by the asset code (`BRL`). `scale` is the number of decimal places of the minor unit
@@ -824,11 +824,11 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/accounts:
+  /kura/v1/accounts:
     post:
       tags: [accounts]
       operationId: createAccount
-      security: [{bearerAuth: ["ledger:accounts:write"]}]
+      security: [{bearerAuth: ["kura:accounts:write"]}]
       summary: Open an account
       description: |
         The account opens `active` in the ledger of `ledger_id`. `alias` is unique within the
@@ -883,7 +883,7 @@ paths:
     get:
       tags: [accounts]
       operationId: listAccounts
-      security: [{bearerAuth: ["ledger:accounts:read"]}]
+      security: [{bearerAuth: ["kura:accounts:read"]}]
       summary: List accounts
       description: |
         Newest first. The filters combine: `ledger_id` with `alias` finds one account by its alias.
@@ -920,13 +920,13 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/accounts/{account_id}:
+  /kura/v1/accounts/{account_id}:
     parameters:
       - $ref: "#/components/parameters/AccountId"
     get:
       tags: [accounts]
       operationId: getAccount
-      security: [{bearerAuth: ["ledger:accounts:read"]}]
+      security: [{bearerAuth: ["kura:accounts:read"]}]
       summary: Get an account
       description: |
         Answers the account, not its money: read balances with listBalances or getBalance. Send
@@ -957,7 +957,7 @@ paths:
     patch:
       tags: [accounts]
       operationId: updateAccount
-      security: [{bearerAuth: ["ledger:accounts:write"]}]
+      security: [{bearerAuth: ["kura:accounts:write"]}]
       summary: Rename, block, unblock or close an account
       description: |
         Omitted fields are kept. `active` and `blocked` can change into each other, and both
@@ -1025,13 +1025,13 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/accounts/{account_id}/balances:
+  /kura/v1/accounts/{account_id}/balances:
     parameters:
       - $ref: "#/components/parameters/AccountId"
     get:
       tags: [balances]
       operationId: listBalances
-      security: [{bearerAuth: ["ledger:balances:read"]}]
+      security: [{bearerAuth: ["kura:balances:read"]}]
       summary: List the balances of an account, one per asset and balance key
       description: |
         With `at`, lists the balances as they were at that instant; a balance with no change
@@ -1069,21 +1069,21 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/accounts/{account_id}/balances/{asset}:
+  /kura/v1/accounts/{account_id}/balances/{asset}:
     parameters:
       - $ref: "#/components/parameters/AccountId"
       - $ref: "#/components/parameters/AssetCodePath"
     get:
       tags: [balances]
       operationId: getBalance
-      security: [{bearerAuth: ["ledger:balances:read"]}]
+      security: [{bearerAuth: ["kura:balances:read"]}]
       summary: Get the balance of an account in one asset and balance key
       description: |
         `min_version` is compared with the `version` of this (account, asset, balance_key)
         balance. A balance that was never used answers `404`.
 
         With `at`, answers the balance as it was at that instant
-        (`GET /ledger/v1/accounts/{account_id}/balances/BRL?at=2026-12-01T00:00:00Z`). `at` and
+        (`GET /kura/v1/accounts/{account_id}/balances/BRL?at=2026-12-01T00:00:00Z`). `at` and
         `min_version` can be sent together: the projection must first reach `min_version`
         (otherwise `409` `KUMI-0006`), then the balance at `at` is read, so the `version` in
         the answer may be lower than `min_version`. A balance with no change at or before `at`
@@ -1120,7 +1120,7 @@ paths:
     put:
       tags: [balances]
       operationId: setOverdraftLimit
-      security: [{bearerAuth: ["ledger:balances:write"]}]
+      security: [{bearerAuth: ["kura:balances:write"]}]
       summary: Set the overdraft limit of one balance
       description: |
         Replaces the settings of the (account, asset, balance_key) balance, creating it if it
@@ -1171,13 +1171,13 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/accounts/{account_id}/statement:
+  /kura/v1/accounts/{account_id}/statement:
     parameters:
       - $ref: "#/components/parameters/AccountId"
     get:
       tags: [balances]
       operationId: getStatement
-      security: [{bearerAuth: ["ledger:statements:read"]}]
+      security: [{bearerAuth: ["kura:statements:read"]}]
       summary: Get the statement of one balance of an account
       description: Posted entries only, ordered by `version` descending. Holds appear once committed. Entries of `noted` transactions never appear here. A reversal entry carries `reversal_of`; an entry of a reversed transaction carries `reversed_amount`, and `reversed_by` once fully reversed.
       x-kumi-surface: query
@@ -1224,11 +1224,11 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/holders:
+  /kura/v1/holders:
     post:
       tags: [holders]
       operationId: createHolder
-      security: [{bearerAuth: ["ledger:holders:write"]}]
+      security: [{bearerAuth: ["kura:holders:write"]}]
       summary: Register a holder
       description: |
         The holder starts `active`. `document` is a CPF for `individual` and a CNPJ for `company`,
@@ -1271,7 +1271,7 @@ paths:
     get:
       tags: [holders]
       operationId: listHolders
-      security: [{bearerAuth: ["ledger:holders:read"]}]
+      security: [{bearerAuth: ["kura:holders:read"]}]
       summary: List holders
       description: |
         Newest first, filtered by `type` and `status`. Page with `limit` and `page.next_cursor`.
@@ -1307,13 +1307,13 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/holders/{holder_id}:
+  /kura/v1/holders/{holder_id}:
     parameters:
       - $ref: "#/components/parameters/HolderId"
     get:
       tags: [holders]
       operationId: getHolder
-      security: [{bearerAuth: ["ledger:holders:read"]}]
+      security: [{bearerAuth: ["kura:holders:read"]}]
       summary: Get a holder
       description: |
         Send the `version` a write returned as `min_version` to read your own write. List its
@@ -1344,7 +1344,7 @@ paths:
     patch:
       tags: [holders]
       operationId: updateHolder
-      security: [{bearerAuth: ["ledger:holders:write"]}]
+      security: [{bearerAuth: ["kura:holders:write"]}]
       summary: Rename, deactivate or reactivate a holder
       description: |
         Omitted fields are kept. `document` and `type` cannot be changed. An `inactive` holder
@@ -1384,15 +1384,15 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/holders/{holder_id}/accounts:
+  /kura/v1/holders/{holder_id}/accounts:
     parameters:
       - $ref: "#/components/parameters/HolderId"
     get:
       tags: [holders, accounts]
       operationId: listHolderAccounts
-      security: [{bearerAuth: ["ledger:accounts:read"]}]
+      security: [{bearerAuth: ["kura:accounts:read"]}]
       summary: List the accounts of a holder
-      description: Same as `GET /ledger/v1/accounts?holder_id=`, but answers `404` when the holder does not exist.
+      description: Same as `GET /kura/v1/accounts?holder_id=`, but answers `404` when the holder does not exist.
       x-kumi-surface: query
       x-kumi-error-codes: [KUMI-0001, KUMI-0002, KUMI-0003, KUMI-0004, KUMI-0005, KUMI-0011, KUMI-0012, KUMI-0013, KUMI-0014, KUMI-0015]
       parameters:
@@ -1420,11 +1420,11 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/transactions:
+  /kura/v1/transactions:
     post:
       tags: [transactions]
       operationId: createTransaction
-      security: [{bearerAuth: ["ledger:transactions:write"]}]
+      security: [{bearerAuth: ["kura:transactions:write"]}]
       summary: Post a double-entry transaction
       description: |
         All legs are applied atomically. Send either `legs`, or a route: `route_code`, the
@@ -1531,7 +1531,7 @@ paths:
     get:
       tags: [transactions]
       operationId: listTransactions
-      security: [{bearerAuth: ["ledger:transactions:read"]}]
+      security: [{bearerAuth: ["kura:transactions:read"]}]
       summary: List transactions
       description: |
         Newest first, filtered by `ledger_id` and `external_id`. Page with `limit` and
@@ -1562,13 +1562,13 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/transactions/{transaction_id}:
+  /kura/v1/transactions/{transaction_id}:
     parameters:
       - $ref: "#/components/parameters/TransactionId"
     get:
       tags: [transactions]
       operationId: getTransaction
-      security: [{bearerAuth: ["ledger:transactions:read"]}]
+      security: [{bearerAuth: ["kura:transactions:read"]}]
       summary: Get a transaction
       description: |
         `version` starts at 1 and grows by one with each reversal, so `min_version` can wait for a
@@ -1597,13 +1597,13 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/transactions/{transaction_id}/reversal:
+  /kura/v1/transactions/{transaction_id}/reversal:
     parameters:
       - $ref: "#/components/parameters/TransactionId"
     post:
       tags: [transactions]
       operationId: reverseTransaction
-      security: [{bearerAuth: ["ledger:transactions:write"]}]
+      security: [{bearerAuth: ["kura:transactions:write"]}]
       summary: Reverse a transaction
       description: |
         Posts a new transaction, `type: reversal`, linked to the original through
@@ -1691,11 +1691,11 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/holds:
+  /kura/v1/holds:
     post:
       tags: [holds]
       operationId: createHold
-      security: [{bearerAuth: ["ledger:holds:write"]}]
+      security: [{bearerAuth: ["kura:holds:write"]}]
       summary: Reserve an amount of an account
       description: |
         Moves the amount from `available` to `on_hold`. The hold starts `pending`. With
@@ -1752,7 +1752,7 @@ paths:
     get:
       tags: [holds]
       operationId: listHolds
-      security: [{bearerAuth: ["ledger:holds:read"]}]
+      security: [{bearerAuth: ["kura:holds:read"]}]
       summary: List holds
       description: |
         Newest first, filtered by `account_id`, `status` and `external_id`. A hold the system
@@ -1789,13 +1789,13 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/holds/{hold_id}:
+  /kura/v1/holds/{hold_id}:
     parameters:
       - $ref: "#/components/parameters/HoldId"
     get:
       tags: [holds]
       operationId: getHold
-      security: [{bearerAuth: ["ledger:holds:read"]}]
+      security: [{bearerAuth: ["kura:holds:read"]}]
       summary: Get a hold
       description: |
         A canceled hold carries `cancel_reason`: `requested` when canceled through cancelHold,
@@ -1826,13 +1826,13 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/holds/{hold_id}/commit:
+  /kura/v1/holds/{hold_id}/commit:
     parameters:
       - $ref: "#/components/parameters/HoldId"
     post:
       tags: [holds]
       operationId: commitHold
-      security: [{bearerAuth: ["ledger:holds:write"]}]
+      security: [{bearerAuth: ["kura:holds:write"]}]
       summary: Commit a hold into a transaction
       description: |
         Posts a balanced transaction and settles the hold. Every leg in the direction that
@@ -1939,13 +1939,13 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/holds/{hold_id}/cancel:
+  /kura/v1/holds/{hold_id}/cancel:
     parameters:
       - $ref: "#/components/parameters/HoldId"
     post:
       tags: [holds]
       operationId: cancelHold
-      security: [{bearerAuth: ["ledger:holds:write"]}]
+      security: [{bearerAuth: ["kura:holds:write"]}]
       summary: Cancel a hold
       description: Returns the held amount to `available`. No entry is posted.
       x-kumi-surface: write
@@ -1982,11 +1982,11 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/scheduled-transactions:
+  /kura/v1/scheduled-transactions:
     post:
       tags: [transactions]
       operationId: createScheduledTransaction
-      security: [{bearerAuth: ["ledger:transactions:write"]}]
+      security: [{bearerAuth: ["kura:transactions:write"]}]
       summary: Schedule a transaction for a future time
       description: |
         Records a transaction to be posted at `execute_at`, which must be in the future and at
@@ -2076,7 +2076,7 @@ paths:
     get:
       tags: [transactions]
       operationId: listScheduledTransactions
-      security: [{bearerAuth: ["ledger:transactions:read"]}]
+      security: [{bearerAuth: ["kura:transactions:read"]}]
       summary: List scheduled transactions
       description: |
         Newest first, filtered by `ledger_id`, `status` and `external_id`. Page with `limit` and
@@ -2110,13 +2110,13 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/scheduled-transactions/{scheduled_transaction_id}:
+  /kura/v1/scheduled-transactions/{scheduled_transaction_id}:
     parameters:
       - $ref: "#/components/parameters/ScheduledTransactionId"
     get:
       tags: [transactions]
       operationId: getScheduledTransaction
-      security: [{bearerAuth: ["ledger:transactions:read"]}]
+      security: [{bearerAuth: ["kura:transactions:read"]}]
       summary: Get a scheduled transaction
       description: |
         `version` starts at 1 and grows by one when the scheduled transaction is posted, fails or
@@ -2146,13 +2146,13 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/scheduled-transactions/{scheduled_transaction_id}/cancel:
+  /kura/v1/scheduled-transactions/{scheduled_transaction_id}/cancel:
     parameters:
       - $ref: "#/components/parameters/ScheduledTransactionId"
     post:
       tags: [transactions]
       operationId: cancelScheduledTransaction
-      security: [{bearerAuth: ["ledger:transactions:write"]}]
+      security: [{bearerAuth: ["kura:transactions:write"]}]
       summary: Cancel a scheduled transaction
       description: |
         Only a `scheduled` transaction can be canceled; it becomes `canceled` and is never posted.
@@ -2191,13 +2191,13 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/ledgers/{ledger_id}/closes:
+  /kura/v1/ledgers/{ledger_id}/closes:
     parameters:
       - $ref: "#/components/parameters/LedgerId"
     get:
       tags: [closes]
       operationId: listDailyCloses
-      security: [{bearerAuth: ["ledger:statements:read"]}]
+      security: [{bearerAuth: ["kura:statements:read"]}]
       summary: List the daily closes of a ledger
       description: |
         Newest day first. Every day of the ledger is closed, from the day it was created, a few
@@ -2236,14 +2236,14 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/ledgers/{ledger_id}/closes/{day}:
+  /kura/v1/ledgers/{ledger_id}/closes/{day}:
     parameters:
       - $ref: "#/components/parameters/LedgerId"
       - $ref: "#/components/parameters/DayPath"
     get:
       tags: [closes]
       operationId: getDailyClose
-      security: [{bearerAuth: ["ledger:statements:read"]}]
+      security: [{bearerAuth: ["kura:statements:read"]}]
       summary: Get the close of one day of a ledger
       description: |
         The close of `day` (`YYYY-MM-DD`) in the ledger's `timezone`, covering every transaction
@@ -2278,14 +2278,14 @@ paths:
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
-  /ledger/v1/ledgers/{ledger_id}/closes/{day}/balances:
+  /kura/v1/ledgers/{ledger_id}/closes/{day}/balances:
     parameters:
       - $ref: "#/components/parameters/LedgerId"
       - $ref: "#/components/parameters/DayPath"
     get:
       tags: [closes]
       operationId: listDailyCloseBalances
-      security: [{bearerAuth: ["ledger:statements:read"]}]
+      security: [{bearerAuth: ["kura:statements:read"]}]
       summary: List the balances that moved on a closed day
       description: |
         One item per (account, asset, balance_key) balance with any change on the day: where it
@@ -2660,7 +2660,7 @@ components:
     HoldCancelReason:
       type: string
       enum: [requested, expired]
-      description: "`requested`: canceled by `POST /ledger/v1/holds/{hold_id}/cancel`. `expired`: canceled by the system at `expires_at`."
+      description: "`requested`: canceled by `POST /kura/v1/holds/{hold_id}/cancel`. `expired`: canceled by the system at `expires_at`."
     AccountStatus:
       type: string
       enum: [active, blocked, closed]

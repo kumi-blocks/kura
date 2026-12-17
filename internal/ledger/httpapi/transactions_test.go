@@ -37,7 +37,7 @@ func postTransaction(t *testing.T, creator *fakeCreator, key, body string) *http
 		*TransactionRoutes
 		httpkit.NotServed
 	}{TransactionRoutes: NewTransactionRoutes(logger, creator, nil)})
-	req := httptest.NewRequest(http.MethodPost, "/ledger/v1/transactions", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/kura/v1/transactions", strings.NewReader(body))
 	if key != "" {
 		req.Header.Set("Idempotency-Key", key)
 	}
