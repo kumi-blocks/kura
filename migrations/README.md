@@ -2,7 +2,7 @@
 
 [goose](https://github.com/pressly/goose), SQL versionado e embutido no binário (`embed.go`). Lint com [Squawk](https://github.com/sbdchd/squawk). A regra completa está no ADR-0005 e a escolha das ferramentas no ADR-0008.
 
-`catalog/` vai para o schema `<base>_catalog`, `ledger/` para `<base>_ledger` e `read/` (modelo de leitura, KUM-27) para `<base>_read`, nessa ordem. Cada schema tem a sua `goose_db_version`.
+Com `<base>` = `DATABASE_SCHEMA` (padrão `kura`), `catalog/` vai para o schema `<base>_catalog`, `ledger/` para `<base>_ledger` e `read/` (modelo de leitura, KUM-27) para `<base>_read`, nessa ordem. Cada schema tem a sua `goose_db_version`.
 
 ## Expand/contract
 
@@ -39,7 +39,7 @@ O Squawk não aceita texto depois do nome da regra, e o ignore vale só para a l
 ## Aplicar
 
 ```bash
-DATABASE_URL='postgres://...' DATABASE_APP_ROLE=kura_app TENANCY_TENANTS='<uuid>=tenant_a,<uuid>=tenant_b' go run ./cmd/core-kura migrate up
+DATABASE_URL='postgres://...' DATABASE_APP_ROLE=kura_app DATABASE_SCHEMA=kura go run ./cmd/core-kura migrate up
 ```
 
 `migrate status` lista cada migração por schema, com o estado e a data de aplicação.

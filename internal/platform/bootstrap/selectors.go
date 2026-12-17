@@ -6,15 +6,14 @@ import (
 )
 
 const (
-	surfaceWrite      = "write"
-	surfaceQuery      = "query"
-	workerRelay       = "relay"
-	workerProjector   = "projector"
-	workerPartitions  = "partitions"
-	workerProvisioner = "provisioner"
-	workerHolds       = "holds"
-	workerScheduler   = "scheduler"
-	workerClosing     = "closing"
+	surfaceWrite     = "write"
+	surfaceQuery     = "query"
+	workerRelay      = "relay"
+	workerProjector  = "projector"
+	workerPartitions = "partitions"
+	workerHolds      = "holds"
+	workerScheduler  = "scheduler"
+	workerClosing    = "closing"
 )
 
 // Surfaces says which routes the API exposes (KURA_API_SURFACES, ADR-0004).
@@ -25,13 +24,12 @@ type Surfaces struct {
 
 // Workers says which loops the worker runs (KURA_WORKERS, ADR-0004).
 type Workers struct {
-	Relay       bool
-	Projector   bool
-	Partitions  bool
-	Provisioner bool
-	Holds       bool
-	Scheduler   bool
-	Closing     bool
+	Relay      bool
+	Projector  bool
+	Partitions bool
+	Holds      bool
+	Scheduler  bool
+	Closing    bool
 }
 
 func ParseSurfaces(values []string) (Surfaces, error) {
@@ -55,19 +53,18 @@ func ParseSurfaces(values []string) (Surfaces, error) {
 func ParseWorkers(values []string) (Workers, error) {
 	var w Workers
 	flags := map[string]*bool{
-		workerRelay:       &w.Relay,
-		workerProjector:   &w.Projector,
-		workerPartitions:  &w.Partitions,
-		workerProvisioner: &w.Provisioner,
-		workerHolds:       &w.Holds,
-		workerScheduler:   &w.Scheduler,
-		workerClosing:     &w.Closing,
+		workerRelay:      &w.Relay,
+		workerProjector:  &w.Projector,
+		workerPartitions: &w.Partitions,
+		workerHolds:      &w.Holds,
+		workerScheduler:  &w.Scheduler,
+		workerClosing:    &w.Closing,
 	}
 	named := false
 	for _, value := range values {
 		flag, ok := flags[strings.TrimSpace(value)]
 		if !ok {
-			return Workers{}, fmt.Errorf("invalid KURA_WORKERS value %q, expected a list of relay, projector, partitions, provisioner, holds, scheduler and closing", value)
+			return Workers{}, fmt.Errorf("invalid KURA_WORKERS value %q, expected a list of relay, projector, partitions, holds, scheduler and closing", value)
 		}
 		*flag = true
 		named = true

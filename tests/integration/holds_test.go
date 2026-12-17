@@ -36,13 +36,13 @@ type holdAPI struct {
 func newHoldAPI(t *testing.T) *holdAPI {
 	t.Helper()
 	api := newTransactionAPI(t)
-	resolver := sharedTenants.Resolver
+	resolver := sharedGate
 	pool, err := pgxpool.New(context.Background(), shared.appURL)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	db := postgres.NewDB(pool, postgres.WithSchemaSuffixes("ledger", "catalog"))
+	db := postgres.NewDB(pool, postgres.WithSchema(productSchema, "ledger", "catalog"))
 	logger := slog.New(slog.DiscardHandler)
 	store := bootstrap.NewPostingStore(db)
 	c := clock.System()
@@ -99,7 +99,7 @@ func (h *holdAPI) placeHold(extra string) apitypes.Hold {
 
 func (h *holdAPI) readBalance(account ids.UUID) (posted, onHold, version int64) {
 	h.t.Helper()
-	tx := beginScoped(h.t, connect(h.t, shared.appURL), tenantSchemaB, h.tenant.ID.String())
+	tx := beginScoped(h.t, connect(h.t, shared.appURL), productSchema, h.tenant.ID.String())
 	err := tx.QueryRow(context.Background(), `SELECT posted, on_hold, version FROM balances WHERE account_id = $1 AND asset_code = 'BRL' AND balance_key = 'default'`, account).
 		Scan(&posted, &onHold, &version)
 	if err != nil {
@@ -110,7 +110,7 @@ func (h *holdAPI) readBalance(account ids.UUID) (posted, onHold, version int64) 
 
 func (h *holdAPI) listOutbox(aggregateID string) []string {
 	h.t.Helper()
-	tx := beginScoped(h.t, connect(h.t, shared.appURL), tenantSchemaB, h.tenant.ID.String())
+	tx := beginScoped(h.t, connect(h.t, shared.appURL), productSchema, h.tenant.ID.String())
 	rows, err := tx.Query(context.Background(), `SELECT event_type || ' ' || topic || ' v' || aggregate_version FROM outbox WHERE aggregate_id = $1 ORDER BY aggregate_version`, aggregateID)
 	if err != nil {
 		h.t.Fatal(err)

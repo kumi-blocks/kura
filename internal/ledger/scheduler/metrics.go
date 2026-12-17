@@ -48,18 +48,18 @@ func NewMetricRecorder(provider metric.MeterProvider) (*MetricRecorder, error) {
 	return &MetricRecorder{executed: executed, overdue: overdue, lastSuccess: lastSuccess}, nil
 }
 
-func (r *MetricRecorder) RecordExecuted(ctx context.Context, schema, outcome string, count int) {
-	r.executed.Add(ctx, int64(count), metric.WithAttributes(attribute.String("db_schema", schema), attribute.String("outcome", outcome)))
+func (r *MetricRecorder) RecordExecuted(ctx context.Context, tenantID, outcome string, count int) {
+	r.executed.Add(ctx, int64(count), metric.WithAttributes(attribute.String("tenant_id", tenantID), attribute.String("outcome", outcome)))
 }
 
-func (r *MetricRecorder) RecordOverdue(ctx context.Context, schema string, overdue time.Duration) {
-	r.overdue.Record(ctx, overdue.Seconds(), withSchema(schema))
+func (r *MetricRecorder) RecordOverdue(ctx context.Context, tenantID string, overdue time.Duration) {
+	r.overdue.Record(ctx, overdue.Seconds(), withTenant(tenantID))
 }
 
-func (r *MetricRecorder) RecordSuccess(ctx context.Context, schema string, at time.Time) {
-	r.lastSuccess.Record(ctx, at.Unix(), withSchema(schema))
+func (r *MetricRecorder) RecordSuccess(ctx context.Context, tenantID string, at time.Time) {
+	r.lastSuccess.Record(ctx, at.Unix(), withTenant(tenantID))
 }
 
-func withSchema(schema string) metric.MeasurementOption {
-	return metric.WithAttributes(attribute.String("db_schema", schema))
+func withTenant(tenantID string) metric.MeasurementOption {
+	return metric.WithAttributes(attribute.String("tenant_id", tenantID))
 }

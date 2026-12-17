@@ -48,9 +48,9 @@ func newFeeAPI(t *testing.T) *feeAPI {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	db := postgres.NewDB(pool, postgres.WithSchemaSuffixes("ledger", "catalog", "holders"))
+	db := postgres.NewDB(pool, postgres.WithSchema(productSchema, "ledger", "catalog", "holders"))
 	logger := slog.New(slog.DiscardHandler)
-	api.router = newRouter(t, sharedTenants.Resolver,
+	api.router = newRouter(t, sharedGate,
 		bootstrap.NewCatalogRoutes(db, activeLicense{}, logger),
 		bootstrap.NewHolderRoutes(db, logger),
 		bootstrap.NewTransactionRoutes(db, logger),

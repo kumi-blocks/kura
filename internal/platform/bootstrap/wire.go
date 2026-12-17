@@ -16,10 +16,12 @@ import (
 	"github.com/kumi-blocks/libs/kumi-runtime/go/app"
 	"github.com/kumi-blocks/libs/kumi-runtime/go/config"
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
+	tenantregistry "github.com/kumi-blocks/libs/kumi-tenancy/go/registry"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	"github.com/kumi-blocks/kura/internal/platform/httpkit"
+	"github.com/kumi-blocks/kura/internal/platform/migrate"
 )
 
 const (
@@ -52,6 +54,9 @@ func Run(ctx context.Context, version string, opts ...RunOption) error {
 	if err != nil {
 		return err
 	}
+	if err = migrate.ValidateSchema(cfg.Schema); err != nil {
+		return err
+	}
 	sel, err := parseSelection(cfg, a.RunMode().RunsAPI(), a.RunMode().RunsWorker())
 	if err != nil {
 		return err
@@ -63,11 +68,8 @@ func Run(ctx context.Context, version string, opts ...RunOption) error {
 	if err = addLicenseCheck(a, cfg.License, checker); err != nil {
 		return err
 	}
-	resolver, err := buildResolver(cfg, a.Logger())
+	tenants, err := addTenantRegistry(a, cfg)
 	if err != nil {
-		return err
-	}
-	if err = addTenantWatcher(a, cfg, resolver); err != nil {
 		return err
 	}
 	dbs, err := openDatabases(ctx, a, cfg, sel.usesWriteDB(), sel.usesReadDB())
@@ -81,7 +83,7 @@ func Run(ctx context.Context, version string, opts ...RunOption) error {
 		}
 	}
 	defer dbs.close()
-	closeComponents, err := addComponents(a, cfg, resolver, dbs, sel, checker)
+	closeComponents, err := addComponents(a, cfg, tenants, dbs, sel, checker)
 	if err != nil {
 		return err
 	}
@@ -114,10 +116,10 @@ func parseSelection(cfg Config, api, worker bool) (selection, error) {
 	return selection{api: api, worker: worker, surfaces: surfaces, workers: workers}, err
 }
 
-func addComponents(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases, sel selection, checker *license.Checker) (func(), error) {
+func addComponents(a *app.App, cfg Config, tenants *tenantregistry.Registry, dbs databases, sel selection, checker *license.Checker) (func(), error) {
 	closeAPI := func() {}
 	if sel.api {
-		closer, err := addAPI(a, cfg, resolver, dbs, sel.surfaces, checker)
+		closer, err := addAPI(a, cfg, tenants, dbs, sel.surfaces, checker)
 		if err != nil {
 			return nil, err
 		}
@@ -126,7 +128,7 @@ func addComponents(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databa
 	if !sel.worker {
 		return closeAPI, nil
 	}
-	closeWorkers, err := addWorkers(a, cfg, resolver, dbs, sel.workers)
+	closeWorkers, err := addWorkers(a, cfg, tenants, dbs, sel.workers)
 	if err != nil {
 		closeAPI()
 		return nil, err
@@ -169,7 +171,7 @@ func (d *databases) openJobs(ctx context.Context, a *app.App, cfg Config) error 
 	}
 	d.pools = append(d.pools, pool)
 	a.AddReadinessCheck("postgres-jobs", postgres.NewReadinessCheck(pool))
-	d.jobs = postgres.NewDB(pool, postgres.WithSchemaSuffixes("ledger", "catalog", holdersSchemaSuffix))
+	d.jobs = postgres.NewDB(pool, postgres.WithSchema(cfg.Schema, "ledger", "catalog", holdersSchemaSuffix))
 	return nil
 }
 
@@ -192,7 +194,7 @@ func openDatabases(ctx context.Context, a *app.App, cfg Config, needsWrite, need
 		writePool = pool
 		dbs.pools = append(dbs.pools, pool)
 		a.AddReadinessCheck("postgres", postgres.NewReadinessCheck(pool))
-		dbs.write = postgres.NewDB(pool, postgres.WithSchemaSuffixes("ledger", "catalog", holdersSchemaSuffix))
+		dbs.write = postgres.NewDB(pool, postgres.WithSchema(cfg.Schema, "ledger", "catalog", holdersSchemaSuffix))
 	}
 	if !needsRead {
 		return dbs, nil
@@ -210,7 +212,7 @@ func openDatabases(ctx context.Context, a *app.App, cfg Config, needsWrite, need
 		dbs.pools = append(dbs.pools, pool)
 		a.AddReadinessCheck("postgres-read", postgres.NewReadinessCheck(pool))
 	}
-	dbs.read = postgres.NewDB(readPool, postgres.WithSchemaSuffixes(readSchemaSuffix))
+	dbs.read = postgres.NewDB(readPool, postgres.WithSchema(cfg.Schema, readSchemaSuffix))
 	return dbs, nil
 }
 
@@ -218,7 +220,7 @@ func sharesWritePool(cfg Config) bool {
 	return cfg.ReadDatabaseURL == "" || cfg.ReadDatabaseURL == cfg.Database.URL
 }
 
-func addAPI(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases, surfaces Surfaces, checker *license.Checker) (func(), error) {
+func addAPI(a *app.App, cfg Config, tenants *tenantregistry.Registry, dbs databases, surfaces Surfaces, checker *license.Checker) (func(), error) {
 	docsMode, err := httpkit.ParseDocsMode(cfg.APIDocsMode)
 	if err != nil {
 		return nil, err
@@ -227,7 +229,7 @@ func addAPI(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases, su
 	if err != nil {
 		return nil, err
 	}
-	admitted, err := addTenantAdmission(a, cfg, resolver)
+	gate, err := tenantregistry.NewGate(tenants, tenantProduct)
 	if err != nil {
 		return nil, err
 	}
@@ -254,7 +256,7 @@ func addAPI(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases, su
 		return nil, err
 	}
 	router, err := NewAPIRouter(APIRouterConfig{
-		Routes: routes, Verifier: verifier, Proofs: proofs, Resolver: admitted, RateLimit: rateLimit, DocsMode: docsMode, Logger: a.Logger(),
+		Routes: routes, Verifier: verifier, Proofs: proofs, Resolver: gate, RateLimit: rateLimit, DocsMode: docsMode, Logger: a.Logger(),
 	})
 	if err != nil {
 		closeLimiter()
@@ -264,11 +266,11 @@ func addAPI(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases, su
 	return closeLimiter, nil
 }
 
-func addWorkers(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases, workers Workers) (func(), error) {
-	if (workers.Relay || workers.Projector || workers.Provisioner) && len(cfg.KafkaBrokers) == 0 {
-		return nil, errors.New("KAFKA_BROKERS is required to run the relay, projector and provisioner workers")
+func addWorkers(a *app.App, cfg Config, tenants *tenantregistry.Registry, dbs databases, workers Workers) (func(), error) {
+	if (workers.Relay || workers.Projector) && len(cfg.KafkaBrokers) == 0 {
+		return nil, errors.New("KAFKA_BROKERS is required to run the relay and projector workers")
 	}
-	if err := addDatabaseWorkers(a, cfg, dbs, workers); err != nil {
+	if err := addDatabaseWorkers(a, cfg, tenants, dbs, workers); err != nil {
 		return nil, err
 	}
 	closeAll := func() {}
@@ -278,19 +280,10 @@ func addWorkers(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases
 			return nil, err
 		}
 		closeAll = producer.Close
-		if err := addOutboxRelays(a, cfg, dbs.write, producer); err != nil {
-			producer.Close()
-			return nil, err
-		}
-	}
-	if workers.Provisioner {
-		if err := addProvisioner(a, cfg); err != nil {
-			closeAll()
-			return nil, err
-		}
+		a.AddWorker(newRelaySupervisor(tenants, dbs.write, producer, cfg.TenantScanInterval, a.Logger()))
 	}
 	if workers.Projector {
-		projector, err := NewProjectorConsumer(dbs.read, cfg.KafkaBrokers, cfg.KafkaGroupSuffix, resolver, a.Logger())
+		projector, err := NewProjectorConsumer(dbs.read, cfg.KafkaBrokers, cfg.KafkaGroupSuffix, tenancy.IDResolver{}, a.Logger())
 		if err != nil {
 			closeAll()
 			return nil, err
@@ -301,24 +294,24 @@ func addWorkers(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases
 }
 
 // addDatabaseWorkers adds the workers that only talk to Postgres.
-func addDatabaseWorkers(a *app.App, cfg Config, dbs databases, workers Workers) error {
+func addDatabaseWorkers(a *app.App, cfg Config, tenants tenantLister, dbs databases, workers Workers) error {
 	if workers.Partitions {
 		if err := addPartitionMaintainer(a, cfg); err != nil {
 			return err
 		}
 	}
 	if workers.Holds {
-		if err := addHoldExpiry(a, cfg, dbs.jobs); err != nil {
+		if err := addHoldExpiry(a, cfg, tenants, dbs.jobs); err != nil {
 			return err
 		}
 	}
 	if workers.Scheduler {
-		if err := addScheduler(a, cfg, dbs.jobs); err != nil {
+		if err := addScheduler(a, cfg, tenants, dbs.jobs); err != nil {
 			return err
 		}
 	}
 	if workers.Closing {
-		if err := addDailyCloses(a, cfg, dbs.jobs); err != nil {
+		if err := addDailyCloses(a, cfg, tenants, dbs.jobs); err != nil {
 			return err
 		}
 	}
@@ -386,13 +379,4 @@ func newProducer(cfg Config) (*kgo.Client, error) {
 		return nil, fmt.Errorf("create kafka producer: %w", err)
 	}
 	return producer, nil
-}
-
-func addOutboxRelays(a *app.App, cfg Config, db *postgres.DB, producer relay.Producer) error {
-	tenants, err := buildRegistry(cfg, cfg.Database.URL)
-	if err != nil {
-		return err
-	}
-	a.AddWorker(newRelaySupervisor(tenants, db, producer, cfg.TenantScanInterval, a.Logger()))
-	return nil
 }

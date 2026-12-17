@@ -20,8 +20,8 @@ SELECT $1, tenant_id, ledger_id, id, 'BRL', 'default', 10, 1, 'ext-shared' FROM 
 
 func TestTenantsInOneSchemaCanShareAnExternalID(t *testing.T) {
 	ctx := context.Background()
-	for _, tenantID := range []string{seedTenant(t, shared, tenantSchemaA), seedTenant(t, shared, tenantSchemaA)} {
-		tx := beginScoped(t, connect(t, shared.appURL), tenantSchemaA, tenantID)
+	for _, tenantID := range []string{seedTenant(t), seedTenant(t)} {
+		tx := beginScoped(t, connect(t, shared.appURL), productSchema, tenantID)
 		if _, err := tx.Exec(ctx, insertAccountWithExternalID, ids.NewV7().String(), "shared-ext"); err != nil {
 			t.Fatalf("tenant %s account: %v", tenantID, err)
 		}
@@ -36,7 +36,7 @@ func TestTenantsInOneSchemaCanShareAnExternalID(t *testing.T) {
 
 func TestExternalIDStaysUniqueInsideATenant(t *testing.T) {
 	ctx := context.Background()
-	tenantID := seedTenant(t, shared, tenantSchemaA)
+	tenantID := seedTenant(t)
 	conn := connect(t, shared.appURL)
 	for _, tc := range []struct {
 		constraint string
@@ -46,7 +46,7 @@ func TestExternalIDStaysUniqueInsideATenant(t *testing.T) {
 		{"accounts_external_idx", insertAccountWithExternalID, func() []any { return []any{ids.NewV7().String(), "ext-" + ids.NewV7().String()} }},
 		{"holds_external_idx", insertHoldWithExternalID, func() []any { return []any{ids.NewV7().String()} }},
 	} {
-		tx := beginScoped(t, conn, tenantSchemaA, tenantID)
+		tx := beginScoped(t, conn, productSchema, tenantID)
 		if _, err := tx.Exec(ctx, tc.insert, tc.args()...); err != nil {
 			t.Fatalf("%s first insert: %v", tc.constraint, err)
 		}

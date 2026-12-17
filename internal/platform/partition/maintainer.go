@@ -5,12 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
+	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
 )
 
 const (
@@ -29,8 +28,9 @@ type Recorder interface {
 }
 
 type Options struct {
-	DatabaseURL   string
-	Tenants       []tenancy.Tenant
+	DatabaseURL string
+	// Schema is the base of the product's schemas, shared by every tenant (ADR 21).
+	Schema        string
 	HorizonMonths int
 	Now           func() time.Time
 	Recorder      Recorder
@@ -46,16 +46,14 @@ type Result struct {
 }
 
 type Maintainer struct {
-	logger  *slog.Logger
-	opts    Options
-	config  *pgx.ConnConfig
-	bases   []string
-	tenants map[string][]string
+	logger *slog.Logger
+	opts   Options
+	config *pgx.ConnConfig
 }
 
 func New(logger *slog.Logger, opts Options) (*Maintainer, error) {
-	if len(opts.Tenants) == 0 {
-		return nil, errors.New("no tenant to keep partitions for")
+	if err := postgres.ValidateSchema(opts.Schema); err != nil {
+		return nil, err
 	}
 	if opts.HorizonMonths < 0 {
 		return nil, fmt.Errorf("partition horizon must not be negative, got %d months", opts.HorizonMonths)
@@ -67,19 +65,10 @@ func New(logger *slog.Logger, opts Options) (*Maintainer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
-	m := &Maintainer{logger: logger, opts: opts, config: config, tenants: map[string][]string{}}
-	for _, tenant := range opts.Tenants {
-		base := tenant.Resources.Schema
-		if _, ok := m.tenants[base]; !ok {
-			m.bases = append(m.bases, base)
-		}
-		m.tenants[base] = append(m.tenants[base], tenant.ID.String())
-	}
-	slices.Sort(m.bases)
-	return m, nil
+	return &Maintainer{logger: logger, opts: opts, config: config}, nil
 }
 
-// Ensure creates the monthly partitions missing from the current month up to the horizon in every tenant schema.
+// Ensure creates the monthly partitions missing from the current month up to the horizon in the product's schemas.
 // A table that fails does not stop the others; the errors come back joined.
 func (m *Maintainer) Ensure(ctx context.Context) ([]Result, error) {
 	conn, err := pgx.ConnectConfig(ctx, m.config.Copy())
@@ -90,21 +79,19 @@ func (m *Maintainer) Ensure(ctx context.Context) ([]Result, error) {
 	now := m.opts.Now()
 	var results []Result
 	var errs []error
-	for _, base := range m.bases {
-		for _, group := range Groups {
-			schema := base + "_" + group
-			parents, err := listMonthlyParents(ctx, conn, schema)
+	for _, group := range Groups {
+		schema := m.opts.Schema + "_" + group
+		parents, err := listMonthlyParents(ctx, conn, schema)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("list partitioned tables of %s: %w", schema, err))
+			continue
+		}
+		for _, parent := range parents {
+			result, err := m.ensureTable(ctx, conn, schema, parent, now)
 			if err != nil {
-				errs = append(errs, fmt.Errorf("list partitioned tables of %s: %w", schema, err))
-				continue
+				errs = append(errs, fmt.Errorf("ensure partitions of %s.%s: %w", schema, parent, err))
 			}
-			for _, parent := range parents {
-				result, err := m.ensureTable(ctx, conn, base, schema, parent, now)
-				if err != nil {
-					errs = append(errs, fmt.Errorf("ensure partitions of %s.%s: %w", schema, parent, err))
-				}
-				results = append(results, result)
-			}
+			results = append(results, result)
 		}
 	}
 	if len(errs) == 0 && m.opts.Recorder != nil {
@@ -113,7 +100,7 @@ func (m *Maintainer) Ensure(ctx context.Context) ([]Result, error) {
 	return results, errors.Join(errs...)
 }
 
-func (m *Maintainer) ensureTable(ctx context.Context, conn *pgx.Conn, base, schema, parent string, now time.Time) (Result, error) {
+func (m *Maintainer) ensureTable(ctx context.Context, conn *pgx.Conn, schema, parent string, now time.Time) (Result, error) {
 	result := Result{Schema: schema, Table: parent}
 	children, err := listChildren(ctx, conn, schema, parent)
 	if err != nil {
@@ -144,7 +131,7 @@ func (m *Maintainer) ensureTable(ctx context.Context, conn *pgx.Conn, base, sche
 	}
 	result.HorizonMonths = countHorizonMonths(children.months, now)
 	if children.defaultName != "" {
-		rows, err := countDefaultRows(ctx, conn, schema, children.defaultName, m.tenants[base])
+		rows, err := countDefaultRows(ctx, conn, schema, children.defaultName)
 		if err != nil {
 			return result, errors.Join(createErr, fmt.Errorf("count rows in %s: %w", children.defaultName, err))
 		}
@@ -209,22 +196,19 @@ func listChildren(ctx context.Context, conn *pgx.Conn, schema, parent string) (c
 	return found, err
 }
 
-// countDefaultRows counts tenant by tenant: FORCE RLS hides the rows from a table owner that is not a superuser.
-func countDefaultRows(ctx context.Context, conn *pgx.Conn, schema, table string, tenantIDs []string) (int64, error) {
-	var total int64
+// countDefaultRows reads the row count ANALYZE leaves in pg_class: FORCE RLS hides the rows of every tenant from a
+// table owner that is not a superuser, but ANALYZE reads them all. Past its sample size the count is an estimate.
+func countDefaultRows(ctx context.Context, conn *pgx.Conn, schema, table string) (int64, error) {
+	quoted := pgx.Identifier{schema, table}.Sanitize()
+	var rows int64
 	err := pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-		query := "SELECT count(*) FROM " + pgx.Identifier{schema, table}.Sanitize() + " WHERE tenant_id = $1::uuid"
-		for _, id := range tenantIDs {
-			if _, err := tx.Exec(ctx, "SELECT set_config('kumi.tenant_id', $1, true)", id); err != nil {
-				return err
-			}
-			var rows int64
-			if err := tx.QueryRow(ctx, query, id).Scan(&rows); err != nil {
-				return err
-			}
-			total += rows
+		if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '"+lockTimeout+"'"); err != nil {
+			return err
 		}
-		return nil
+		if _, err := tx.Exec(ctx, "ANALYZE "+quoted); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, "SELECT greatest(reltuples, 0)::bigint FROM pg_class WHERE oid = $1::regclass", quoted).Scan(&rows)
 	})
-	return total, err
+	return rows, err
 }

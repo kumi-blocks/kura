@@ -37,9 +37,9 @@ func newHoldRouteAPI(t *testing.T) *holdRouteAPI {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	db := postgres.NewDB(pool, postgres.WithSchemaSuffixes("ledger", "catalog"))
+	db := postgres.NewDB(pool, postgres.WithSchema(productSchema, "ledger", "catalog"))
 	logger := slog.New(slog.DiscardHandler)
-	api.router = newRouter(t, sharedTenants.Resolver,
+	api.router = newRouter(t, sharedGate,
 		bootstrap.NewCatalogRoutes(db, activeLicense{}, logger),
 		bootstrap.NewTransactionRoutes(db, logger),
 		bootstrap.NewHoldRoutes(db, logger),
@@ -88,7 +88,7 @@ func (h *holdRouteAPI) createRoute(code string, legs ...apitypes.RouteLeg) {
 
 func (h *holdRouteAPI) readBalance(account apitypes.Id) (posted, onHold int64) {
 	h.t.Helper()
-	tx := beginScoped(h.t, connect(h.t, shared.appURL), tenantSchemaA, h.tenant.ID.String())
+	tx := beginScoped(h.t, connect(h.t, shared.appURL), productSchema, h.tenant.ID.String())
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	err := tx.QueryRow(context.Background(), `SELECT COALESCE(sum(posted), 0), COALESCE(sum(on_hold), 0) FROM balances WHERE account_id = $1 AND asset_code = 'BRL' AND balance_key = 'default'`, account).
 		Scan(&posted, &onHold)

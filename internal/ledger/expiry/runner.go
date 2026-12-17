@@ -41,10 +41,10 @@ func NewRunner(opts Options) (*Runner, error) {
 // ExpireTenant expires the due holds of tenant, at most one batch per call.
 func (r *Runner) ExpireTenant(ctx context.Context, tenant tenancy.Tenant) error {
 	ctx = tenancy.WithTenant(ctx, tenant)
-	schema := tenant.Resources.Schema
+	tenantID := tenant.ID.String()
 	out, err := r.expire.Execute(ctx, command.ExpireHoldsInput{Limit: r.batch})
 	if len(out.Expired) > 0 {
-		r.recorder.RecordExpired(ctx, schema, len(out.Expired))
+		r.recorder.RecordExpired(ctx, tenantID, len(out.Expired))
 		r.logger.InfoContext(ctx, "holds expired", "tenant_id", tenant.ID.String(), "count", len(out.Expired))
 	}
 	for holdID, holdErr := range out.Failed {
@@ -53,9 +53,9 @@ func (r *Runner) ExpireTenant(ctx context.Context, tenant tenancy.Tenant) error 
 	if err != nil {
 		return err
 	}
-	r.recorder.RecordOverdue(ctx, schema, out.Overdue)
+	r.recorder.RecordOverdue(ctx, tenantID, out.Overdue)
 	if len(out.Failed) == 0 {
-		r.recorder.RecordSuccess(ctx, schema, r.clock.Now())
+		r.recorder.RecordSuccess(ctx, tenantID, r.clock.Now())
 	}
 	return nil
 }

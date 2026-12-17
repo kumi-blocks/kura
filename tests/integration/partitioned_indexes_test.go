@@ -38,44 +38,42 @@ const partitionedIndexState = `
 
 func TestPartitionedTablesHaveTenantUniquesAndCreatedAtBrin(t *testing.T) {
 	conn := connect(t, shared.adminURL)
-	for _, base := range []string{tenantSchemaA, tenantSchemaB} {
-		schema := migrate.BuildSchemaName(base, "ledger")
-		want := []string{
-			"entries:entries_created_at_brin_idx:brin:false:true:created_at:true",
-			"entries:entries_tenant_transaction_seq_idx:btree:true:true:tenant_id:true",
-			"operations:operations_created_at_brin_idx:brin:false:true:created_at:true",
-			"operations:operations_tenant_balance_version_idx:btree:true:true:tenant_id:true",
-			"transactions:transactions_created_at_brin_idx:brin:false:true:created_at:true",
-		}
-		if got := queryStrings(t, conn, partitionedIndexState, schema); !slices.Equal(got, want) {
-			t.Errorf("%s: want indexes\n%v\ngot\n%v", schema, want, got)
-		}
-		columns := queryStrings(t, conn, `
-			SELECT i.relname || ':' || string_agg(a.attname, ',' ORDER BY k.n)
-			FROM pg_index x
-			JOIN pg_class i ON i.oid = x.indexrelid
-			CROSS JOIN LATERAL unnest(x.indkey) WITH ORDINALITY AS k (attnum, n)
-			JOIN pg_attribute a ON a.attrelid = x.indrelid AND a.attnum = k.attnum
-			WHERE i.relnamespace = $1::regnamespace AND i.relname IN ('entries_tenant_transaction_seq_idx', 'operations_tenant_balance_version_idx')
-			GROUP BY i.relname ORDER BY 1`, schema)
-		if want := []string{
-			"entries_tenant_transaction_seq_idx:tenant_id,transaction_id,seq,created_at",
-			"operations_tenant_balance_version_idx:tenant_id,account_id,asset_code,balance_key,balance_version,created_at",
-		}; !slices.Equal(columns, want) {
-			t.Errorf("%s: want unique columns %v, got %v", schema, want, columns)
-		}
-		if got := queryStrings(t, conn, `
-			SELECT i.relname::text FROM pg_class i JOIN pg_am am ON am.oid = i.relam
-			WHERE i.relnamespace = $1::regnamespace AND am.amname = 'brin'
-			  AND NOT i.reloptions @> ARRAY['pages_per_range=32', 'autosummarize=on']`, schema); len(got) != 0 {
-			t.Errorf("%s: want every created_at BRIN autosummarized with 32 pages per range, got %v", schema, got)
-		}
-		if got := queryStrings(t, conn, `
-			SELECT conname::text FROM pg_constraint
-			WHERE connamespace = $1::regnamespace AND contype = 'u' AND conrelid IN ($2::regclass, $3::regclass)`,
-			schema, schema+".entries", schema+".operations"); len(got) != 0 {
-			t.Errorf("%s: want the uniques without tenant dropped, got %v", schema, got)
-		}
+	schema := migrate.BuildSchemaName(productSchema, "ledger")
+	want := []string{
+		"entries:entries_created_at_brin_idx:brin:false:true:created_at:true",
+		"entries:entries_tenant_transaction_seq_idx:btree:true:true:tenant_id:true",
+		"operations:operations_created_at_brin_idx:brin:false:true:created_at:true",
+		"operations:operations_tenant_balance_version_idx:btree:true:true:tenant_id:true",
+		"transactions:transactions_created_at_brin_idx:brin:false:true:created_at:true",
+	}
+	if got := queryStrings(t, conn, partitionedIndexState, schema); !slices.Equal(got, want) {
+		t.Errorf("%s: want indexes\n%v\ngot\n%v", schema, want, got)
+	}
+	columns := queryStrings(t, conn, `
+		SELECT i.relname || ':' || string_agg(a.attname, ',' ORDER BY k.n)
+		FROM pg_index x
+		JOIN pg_class i ON i.oid = x.indexrelid
+		CROSS JOIN LATERAL unnest(x.indkey) WITH ORDINALITY AS k (attnum, n)
+		JOIN pg_attribute a ON a.attrelid = x.indrelid AND a.attnum = k.attnum
+		WHERE i.relnamespace = $1::regnamespace AND i.relname IN ('entries_tenant_transaction_seq_idx', 'operations_tenant_balance_version_idx')
+		GROUP BY i.relname ORDER BY 1`, schema)
+	if want := []string{
+		"entries_tenant_transaction_seq_idx:tenant_id,transaction_id,seq,created_at",
+		"operations_tenant_balance_version_idx:tenant_id,account_id,asset_code,balance_key,balance_version,created_at",
+	}; !slices.Equal(columns, want) {
+		t.Errorf("%s: want unique columns %v, got %v", schema, want, columns)
+	}
+	if got := queryStrings(t, conn, `
+		SELECT i.relname::text FROM pg_class i JOIN pg_am am ON am.oid = i.relam
+		WHERE i.relnamespace = $1::regnamespace AND am.amname = 'brin'
+		  AND NOT i.reloptions @> ARRAY['pages_per_range=32', 'autosummarize=on']`, schema); len(got) != 0 {
+		t.Errorf("%s: want every created_at BRIN autosummarized with 32 pages per range, got %v", schema, got)
+	}
+	if got := queryStrings(t, conn, `
+		SELECT conname::text FROM pg_constraint
+		WHERE connamespace = $1::regnamespace AND contype = 'u' AND conrelid IN ($2::regclass, $3::regclass)`,
+		schema, schema+".entries", schema+".operations"); len(got) != 0 {
+		t.Errorf("%s: want the uniques without tenant dropped, got %v", schema, got)
 	}
 }
 
@@ -171,15 +169,11 @@ func readScratchIndexes(t *testing.T, db *sql.DB) []string {
 
 func TestDailyCloseReadsTheDayThroughTheCreatedAtBrin(t *testing.T) {
 	ctx := context.Background()
-	tenants, err := tenanttest.NewSingle(singleSchema)
+	db, err := createMigratedDatabase(ctx, "kura_daily_close_brin", productSchema)
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := createMigratedDatabase(ctx, "kura_daily_close_brin", tenants)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tenant := tenants.ListTenants()[0]
+	tenant := tenanttest.NewTenant()
 	ledger := ids.NewV7()
 	seedMonthOfMovement(t, db.adminURL, tenant.ID, ledger)
 
@@ -188,7 +182,7 @@ func TestDailyCloseReadsTheDayThroughTheCreatedAtBrin(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	store := bootstrap.NewDailyCloseStore(postgres.NewDB(pool, postgres.WithSchemaSuffixes("ledger", "catalog")), time.Minute)
+	store := bootstrap.NewDailyCloseStore(postgres.NewDB(pool, postgres.WithSchema(productSchema, "ledger", "catalog")), time.Minute)
 	startsAt := time.Date(2027, time.January, 15, 0, 0, 0, 0, time.UTC)
 	var activity closing.Activity
 	err = store.RunInTx(tenancy.WithTenant(ctx, tenant), func(ctx context.Context, tx closing.Tx) error {
@@ -209,7 +203,7 @@ func TestDailyCloseReadsTheDayThroughTheCreatedAtBrin(t *testing.T) {
 		used := queryStrings(t, admin, `
 			SELECT indexrelname::text FROM pg_stat_user_indexes
 			WHERE schemaname = $1 AND indexrelname LIKE '%y2027m01_created_at_brin_idx' AND idx_scan > 0
-			ORDER BY 1`, migrate.BuildSchemaName(singleSchema, "ledger"))
+			ORDER BY 1`, migrate.BuildSchemaName(productSchema, "ledger"))
 		if slices.Contains(used, "transactions_y2027m01_created_at_brin_idx") {
 			t.Logf("created_at BRIN indexes scanned by the daily close: %v", used)
 			return
@@ -229,14 +223,14 @@ func seedMonthOfMovement(t *testing.T, adminURL string, tenantID, ledger ids.UUI
 	t.Helper()
 	conn := connect(t, adminURL)
 	ctx := context.Background()
-	schema := migrate.BuildSchemaName(singleSchema, "ledger")
+	schema := migrate.BuildSchemaName(productSchema, "ledger")
 	for _, step := range []struct {
 		sql  string
 		args []any
 	}{
 		{sql: "SET session_replication_role = replica"},
 		{sql: "SET search_path = " + pgx.Identifier{schema}.Sanitize()},
-		{args: []any{tenantID, ledger}, sql: `INSERT INTO ` + pgx.Identifier{migrate.BuildSchemaName(singleSchema, "catalog"), "accounts"}.Sanitize() + ` (id, tenant_id, ledger_id, alias)
+		{args: []any{tenantID, ledger}, sql: `INSERT INTO ` + pgx.Identifier{migrate.BuildSchemaName(productSchema, "catalog"), "accounts"}.Sanitize() + ` (id, tenant_id, ledger_id, alias)
 		 SELECT ('00000000-0000-0000-0000-00000000000' || s)::uuid, $1, $2, 'account-' || s FROM generate_series(0, 1) AS s`},
 		{args: []any{tenantID, ledger}, sql: `INSERT INTO transactions (id, created_at, tenant_id, ledger_id, type)
 		 SELECT gen_random_uuid(), timestamptz '2027-01-01 00:00Z' + g * interval '30 seconds', $1,

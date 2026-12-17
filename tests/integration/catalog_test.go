@@ -21,7 +21,7 @@ func TestAssetCodeFollowsKumiCore(t *testing.T) {
 		"B": false, "2BRL": false, "BR_L": false, "brl": false, "ABCDEFGHIJKLMNOPQ": false,
 	}
 	for code, valid := range cases {
-		tx := beginScoped(t, connect(t, shared.appURL), tenantSchemaA, tenantID)
+		tx := beginScoped(t, connect(t, shared.appURL), productSchema, tenantID)
 		_, err := tx.Exec(ctx, "INSERT INTO assets (id, tenant_id, code, name, scale) VALUES ($1, $2, $3, 'x', 2)", ids.NewV7().String(), tenantID, code)
 		var pgErr *pgconn.PgError
 		rejected := errors.As(err, &pgErr) && pgErr.Code == codeCheckViolation
@@ -32,8 +32,8 @@ func TestAssetCodeFollowsKumiCore(t *testing.T) {
 }
 
 func TestLedgersAndAssetsStartAtVersionOne(t *testing.T) {
-	tenantID := seedTenant(t, shared, tenantSchemaA)
-	tx := beginScoped(t, connect(t, shared.appURL), tenantSchemaA, tenantID)
+	tenantID := seedTenant(t)
+	tx := beginScoped(t, connect(t, shared.appURL), productSchema, tenantID)
 	for _, table := range []string{"ledgers", "assets"} {
 		var version int64
 		if err := tx.QueryRow(context.Background(), "SELECT version FROM "+table).Scan(&version); err != nil {

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 	"github.com/kumi-blocks/libs/kumi-testkit/go/tenanttest"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -27,40 +26,32 @@ var (
 	partitionsNow      = time.Date(2027, time.November, 15, 12, 0, 0, 0, time.UTC)
 	newPartitionMonths = []string{"_y2028m01", "_y2028m02", "_y2028m03", "_y2028m04", "_y2028m05"}
 
-	partitionDBsOnce sync.Once
-	partitionDBs     map[string]partitionDB
-	partitionDBsErr  error
+	partitionDBOnce sync.Once
+	partitionDBMain partitionDB
+	partitionDBErr  error
 )
 
 type partitionDB struct {
 	database
-	bases   []string
+	schema  string
 	tenants []tenancy.Tenant
 }
 
-// preparePartitionDBs migrates databases of their own, so the partitions created here do not leak into other tests.
-func preparePartitionDBs(t *testing.T) map[string]partitionDB {
+// preparePartitionDB migrates a database of its own, so the partitions created here do not leak into other tests.
+func preparePartitionDB(t *testing.T) partitionDB {
 	t.Helper()
-	partitionDBsOnce.Do(func() {
-		single, err := tenanttest.NewSingle(singleSchema)
+	partitionDBOnce.Do(func() {
+		db, err := createMigratedDatabase(context.Background(), "kura_partitions", productSchema)
 		if err != nil {
-			partitionDBsErr = err
+			partitionDBErr = err
 			return
 		}
-		partitionDBs = map[string]partitionDB{}
-		for mode, tenants := range map[string]*tenanttest.Fixture{"shared": sharedTenants, "single": single} {
-			db, err := createMigratedDatabase(context.Background(), "kura_partitions_"+mode, tenants)
-			if err != nil {
-				partitionDBsErr = err
-				return
-			}
-			partitionDBs[mode] = partitionDB{database: db, bases: tenants.ListSchemas(), tenants: tenants.ListTenants()}
-		}
+		partitionDBMain = partitionDB{database: db, schema: productSchema, tenants: tenanttest.NewFixture(tenantProduct, 2).Tenants}
 	})
-	if partitionDBsErr != nil {
-		t.Fatal(partitionDBsErr)
+	if partitionDBErr != nil {
+		t.Fatal(partitionDBErr)
 	}
-	return partitionDBs
+	return partitionDBMain
 }
 
 func runMaintainer(t *testing.T, db partitionDB, horizon int) ([]partition.Result, map[string]map[string]int64, error) {
@@ -72,7 +63,7 @@ func runMaintainer(t *testing.T, db partitionDB, horizon int) ([]partition.Resul
 	}
 	maintainer, err := partition.New(slog.New(slog.DiscardHandler), partition.Options{
 		DatabaseURL:   db.adminURL,
-		Tenants:       db.tenants,
+		Schema:        db.schema,
 		HorizonMonths: horizon,
 		Now:           func() time.Time { return partitionsNow },
 		Recorder:      recorder,
@@ -124,32 +115,21 @@ func readGauges(t *testing.T, reader *sdkmetric.ManualReader) map[string]map[str
 	return gauges
 }
 
-func listLedgerSchemas(bases []string) []string {
-	schemas := make([]string, 0, len(bases))
-	for _, base := range bases {
-		schemas = append(schemas, migrate.BuildSchemaName(base, "ledger"))
-	}
-	return schemas
-}
+func TestPartitionMaintainerKeepsTheHorizonOfTheProductSchemas(t *testing.T) {
+	db := preparePartitionDB(t)
+	results, horizons := ensurePartitions(t, db, 0)
+	assertNothingCreated(t, results, 1)
+	assertHorizonMetric(t, horizons, db.schema, 1)
 
-func TestPartitionMaintainerKeepsTheHorizonInSharedAndSingle(t *testing.T) {
-	for mode, db := range preparePartitionDBs(t) {
-		t.Run(mode, func(t *testing.T) {
-			results, horizons := ensurePartitions(t, db, 0)
-			assertNothingCreated(t, results, 1)
-			assertHorizonMetric(t, horizons, db.bases, 1)
+	results, horizons = ensurePartitions(t, db, partition.DefaultHorizonMonths)
+	assertCreatedNewMonths(t, results)
+	assertHorizonMetric(t, horizons, db.schema, partition.DefaultHorizonMonths)
+	assertPartitionsMatchHorizon(t, db)
 
-			results, horizons = ensurePartitions(t, db, partition.DefaultHorizonMonths)
-			assertCreatedNewMonths(t, results, len(db.bases))
-			assertHorizonMetric(t, horizons, db.bases, partition.DefaultHorizonMonths)
-			assertPartitionsMatchHorizon(t, db)
-
-			results, horizons = ensurePartitions(t, db, partition.DefaultHorizonMonths)
-			assertNothingCreated(t, results, partition.DefaultHorizonMonths)
-			assertHorizonMetric(t, horizons, db.bases, partition.DefaultHorizonMonths)
-			assertNewPartitionsProtected(t, db)
-		})
-	}
+	results, horizons = ensurePartitions(t, db, partition.DefaultHorizonMonths)
+	assertNothingCreated(t, results, partition.DefaultHorizonMonths)
+	assertHorizonMetric(t, horizons, db.schema, partition.DefaultHorizonMonths)
+	assertNewPartitionsProtected(t, db)
 }
 
 func assertNothingCreated(t *testing.T, results []partition.Result, horizon int) {
@@ -161,9 +141,9 @@ func assertNothingCreated(t *testing.T, results []partition.Result, horizon int)
 	}
 }
 
-func assertCreatedNewMonths(t *testing.T, results []partition.Result, schemas int) {
+func assertCreatedNewMonths(t *testing.T, results []partition.Result) {
 	t.Helper()
-	if want := schemas * len(partitionedTables); len(results) != want {
+	if want := len(partitionedTables); len(results) != want {
 		t.Fatalf("got %d results, want %d: %+v", len(results), want, results)
 	}
 	for _, r := range results {
@@ -177,16 +157,15 @@ func assertCreatedNewMonths(t *testing.T, results []partition.Result, schemas in
 	}
 }
 
-func assertHorizonMetric(t *testing.T, horizons map[string]int64, bases []string, want int64) {
+func assertHorizonMetric(t *testing.T, horizons map[string]int64, base string, want int64) {
 	t.Helper()
-	if len(horizons) != len(bases)*len(partitionedTables) {
-		t.Errorf("metric has %d series, want %d: %v", len(horizons), len(bases)*len(partitionedTables), horizons)
+	if len(horizons) != len(partitionedTables) {
+		t.Errorf("metric has %d series, want %d: %v", len(horizons), len(partitionedTables), horizons)
 	}
-	for _, schema := range listLedgerSchemas(bases) {
-		for _, table := range partitionedTables {
-			if got := horizons[schema+"."+table]; got != want {
-				t.Errorf("kura_partition_horizon_months{schema=%q,table=%q} = %d, want %d", schema, table, got, want)
-			}
+	schema := migrate.BuildSchemaName(base, "ledger")
+	for _, table := range partitionedTables {
+		if got := horizons[schema+"."+table]; got != want {
+			t.Errorf("kura_partition_horizon_months{schema=%q,table=%q} = %d, want %d", schema, table, got, want)
 		}
 	}
 }
@@ -194,16 +173,15 @@ func assertHorizonMetric(t *testing.T, horizons map[string]int64, bases []string
 func assertPartitionsMatchHorizon(t *testing.T, db partitionDB) {
 	t.Helper()
 	conn := connect(t, db.adminURL)
-	for _, schema := range listLedgerSchemas(db.bases) {
-		for _, table := range partitionedTables {
-			bounds := queryStrings(t, conn, `
-				SELECT pg_get_expr(c.relpartbound, c.oid) FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
-				WHERE i.inhparent = $1::regclass AND c.relname IN ($2, $3)
-				ORDER BY c.relname`, schema+"."+table, table+"_y2028m05", table+"_y2028m06")
-			want := []string{"FOR VALUES FROM ('2028-05-01 00:00:00+00') TO ('2028-06-01 00:00:00+00')"}
-			if !slices.Equal(bounds, want) {
-				t.Errorf("%s.%s: partitions for 2028-05/06 = %v, want only %v", schema, table, bounds, want)
-			}
+	schema := migrate.BuildSchemaName(db.schema, "ledger")
+	for _, table := range partitionedTables {
+		bounds := queryStrings(t, conn, `
+			SELECT pg_get_expr(c.relpartbound, c.oid) FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
+			WHERE i.inhparent = $1::regclass AND c.relname IN ($2, $3)
+			ORDER BY c.relname`, schema+"."+table, table+"_y2028m05", table+"_y2028m06")
+		want := []string{"FOR VALUES FROM ('2028-05-01 00:00:00+00') TO ('2028-06-01 00:00:00+00')"}
+		if !slices.Equal(bounds, want) {
+			t.Errorf("%s.%s: partitions for 2028-05/06 = %v, want only %v", schema, table, bounds, want)
 		}
 	}
 }
@@ -211,25 +189,24 @@ func assertPartitionsMatchHorizon(t *testing.T, db partitionDB) {
 func assertNewPartitionsProtected(t *testing.T, db partitionDB) {
 	t.Helper()
 	conn := connect(t, db.adminURL)
-	for _, schema := range listLedgerSchemas(db.bases) {
-		unprotected := queryStrings(t, conn, `
-			SELECT c.relname::text FROM pg_class c
-			WHERE c.relnamespace = $1::regnamespace AND c.relname ~ '_y2028m0[1-5]$'
-			  AND NOT (c.relrowsecurity AND c.relforcerowsecurity
-			           AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname = c.relname || '_tenant')
-			           AND has_table_privilege($2, c.oid, 'SELECT, INSERT, UPDATE, DELETE'))`, schema, appUser)
-		if len(unprotected) != 0 {
-			t.Errorf("%s: new partitions without forced RLS, tenant policy or grants: %v", schema, unprotected)
-		}
+	schema := migrate.BuildSchemaName(db.schema, "ledger")
+	unprotected := queryStrings(t, conn, `
+		SELECT c.relname::text FROM pg_class c
+		WHERE c.relnamespace = $1::regnamespace AND c.relname ~ '_y2028m0[1-5]$'
+		  AND NOT (c.relrowsecurity AND c.relforcerowsecurity
+		           AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname = c.relname || '_tenant')
+		           AND has_table_privilege($2, c.oid, 'SELECT, INSERT, UPDATE, DELETE'))`, schema, appUser)
+	if len(unprotected) != 0 {
+		t.Errorf("%s: new partitions without forced RLS, tenant policy or grants: %v", schema, unprotected)
 	}
 }
 
 func TestTenantCannotSeeRowsOfAnotherInNewPartitions(t *testing.T) {
 	ctx := context.Background()
-	db := preparePartitionDBs(t)["shared"]
+	db := preparePartitionDB(t)
 	ensurePartitions(t, db, partition.DefaultHorizonMonths)
-	base := db.bases[0]
-	owner, intruder := ids.NewV7().String(), ids.NewV7().String()
+	base := db.schema
+	owner, intruder := db.tenants[0].ID.String(), db.tenants[1].ID.String()
 	for _, tenantID := range []string{owner, intruder} {
 		tx := beginScoped(t, connect(t, db.appURL), base, tenantID)
 		seed := strings.ReplaceAll(buildSeed(tenantID), "2026-12-13T12:00:00Z", "2028-03-10T12:00:00Z")
@@ -318,21 +295,17 @@ func TestRowsInDefaultBlockTheirMonthUntilMovedOut(t *testing.T) {
 
 func prepareBlockedDB(t *testing.T) partitionDB {
 	t.Helper()
-	tenants, err := tenanttest.NewSingle("blocked")
+	migrated, err := createMigratedDatabase(context.Background(), "kura_partitions_blocked", "blocked")
 	if err != nil {
 		t.Fatal(err)
 	}
-	migrated, err := createMigratedDatabase(context.Background(), "kura_partitions_blocked", tenants)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return partitionDB{database: migrated, bases: tenants.ListSchemas(), tenants: tenants.ListTenants()}
+	return partitionDB{database: migrated, schema: "blocked", tenants: tenanttest.NewFixture(tenantProduct, 1).Tenants}
 }
 
 func seedMonth(t *testing.T, db partitionDB, tenantID, at string) {
 	t.Helper()
 	ctx := context.Background()
-	tx := beginScoped(t, connect(t, db.appURL), db.bases[0], tenantID)
+	tx := beginScoped(t, connect(t, db.appURL), db.schema, tenantID)
 	if _, err := tx.Exec(ctx, strings.ReplaceAll(buildSeed(tenantID), "2026-12-13T12:00:00Z", at)); err != nil {
 		t.Fatal(err)
 	}

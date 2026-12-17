@@ -28,7 +28,7 @@ func newExpiryRunner(t *testing.T) *expiry.Runner {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	db := postgres.NewDB(pool, postgres.WithSchemaSuffixes("ledger", "catalog"))
+	db := postgres.NewDB(pool, postgres.WithSchema(productSchema, "ledger", "catalog"))
 	recorder, err := expiry.NewMetricRecorder(sdkmetric.NewMeterProvider())
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func (h *holdAPI) placeShortHold(ttl time.Duration) (id string, deadline time.Ti
 
 func (h *holdAPI) readHoldState(id string) string {
 	h.t.Helper()
-	tx := beginScoped(h.t, connect(h.t, shared.appURL), tenantSchemaB, h.tenant.ID.String())
+	tx := beginScoped(h.t, connect(h.t, shared.appURL), productSchema, h.tenant.ID.String())
 	var status, reason string
 	if err := tx.QueryRow(context.Background(), `SELECT status, coalesce(cancel_reason, '') FROM holds WHERE id = $1`, id).Scan(&status, &reason); err != nil {
 		h.t.Fatal(err)
@@ -71,7 +71,7 @@ func TestExpiryWorkerCancelsAnUntouchedHoldInItsOwnTenantOnly(t *testing.T) {
 	}
 	time.Sleep(time.Until(deadline) + 50*time.Millisecond)
 
-	other := sharedTenants.FindTenant(t, tenantSchemaA)
+	other := tenantA
 	if err := runner.ExpireTenant(context.Background(), other); err != nil {
 		t.Fatalf("expire tenant a: %v", err)
 	}
@@ -109,10 +109,10 @@ func TestExpirySkipsAHoldLockedByACommitInFlight(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	expire := command.NewExpireHolds(bootstrap.NewPostingStore(postgres.NewDB(pool, postgres.WithSchemaSuffixes("ledger", "catalog"))), clock.System())
+	expire := command.NewExpireHolds(bootstrap.NewPostingStore(postgres.NewDB(pool, postgres.WithSchema(productSchema, "ledger", "catalog"))), clock.System())
 	ctx := tenancy.WithTenant(context.Background(), h.tenant)
 
-	inFlight := beginScoped(t, connect(t, shared.appURL), tenantSchemaB, h.tenant.ID.String())
+	inFlight := beginScoped(t, connect(t, shared.appURL), productSchema, h.tenant.ID.String())
 	if _, err = inFlight.Exec(context.Background(), `SELECT id FROM holds WHERE id = $1 FOR UPDATE`, id); err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestExpirySkipsAHoldLockedByACommitInFlight(t *testing.T) {
 
 type fixedTenants []tenancy.Tenant
 
-func (f fixedTenants) ListTenants(context.Context) ([]tenancy.Tenant, error) { return f, nil }
+func (f fixedTenants) ListTenants() []tenancy.Tenant { return f }
 
 func TestHoldsWorkerExpiresAHoldWithinOneInterval(t *testing.T) {
 	const interval = 200 * time.Millisecond
@@ -153,7 +153,7 @@ func TestHoldsWorkerExpiresAHoldWithinOneInterval(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	worker, err := bootstrap.NewHoldExpiryWorker(postgres.NewDB(pool, postgres.WithSchemaSuffixes("ledger", "catalog")), fixedTenants{h.tenant},
+	worker, err := bootstrap.NewHoldExpiryWorker(postgres.NewDB(pool, postgres.WithSchema(productSchema, "ledger", "catalog")), fixedTenants{h.tenant},
 		bootstrap.HoldExpiryOptions{Scan: time.Hour, Interval: interval, Batch: 100, Logger: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)

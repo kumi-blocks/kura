@@ -45,18 +45,18 @@ func NewMetricRecorder(provider metric.MeterProvider) (*MetricRecorder, error) {
 	return &MetricRecorder{lag: lag, unbalanced: unbalanced, lastSuccess: lastSuccess}, nil
 }
 
-func (r *MetricRecorder) RecordLag(ctx context.Context, schema string, lag time.Duration) {
-	r.lag.Record(ctx, max(lag, 0).Seconds(), withSchema(schema))
+func (r *MetricRecorder) RecordLag(ctx context.Context, tenantID string, lag time.Duration) {
+	r.lag.Record(ctx, max(lag, 0).Seconds(), withTenant(tenantID))
 }
 
-func (r *MetricRecorder) RecordUnbalanced(ctx context.Context, schema string, count int) {
-	r.unbalanced.Add(ctx, int64(count), withSchema(schema))
+func (r *MetricRecorder) RecordUnbalanced(ctx context.Context, tenantID string, count int) {
+	r.unbalanced.Add(ctx, int64(count), withTenant(tenantID))
 }
 
-func (r *MetricRecorder) RecordSuccess(ctx context.Context, schema string, at time.Time) {
-	r.lastSuccess.Record(ctx, at.Unix(), withSchema(schema))
+func (r *MetricRecorder) RecordSuccess(ctx context.Context, tenantID string, at time.Time) {
+	r.lastSuccess.Record(ctx, at.Unix(), withTenant(tenantID))
 }
 
-func withSchema(schema string) metric.MeasurementOption {
-	return metric.WithAttributes(attribute.String("db_schema", schema))
+func withTenant(tenantID string) metric.MeasurementOption {
+	return metric.WithAttributes(attribute.String("tenant_id", tenantID))
 }

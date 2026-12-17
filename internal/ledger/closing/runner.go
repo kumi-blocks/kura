@@ -33,7 +33,7 @@ func NewRunner(opts Options) (*Runner, error) {
 // CloseTenant closes the due days of every ledger of tenant.
 func (r *Runner) CloseTenant(ctx context.Context, tenant tenancy.Tenant) error {
 	ctx = tenancy.WithTenant(ctx, tenant)
-	schema := tenant.Resources.Schema
+	tenantID := tenant.ID.String()
 	out, err := r.close.Execute(ctx)
 	if err != nil {
 		return err
@@ -48,13 +48,13 @@ func (r *Runner) CloseTenant(ctx context.Context, tenant tenancy.Tenant) error {
 		}
 		r.logger.InfoContext(ctx, "daily close balanced", append(attrs, "balances", len(report.Balances))...)
 	}
-	r.recorder.RecordUnbalanced(ctx, schema, unbalanced)
+	r.recorder.RecordUnbalanced(ctx, tenantID, unbalanced)
 	for ledgerID, closeErr := range out.Failed {
 		r.logger.ErrorContext(ctx, "daily close failed", "tenant_id", tenant.ID.String(), "ledger_id", ledgerID.String(), "error", closeErr)
 	}
-	r.recorder.RecordLag(ctx, schema, out.Lag)
+	r.recorder.RecordLag(ctx, tenantID, out.Lag)
 	if len(out.Failed) == 0 {
-		r.recorder.RecordSuccess(ctx, schema, r.clock.Now())
+		r.recorder.RecordSuccess(ctx, tenantID, r.clock.Now())
 	}
 	return nil
 }

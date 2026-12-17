@@ -40,20 +40,20 @@ type changingTenants struct {
 	calls int
 }
 
-func (c *changingTenants) ListTenants(context.Context) ([]tenancy.Tenant, error) {
+func (c *changingTenants) ListTenants() []tenancy.Tenant {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.calls++
-	if c.calls == 2 {
-		return nil, errors.New("database down")
+	if len(c.lists) == 0 {
+		return nil
 	}
-	return c.lists[min(c.calls-1, len(c.lists)-1)], nil
+	return c.lists[min(c.calls-1, len(c.lists)-1)]
 }
 
 func TestTenantSupervisorStartsOneLoopPerTenantIncludingLateOnes(t *testing.T) {
-	first := tenancy.Tenant{ID: ids.NewV7(), Resources: tenancy.Resources{Schema: "first"}}
-	late := tenancy.Tenant{ID: ids.NewV7(), Resources: tenancy.Resources{Schema: "late"}}
-	broken := tenancy.Tenant{ID: ids.NewV7(), Resources: tenancy.Resources{Schema: "broken"}}
+	first := tenancy.Tenant{ID: ids.NewV7()}
+	late := tenancy.Tenant{ID: ids.NewV7()}
+	broken := tenancy.Tenant{ID: ids.NewV7()}
 	tenants := &changingTenants{lists: [][]tenancy.Tenant{{first}, nil, {first, late, broken}}}
 
 	var built sync.Map
@@ -63,7 +63,7 @@ func TestTenantSupervisorStartsOneLoopPerTenantIncludingLateOnes(t *testing.T) {
 			return nil, errors.New("cannot build")
 		}
 		if _, loaded := built.LoadOrStore(tenant.ID, true); loaded {
-			t.Errorf("loop for %s built twice", tenant.Resources.Schema)
+			t.Errorf("loop for %s built twice", tenant.ID)
 		}
 		return func(context.Context) error { ticks.Add(1); return nil }, nil
 	}

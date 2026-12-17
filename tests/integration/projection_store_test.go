@@ -27,8 +27,8 @@ func newProjectionStore(t *testing.T) (*projectionpg.Store, context.Context) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	ctx := tenancy.WithTenant(context.Background(), sharedTenants.ListTenants()[1])
-	return projectionpg.NewStore(postgres.NewDB(pool, postgres.WithSchemaSuffixes("read"))), ctx
+	ctx := tenancy.WithTenant(context.Background(), sharedTenants.Tenants[1])
+	return projectionpg.NewStore(postgres.NewDB(pool, postgres.WithSchema(productSchema, "read"))), ctx
 }
 
 func buildPostingChange(ref domain.BalanceRef, version, posted int64, at time.Time) domain.BalanceChange {

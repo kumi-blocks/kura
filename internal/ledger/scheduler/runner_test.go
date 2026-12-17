@@ -82,7 +82,7 @@ func TestPostTenantRecordsOverdueAndSuccessInTheTenant(t *testing.T) {
 	oldest := now.Add(-90 * time.Second)
 	store := &stubStore{oldest: &oldest}
 	runner, reader := newRunner(t, store)
-	tenant := tenancy.Tenant{ID: ids.NewV7(), Resources: tenancy.Resources{Schema: "acme"}}
+	tenant := tenancy.Tenant{ID: ids.NewV7()}
 
 	if err := runner.PostTenant(context.Background(), tenant); err != nil {
 		t.Fatal(err)
@@ -100,7 +100,7 @@ func TestPostTenantRecordsOverdueAndSuccessInTheTenant(t *testing.T) {
 func TestPostTenantReturnsTheErrorWithoutRecordingSuccess(t *testing.T) {
 	runner, reader := newRunner(t, &stubStore{readErr: errors.New("database down")})
 
-	if err := runner.PostTenant(context.Background(), tenancy.Tenant{ID: ids.NewV7(), Resources: tenancy.Resources{Schema: "acme"}}); err == nil {
+	if err := runner.PostTenant(context.Background(), tenancy.Tenant{ID: ids.NewV7()}); err == nil {
 		t.Fatal("want the store error")
 	}
 	if _, recorded := readGauges(t, reader)[lastSuccessMetricName]; recorded {

@@ -12,7 +12,6 @@ Binário do bloco Kura (ledger, fees, titulares). Um binário, vários deploymen
 | `core-kura-scheduler-worker` | `worker` | `KURA_WORKERS=scheduler` | lança as transações agendadas na data ([Lançamentos agendados](#lançamentos-agendados)) |
 | `core-kura-closing-worker` | `worker` | `KURA_WORKERS=closing` | fecha cada dia de cada ledger e publica o relatório ([Fechamento diário](#fechamento-diário)) |
 | `core-kura-partitions-worker` | `worker` | `KURA_WORKERS=partitions` | cria as partições mensais à frente do relógio ([Partições mensais](#partições-mensais)) |
-| `core-kura-provisioner-worker` | `worker` | `KURA_WORKERS=provisioner` | prepara tenant novo pedido pelo Hashira ([Tenants pelo Hashira](#tenants-pelo-hashira-kum-14)) |
 
 Os padrões são `write` e `relay`. No contrato, todo GET é `x-kumi-surface: query` e todo outro método é `write`; o `make api-lint` (alvo `api-surfaces`) e a leitura do contrato no boot recusam um contrato fora dessa regra. É ela que deixa o Envoy rotear só pelo método: GET em `/kura/` vai para a query-api, o resto para a ledger-api (KUM-67).
 
@@ -100,7 +99,8 @@ make run
 
 - **Isolamento:** `KUMI_DEV_USER` (padrão: o usuário do sistema, em minúsculas e só `[a-z0-9_]`) dá o banco `kura_<usuário>` e o sufixo `-<usuário>` nos consumer groups (`KAFKA_GROUP_SUFFIX`). O processo local nunca migra o banco do Kura implantado nem tira mensagens dos grupos dele.
 - **Tópicos são compartilhados:** os nomes dos tópicos fazem parte do contrato e vão gravados no outbox, então o local publica e consome nos mesmos `kura.*.v1` do dev. Os eventos de quem roda local chegam aos consumidores do dev (e vice-versa, no seu banco local); no ambiente de dev isso é aceitável e os consumidores deduplicam por id de evento.
-- **Portas** usadas em `${KUMI_DEV_HOST}`: Postgres `5432`, Redpanda (listener externo) `19092`, OTel Collector `4318`, Hashira `8100`, `dev-issuer` `8085`.
+- **Portas** usadas em `${KUMI_DEV_HOST}`: Postgres `5432`, Redpanda (listener externo) `19092`, OTel Collector `4318`, `dev-issuer` `8085`.
+- **Tenants:** `TENANCY_FEED=file` com o `config/tenants.json` do repositório (os dois tenants de dev, `…000a` e `…000b`, ativos e com o `kura`). O caminho é relativo, como o do perfil: rode da raiz do Kura, como o `make run` faz.
 - `make migrate` e `make migrate-status` também usam `KUMI_ENV=local` por padrão; `KUMI_ENV= make migrate` volta a usar só o ambiente.
 
 ## Execução
@@ -121,9 +121,10 @@ make run
 | `READ_DATABASE_URL` | lado de leitura (query-api, projetor, `reproject`); vazia = `DATABASE_URL` |
 | `KAFKA_BROKERS` | obrigatória nos workers `relay` e `projector`, separada por vírgula |
 | `KURA_API_SURFACES` | `write` (padrão), `query` ou `write,query` |
-| `KURA_WORKERS` | `relay` (padrão), `projector`, `partitions`, `provisioner`, `holds`, `scheduler`, `closing` ou uma lista deles |
-| `KAFKA_GROUP_SUFFIX` | sufixo dos consumer groups (`projector`, `provisioner`); só no perfil `local` |
-| `TENANCY_*` | ver abaixo |
+| `KURA_WORKERS` | `relay` (padrão), `projector`, `partitions`, `holds`, `scheduler`, `closing` ou uma lista deles |
+| `KAFKA_GROUP_SUFFIX` | sufixo do consumer group do `projector`; só no perfil `local` |
+| `DATABASE_SCHEMA` | base dos schemas do produto, padrão `kura` ([Banco](#banco)) |
+| `TENANCY_*` | obrigatória, ver [Registro de tenants](#registro-de-tenants-do-kanri-kum-119-adr-13-e-21) |
 
 O worker roda um relay de outbox por tenant (`kumi-events`). Os tópicos precisam existir: o Kura não cria tópico. A imagem não tem shell: o healthcheck é `/core-kura healthcheck`, que consulta o `/readyz`.
 
@@ -142,9 +143,7 @@ O worker roda um relay de outbox por tenant (`kumi-events`). Os tópicos precisa
 
 No compose, o one-shot `core-kura-topics` cria esses tópicos com `rpk topic create --if-not-exists` (3 partições, 1 réplica, `cleanup.policy=delete`, retenção de 7 dias) antes da API e do worker subirem ([`deploy/compose/config/kura-topics.sh`](../../deploy/compose/config/kura-topics.sh)). O projetor consome todos os tópicos acima no grupo `core-kura-projector`. O consumer do `kumi-events` reenvia para `core-kura-projector.retry` o evento que falhou e manda para `core-kura-projector.dlq` o que não consegue aplicar (ADR 15); esses dois tópicos são do grupo, não de cada tópico de origem.
 
-**Em produção os tópicos são do provisioner do Hashira (KUM-31)**, que define partições, réplicas e retenção por ambiente. O script do compose é só para dev.
-
-No compose, `make up-app` sobe o modo `shared` com os tenants `tenant_acme` e `tenant_globex`, e `make up-app-single` sobe o mesmo binário em `single`.
+**Em produção os tópicos são criados fora do Kura**, com partições, réplicas e retenção por ambiente. O script do compose é só para dev.
 
 ## Holds
 
@@ -159,7 +158,7 @@ No compose, `make up-app` sobe o modo `shared` com os tenants `tenant_acme` e `t
 
 ## Expiração de holds
 
-O worker `KURA_WORKERS=holds` (ADR-0018) roda um loop por tenant (estáticos mais os marcados no banco; tenant novo entra sem reiniciar, a cada `KURA_TENANT_SCAN_INTERVAL`). A cada `KURA_HOLD_EXPIRY_INTERVAL`, o loop pega um hold `pending` com `expires_at <= agora` por vez, com `FOR UPDATE SKIP LOCKED`, e o cancela pelo mesmo caminho do `POST /kura/v1/holds/{hold_id}/cancel`, numa transação própria, até não sobrar nenhum ou chegar a `KURA_HOLD_EXPIRY_BATCH`.
+O worker `KURA_WORKERS=holds` (ADR-0018) roda um loop por tenant do registro, em qualquer status (tenant novo entra sem reiniciar, a cada `KURA_TENANT_SCAN_INTERVAL`). A cada `KURA_HOLD_EXPIRY_INTERVAL`, o loop pega um hold `pending` com `expires_at <= agora` por vez, com `FOR UPDATE SKIP LOCKED`, e o cancela pelo mesmo caminho do `POST /kura/v1/holds/{hold_id}/cancel`, numa transação própria, até não sobrar nenhum ou chegar a `KURA_HOLD_EXPIRY_BATCH`.
 
 - Commit ou cancel em andamento travam o hold antes; o worker pula esse hold e quem chegou primeiro liquida. O saldo só muda na transação que viu o hold `pending` com a linha travada, então volta uma vez só.
 - Tudo está no banco: se o processo morre no meio, a transação volta atrás e a próxima volta (deste ou de outro processo) pega o hold. Duas réplicas não colidem.
@@ -170,7 +169,7 @@ O worker `KURA_WORKERS=holds` (ADR-0018) roda um loop por tenant (estáticos mai
 | `KURA_HOLD_EXPIRY_INTERVAL` | intervalo entre rodadas de cada tenant, padrão `5s` |
 | `KURA_HOLD_EXPIRY_BATCH` | máximo de holds por tenant por rodada, padrão 500 |
 
-Métricas (OTLP), por `db_schema`: `kura_holds_expired_total`, `kura_hold_expiry_overdue_seconds` (há quanto tempo venceu o hold mais antigo ainda `pending`; 0 sem nenhum) e `kura_hold_expiry_last_success_timestamp_seconds`. Alertas em `deploy/observability/prometheus/rules/kura-holds.yaml`:
+Métricas (OTLP), por `tenant_id`: `kura_holds_expired_total`, `kura_hold_expiry_overdue_seconds` (há quanto tempo venceu o hold mais antigo ainda `pending`; 0 sem nenhum) e `kura_hold_expiry_last_success_timestamp_seconds`. Alertas em `deploy/observability/prometheus/rules/kura-holds.yaml`:
 
 - `KuraHoldExpiryOverdue` (atraso acima de 60s por 5m): veja no log do `core-kura-holds-worker` o `expire hold failed` com o `hold_id`. Erro de conta ou saldo do hold é bug: abra card com o `hold_id`. Banco fora do ar some sozinho quando ele volta.
 - `KuraHoldExpiryStale` (nenhuma rodada sem erro em 10 minutos, ou métrica ausente): o worker parou, não sobe ou não alcança o banco. Confira o pod e o `DATABASE_URL`.
@@ -195,7 +194,7 @@ O worker `KURA_WORKERS=scheduler` segue o desenho da [Expiração de holds](#exp
 | `KURA_SCHEDULER_INTERVAL` | intervalo entre rodadas de cada tenant, padrão `5s` |
 | `KURA_SCHEDULER_BATCH` | máximo de agendamentos por tenant por rodada, padrão 500 |
 
-Métricas (OTLP), por `db_schema`: `kura_scheduled_transactions_total{outcome}` (`posted` ou `failed`), `kura_scheduled_overdue_seconds` (há quanto tempo venceu o agendamento mais antigo ainda `scheduled`; 0 sem nenhum) e `kura_scheduler_last_success_timestamp_seconds`. Alertas em `deploy/observability/prometheus/rules/kura-scheduler.yaml`:
+Métricas (OTLP), por `tenant_id`: `kura_scheduled_transactions_total{outcome}` (`posted` ou `failed`), `kura_scheduled_overdue_seconds` (há quanto tempo venceu o agendamento mais antigo ainda `scheduled`; 0 sem nenhum) e `kura_scheduler_last_success_timestamp_seconds`. Alertas em `deploy/observability/prometheus/rules/kura-scheduler.yaml`:
 
 - `KuraScheduledOverdue` (atraso acima de 60s por 5m): veja no log do `core-kura-scheduler-worker` o `post scheduled transaction failed` com o `scheduled_transaction_id`. Banco fora do ar some sozinho quando ele volta; outro erro é bug: abra card com o id.
 - `KuraSchedulerStale` (nenhuma rodada sem erro em 10 minutos, ou métrica ausente): o worker parou, não sobe ou não alcança o banco. Confira o pod e o `DATABASE_URL`.
@@ -216,7 +215,7 @@ O worker `KURA_WORKERS=closing` (ADR-0026) roda um loop por tenant, como o `hold
 | `KURA_CLOSING_DELAY` | espera depois do fim do dia antes de fechar, padrão `5m`, para o lançamento em voo terminar |
 | `KURA_CLOSING_TIMEOUT` | `statement_timeout` de cada dia, padrão `5m` |
 
-Métricas (OTLP), por `db_schema`: `kura_daily_close_lag_seconds` (há quanto tempo o ledger mais atrasado deveria ter fechado o próximo dia; 0 em dia), `kura_daily_close_unbalanced_total` e `kura_closing_last_success_timestamp_seconds`. Alertas em `deploy/observability/prometheus/rules/kura-closing.yaml`:
+Métricas (OTLP), por `tenant_id`: `kura_daily_close_lag_seconds` (há quanto tempo o ledger mais atrasado deveria ter fechado o próximo dia; 0 em dia), `kura_daily_close_unbalanced_total` e `kura_closing_last_success_timestamp_seconds`. Alertas em `deploy/observability/prometheus/rules/kura-closing.yaml`:
 
 - `KuraDailyCloseLate` (atraso acima de 1h por 5m): veja no log do `core-kura-closing-worker` o `daily close failed` com `ledger_id`. Timeout num dia muito grande: suba `KURA_CLOSING_TIMEOUT`. Banco fora do ar some sozinho quando ele volta.
 - `KuraDailyCloseUnbalanced` (algum dia fechou `unbalanced`): a verdade diverge. Leia `GET .../closes/{day}` ou `daily_close_discrepancies` do dia, e abra incidente com o ledger, o dia e as divergências. Não corrija o dia: ele não é recalculado.
@@ -249,7 +248,7 @@ Cada rota pode ter um pacote de tarifas por tenant (`PUT /kura/v1/ledgers/{ledge
 
 ## Banco
 
-Modelo no ADR-0005; migrações no ADR-0008. As migrações ficam em [`migrations/`](migrations/README.md), embutidas no binário, e rodam com `core-kura migrate up` (`make migrate`). `core-kura migrate status` (`make migrate-status`) mostra o estado por schema. A API não migra ao subir: no compose isso é o one-shot `core-kura-migrate`, com a mesma imagem. O `migrate up` leva ao fim os tenants de `TENANCY_TENANTS` e também todo tenant que o provisioner marcou no banco (os criados pelo Hashira); ele não consulta o Hashira, então funciona com o Hashira fora do ar e no modo `single`. Execuções simultâneas no mesmo banco (job de deploy e provisioner) se revezam por um advisory lock do goose. Um schema com migrações do Kura sem marca e fora de `TENANCY_TENANTS` (provisionamento que falhou antes da marca) não é migrado: o `migrate up`/`status` registra um WARN `tenant schema is not marked, so it is not migrated` (ADR-0012, emenda do KUM-67).
+Modelo no ADR-0005; migrações no ADR-0008. As migrações ficam em [`migrations/`](migrations/README.md), embutidas no binário, e rodam com `core-kura migrate up` (`make migrate`). `core-kura migrate status` (`make migrate-status`) mostra o estado por schema. A API não migra ao subir: no compose isso é o one-shot `core-kura-migrate`, com a mesma imagem. O `migrate up` roda uma vez, nos schemas do produto (`DATABASE_SCHEMA`), e não depende de nenhum tenant: tenant novo não exige nada no banco (ADR 21). Execuções simultâneas no mesmo banco se revezam por um advisory lock do goose.
 
 | Variável | Uso |
 |---|---|
@@ -257,18 +256,21 @@ Modelo no ADR-0005; migrações no ADR-0008. As migrações ficam em [`migration
 | `DATABASE_MIGRATION_URL` | para o `migrate`: substitui `DATABASE_URL` (no perfil `local`, o dono `kumi` no banco `kura_<usuário>`) |
 | `DATABASE_CREATE_IF_MISSING` | `true` cria o banco de `DATABASE_MIGRATION_URL`/`DATABASE_URL` se faltar (só no perfil `local`) |
 | `DATABASE_APP_ROLE` | para o `migrate`: role que recebe os `GRANT` (opcional) |
-| `DATABASE_JOBS_ROLE` | para o `migrate` e o `provisioner`: role de `KURA_JOBS_DATABASE_URL`, que recebe os mesmos `GRANT` (opcional). Superuser, `BYPASSRLS` ou herdeiro do dono é recusado, como no `DATABASE_APP_ROLE` |
-| `TENANCY_MODE` | `shared` (padrão) ou `single` |
-| `TENANCY_TENANTS` / `TENANCY_TENANTS_FILE` | `shared`: `<tenant_id>=<schema>,...` ou arquivo yaml |
-| `TENANCY_TENANT_ID`, `TENANCY_SCHEMA` | `single` |
+| `DATABASE_JOBS_ROLE` | para o `migrate`: role de `KURA_JOBS_DATABASE_URL`, que recebe os mesmos `GRANT` (opcional). Superuser, `BYPASSRLS` ou herdeiro do dono é recusado, como no `DATABASE_APP_ROLE` |
+| `DATABASE_SCHEMA` | base dos schemas do produto, padrão `kura`; até 55 caracteres `[a-z0-9_]`. O `migrate`, a API, os workers e os comandos leem a mesma variável |
 
 Isolamento por tenant (ADR `07`): toda tabela e partição com dado de tenant tem `FORCE ROW LEVEL SECURITY` e a política `tenant_id = NULLIF(current_setting('kumi.tenant_id', true), '')::uuid`. A `kumi-store` faz `set_config('kumi.tenant_id', <tid do token>, true)` (o `SET LOCAL`) no início de cada transação; sem ele, a transação não vê nem grava nada, também numa conexão reaproveitada do pool.
 
-Cada tenant tem um nome base e três schemas: `<base>_catalog`, `<base>_ledger` e `<base>_read` (modelo de leitura, gravado só pelo projetor).
+O produto tem um nome base (`<base>` = `DATABASE_SCHEMA`) e quatro schemas: `<base>_holders`, `<base>_catalog`, `<base>_ledger` e `<base>_read` (modelo de leitura, gravado só pelo projetor). Todos os tenants ficam nas mesmas tabelas, e quem os separa é o RLS acima (ADR 21).
 
-## Registro de tenants do Kanri (KUM-119, ADR 13)
+## Registro de tenants do Kanri (KUM-119, ADR 13 e 21)
 
-Com `TENANCY_FEED` definido, a API admite o tenant de cada requisição pelo registro em memória da `kumi-tenancy` (`registry`), alimentado pelo Kanri (`kafka`, tópico `kanri.tenant.v1`) ou pelo `tenants.json` do BYOC (`file`). O resolver de `TENANCY_SOURCE` continua dando o schema do tenant até o RLS do ADR 07; o registro decide se o tenant entra. Só a API usa o registro: a projeção consome os eventos de um tenant suspenso, porque eles aconteceram antes da suspensão.
+O registro em memória da `kumi-tenancy` (`registry`) é a única fonte de tenants. Ele é alimentado pelo Kanri (`kafka`, tópico `kanri.tenant.v1`) ou por um `tenants.json` (`file`: BYOC, dev e testes), e roda em todo processo, de API ou de worker. Sem `TENANCY_FEED`, o Kura não sobe.
+
+- **Requisição:** o `Gate` do registro admite o tenant do token.
+- **Workers que passam por todos os tenants** (`relay`, `holds`, `scheduler`, `closing`): um loop por tenant do registro, em qualquer status, até o tombstone. Um tenant suspenso ainda tem outbox a publicar e holds a vencer; quem recusa escrita nova é o `Gate`. Tenant novo ganha loop em até `KURA_TENANT_SCAN_INTERVAL`, sem reiniciar.
+- **Eventos consumidos** (projetor, `reproject`): o tenant é o `tid` do envelope, sem consulta ao registro. Um evento escrito antes de uma suspensão continua sendo projetado.
+- O worker `partitions` não usa a lista: as partições são do produto, não do tenant.
 
 | Resposta | Quando |
 |---|---|
@@ -278,35 +280,16 @@ Com `TENANCY_FEED` definido, a API admite o tenant de cada requisição pelo reg
 
 | Variável | Uso |
 |---|---|
-| `TENANCY_FEED` | `kafka` ou `file`; vazio deixa o registro desligado (transição, com um `WARN` na partida) |
+| `TENANCY_FEED` | `kafka` ou `file`, obrigatória |
 | `TENANCY_FEED_TOPIC`, `TENANCY_FEED_BROKERS` | tópico (padrão `kanri.tenant.v1`) e brokers (padrão `KAFKA_BROKERS`) |
-| `TENANCY_FEED_FILE`, `TENANCY_FEED_RELOAD_EVERY` | arquivo do BYOC e releitura (padrão `60s`) |
+| `TENANCY_FEED_FILE`, `TENANCY_FEED_RELOAD_EVERY` | arquivo (padrão `/etc/kumi/tenancy/tenants.json`) e releitura (padrão `60s`) |
+| `KURA_TENANT_SCAN_INTERVAL` | a cada quanto os workers procuram tenant novo no registro (padrão `5s`) |
 
-O `/readyz` só passa depois de o registro carregar (`tenant-registry`). O tópico precisa existir compactado e com uma partição; sem isso a API não fica pronta, e com a configuração errada ela não sobe. O produto do registro é fixo: `kura`.
-
-## Tenants pelo Hashira (KUM-14)
-
-Com `TENANCY_SOURCE=hashira` (o compose usa), o tenant de cada requisição e de cada evento consumido vem do placement `kura` no Hashira, com cache, revalidação por ETag, eventos de `hashira.tenant.v1` e circuit breaker (ver o README da `kumi-tenancy`). Os tenants de `TENANCY_TENANTS` continuam servidos localmente, sem consultar o Hashira: são os tenants de dev/bootstrap, que o Hashira não conhece. `TENANCY_MODE=single` (BYOC) usa sempre `static`.
-
-| Variável | Uso |
-|---|---|
-| `TENANCY_SOURCE` | `static` (padrão) ou `hashira` |
-| `TENANCY_HASHIRA_URL`, `TENANCY_HASHIRA_TOKEN_URL`, `TENANCY_HASHIRA_CLIENT_ID`, `TENANCY_HASHIRA_CLIENT_SECRET` | consulta ao Hashira com token client credentials (dev: `dev-issuer`; depois, Kagi) |
-| `KAFKA_BROKERS` | com `hashira`, obrigatório em todo processo (API inclusive): o cache segue `hashira.tenant.v1` |
-| `KURA_PROVISIONER_DATABASE_URL` | worker `provisioner`: role que cria schema (o mesmo do `migrate`) |
-| `DATABASE_APP_ROLE` | worker `provisioner`: role que recebe os `GRANT` (padrão `kura_app`) |
-| `KURA_TENANT_SCAN_INTERVAL` | relay: a cada quanto procura tenant novo (padrão `5s`) |
-
-Tenant novo, sem restart (ADR-0012):
-
-1. O Hashira publica `hashira.provisioning.requested.v1` em `hashira.provisioning.v1`. O worker `provisioner` (grupo `kura-provisioner`, `libs/kumi-tenancy/go/provisioning`) roda as mesmas migrações do `migrate up` só para o schema do placement (schemas, tabelas, RLS, grants), cria as partições do horizonte e marca o tenant no `<base>_ledger` (`COMMENT ON SCHEMA ... 'kumi.tenant_id=<id>'`). Um schema já marcado por outro tenant é recusado no passo `schema`.
-2. Responde `hashira.provisioning.completed.v1` (ou `.failed.v1` com `failed_step` e `error`) direto em `hashira.provisioning.replies.v1`, sem outbox. Pedido repetido responde de novo, igual.
-3. Cada deploy leva os tenants marcados à última migração: o `migrate up` do deploy os inclui e, ao subir, o worker `provisioner` roda o mesmo upgrade, para cobrir um tenant que a versão anterior provisionou depois que o job listou os tenants.
-4. O relay e o worker de partições percorrem `TENANCY_TENANTS` mais os tenants marcados no banco. O relay procura tenant novo a cada `KURA_TENANT_SCAN_INTERVAL` e abre o laço dele; as partições, a cada execução.
+O `/readyz` só passa depois de o registro carregar (`tenant-registry`). O tópico precisa existir compactado e com uma partição; sem isso o processo não fica pronto, e com a configuração errada ele não sobe. O produto do registro é fixo: `kura`.
 
 ## Lado de leitura (KUM-27)
 
-Módulo `internal/projection`. O projetor consome com o consumer do `kumi-events` (grupo `core-kura-projector`) e grava no `<base>_read` do tenant do evento:
+Módulo `internal/projection`. O projetor consome com o consumer do `kumi-events` (grupo `core-kura-projector`) e grava no `<base>_read`, no tenant do evento:
 
 | Tabela | Conteúdo |
 |---|---|
@@ -335,7 +318,7 @@ Módulo `internal/projection`. O projetor consome com o consumer do `kumi-events
 core-kura reproject --tenant <tenant_id>
 ```
 
-Apaga o `<base>_read` do tenant (inbox incluída) e relê os tópicos do começo até o fim que tinham ao iniciar. Pode rodar com o projetor ligado: a limpeza trava as tabelas até terminar, e os dois gravam na mesma inbox, então cada evento é aplicado uma vez. No compose:
+Apaga as linhas do tenant no `<base>_read` (inbox incluída) e relê os tópicos do começo até o fim que tinham ao iniciar. Pode rodar com o projetor ligado: a limpeza trava as tabelas até terminar, e os dois gravam na mesma inbox, então cada evento é aplicado uma vez. No compose:
 
 ```bash
 docker compose -f deploy/compose/compose.yaml run --rm core-kura-projector-worker reproject --tenant 01990000-0000-7000-8000-00000000000a
@@ -345,9 +328,9 @@ docker compose -f deploy/compose/compose.yaml run --rm core-kura-projector-worke
 
 ## Partições mensais
 
-`transactions`, `entries` e `operations` de cada `<base>_ledger` são particionadas por mês em UTC, com uma partição `DEFAULT` (ADR-0005). A migração inicial cria até 2027-12. Daí em diante, quem cria é o `core-kura partitions ensure`, que roda no worker `KURA_WORKERS=partitions` ao subir e depois a cada `KURA_PARTITION_INTERVAL`.
+`transactions`, `entries` e `operations` do `<base>_ledger` são particionadas por mês em UTC, com uma partição `DEFAULT` (ADR-0005). A migração inicial cria até 2027-12. Daí em diante, quem cria é o `core-kura partitions ensure`, que roda no worker `KURA_WORKERS=partitions` ao subir e depois a cada `KURA_PARTITION_INTERVAL`.
 
-- Para cada tenant da config (a mesma lista do `migrate`), cria os meses que faltam do mês atual até `KURA_PARTITION_HORIZON_MONTHS` à frente. Toda partição nova recebe RLS ligado e forçado, a política `<partição>_tenant` copiada da tabela-mãe e os mesmos `GRANT`. Rodar de novo não cria nada.
+- Nos schemas do produto (`DATABASE_SCHEMA`, os mesmos do `migrate`), sem lista de tenants, cria os meses que faltam do mês atual até `KURA_PARTITION_HORIZON_MONTHS` à frente. Toda partição nova recebe RLS ligado e forçado, a política `<partição>_tenant` copiada da tabela-mãe e os mesmos `GRANT`. Rodar de novo não cria nada.
 - Cada partição é criada na sua própria transação, com `lock_timeout` de 5s e um advisory lock por tabela-mãe, então dois processos ao mesmo tempo não colidem.
 - Criar tabela pede um role dono das tabelas, e o `kura_app` não tem DDL (ADR-0008). Por isso o worker usa `KURA_PARTITIONS_DATABASE_URL` e roda num deployment próprio, não no `outbox-worker`.
 
@@ -364,7 +347,7 @@ Na mão, com `DATABASE_URL` apontando para o role do `migrate`: `core-kura parti
 | `kura_partition_horizon_months{schema,table}`: meses depois do atual cobertos sem buraco; `-1` quando o mês atual não tem partição | `KuraPartitionHorizonShort`: menor que 3 por 1h |
 | a mesma, ausente | `KuraPartitionMetricsAbsent`: 30 minutos sem a série, ou seja, worker parado ou sem exportar |
 | `kura_partition_last_success_timestamp_seconds`: última execução sem erro | `KuraPartitionMaintenanceStale`: mais de 2 dias (2 × o intervalo padrão) sem sucesso |
-| `kura_partition_default_rows{schema,table}`: linhas dos tenants da config na `DEFAULT` | `KuraPartitionDefaultHasRows` (critical): maior que 0 por 10 minutos |
+| `kura_partition_default_rows{schema,table}`: linhas na `DEFAULT`, de todos os tenants, pela contagem do `ANALYZE` que o worker roda nela | `KuraPartitionDefaultHasRows` (critical): maior que 0 por 10 minutos |
 
 Os testes dos alertas ficam em `deploy/observability/prometheus/tests` e rodam com `make test-alerts` na raiz (promtool via docker).
 
@@ -373,7 +356,7 @@ Os testes dos alertas ficam em `deploy/observability/prometheus/tests` e rodam c
 Uma linha cai na `DEFAULT` quando chega com um `created_at` de um mês sem partição. Enquanto ela estiver lá, o Postgres recusa criar a partição daquele mês (`23514`): o worker registra a partição como bloqueada, cria os outros meses e mantém o alerta. A saída é tirar as linhas da `DEFAULT`, criar a partição e devolver as linhas.
 
 1. Veja o mês e o tamanho: `SELECT date_trunc('month', created_at AT TIME ZONE 'UTC'), count(*) FROM <base>_ledger.transactions_default GROUP BY 1;` (o mesmo para `entries_default` e `operations_default`). Use um role superuser ou com `BYPASSRLS`, porque o RLS forçado esconde as linhas até do dono da tabela.
-2. Pare as escritas daquele tenant (escale o `core-kura-ledger-api` para 0), porque entre os passos 3 e 5 as linhas ficam fora do ledger.
+2. Pare as escritas (escale o `core-kura-ledger-api` para 0), porque entre os passos 3 e 5 as linhas ficam fora do ledger.
 3. Numa transação, copie as linhas do mês para um schema de manutenção e apague-as da `DEFAULT`, sempre de `operations` para `transactions`, por causa das FKs:
 
    ```sql
@@ -402,7 +385,7 @@ Uma linha cai na `DEFAULT` quando chega com um `created_at` de um mês sem parti
 
 6. Religue as escritas e confira que `kura_partition_default_rows` voltou a 0 e o alerta resolveu.
 
-Esse roteiro é o mesmo SQL do teste de integração `TestRowsInDefaultBlockTheirMonthUntilMovedOut`. A métrica só conta as linhas dos tenants da config: a linha de um tenant que saiu da config não aparece nela, mas continua bloqueando o mês.
+Esse roteiro é o mesmo SQL do teste de integração `TestRowsInDefaultBlockTheirMonthUntilMovedOut`. O RLS forçado esconde as linhas até do dono da tabela, então a métrica não conta com `count(*)`: o worker roda `ANALYZE` na `DEFAULT` e lê o `reltuples`, que o `ANALYZE` calcula vendo as linhas de todos os tenants. Enquanto a `DEFAULT` cabe inteira na amostra do `ANALYZE` a contagem é exata; acima disso é uma estimativa, o que basta para um alerta de "maior que 0".
 
 `make migrate-lint` roda o [Squawk](https://github.com/sbdchd/squawk) nas migrações. Na primeira vez, baixa o binário oficial do release do GitHub para `bin/`, conferindo o sha256.
 

@@ -45,7 +45,7 @@ func readStatus(t *testing.T, req *http.Request) int {
 
 func TestRevokedSubjectIsRefusedOnceTheReplicaIsReady(t *testing.T) {
 	ctx := context.Background()
-	tenant := sharedTenants.FindTenant(t, tenantSchemaA)
+	tenant := tenantA
 	revokedSubject := "revoked-" + ids.NewV7().String()
 	producer, err := kgo.NewClient(kgo.SeedBrokers(broker.Seeds...))
 	if err != nil {
@@ -63,8 +63,9 @@ func TestRevokedSubjectIsRefusedOnceTheReplicaIsReady(t *testing.T) {
 		"RUN_MODE":             "api",
 		"KURA_API_SURFACES":    "write,query",
 		"DATABASE_URL":         shared.appURL,
-		"TENANCY_MODE":         string(sharedTenancy.Mode),
-		"TENANCY_TENANTS":      sharedTenancy.Tenants,
+		"DATABASE_SCHEMA":      productSchema,
+		"TENANCY_FEED":         "file",
+		"TENANCY_FEED_FILE":    writeTenantsFile(t),
 		"KAFKA_BROKERS":        strings.Join(broker.Seeds, ","),
 		"HTTP_ADDR":            httpAddr,
 		"ADMIN_ADDR":           adminAddr,

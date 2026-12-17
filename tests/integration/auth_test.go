@@ -80,7 +80,7 @@ func setToken(req *http.Request, tenant tenancy.Tenant) {
 func TestCatalogRoutesNeedTheirScopes(t *testing.T) {
 	api := newCatalogAPI(t)
 	logger := slog.New(slog.DiscardHandler)
-	router := newRouter(t, sharedTenants.Resolver,
+	router := newRouter(t, sharedGate,
 		bootstrap.NewCatalogRoutes(api.db, activeLicense{}, logger),
 		bootstrap.NewQueryRoutes(api.readDB, logger),
 	)
@@ -128,7 +128,7 @@ func TestMoneyRoutesTakeOnlyAProvenTokenWithMFA(t *testing.T) {
 	}
 	router, err := bootstrap.NewAPIRouter(bootstrap.APIRouterConfig{
 		Routes: bootstrap.ListWriteRoutes(api.db, activeLicense{}, logger), Verifier: authtest.NewVerifier(), Proofs: proofs,
-		Resolver: sharedTenants.Resolver, DocsMode: httpkit.DocsOff, Logger: logger,
+		Resolver: sharedGate, DocsMode: httpkit.DocsOff, Logger: logger,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -186,7 +186,7 @@ func TestTheRateLimitOfTheTenantAnswers429(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	limiter := ratelimit.NewMemoryLimiter(100)
 	policy := ratelimit.NewStaticPolicy(ratelimit.Policy{Plan: "default", RequestsPerSecond: 1, Burst: 2})
-	router := newLimitedRouter(t, sharedTenants.Resolver, ratelimit.NewMiddleware(limiter, "kura", policy, logger), bootstrap.ListQueryRoutes(api.readDB, logger)...)
+	router := newLimitedRouter(t, sharedGate, ratelimit.NewMiddleware(limiter, "kura", policy, logger), bootstrap.ListQueryRoutes(api.readDB, logger)...)
 	call := func(tenant tenancy.Tenant) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, "/kura/v1/ledgers", nil)
 		setToken(req, tenant)
@@ -203,7 +203,7 @@ func TestTheRateLimitOfTheTenantAnswers429(t *testing.T) {
 	if denied.Code != http.StatusTooManyRequests || !hasProblemCode(denied.Body.Bytes(), errs.QuotaExceeded.Code) || denied.Header().Get("Retry-After") == "" {
 		t.Fatalf("over the burst: %d %v %s", denied.Code, denied.Header(), denied.Body)
 	}
-	if other := call(sharedTenants.FindTenant(t, tenantSchemaB)); other.Code != http.StatusOK {
+	if other := call(tenantB); other.Code != http.StatusOK {
 		t.Fatalf("another tenant was limited: %d %s", other.Code, other.Body)
 	}
 }

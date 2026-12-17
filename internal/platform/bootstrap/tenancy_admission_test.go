@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
@@ -48,31 +49,24 @@ func writeTenantsFile(t *testing.T) string {
 
 func TestTenantRegistryAdmitsOnlyActiveTenantsThatContractedKura(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
-	cfg := Config{
-		Tenancy:  tenancy.Config{Mode: tenancy.ModeShared, Tenants: activeTenant + "=tenant_acme," + suspendedTenant + "=tenant_globex," + nagareOnly + "=tenant_initech," + blockedTenant + "=tenant_hooli," + unknownTenant + "=tenant_umbrella"},
-		Registry: tenantregistry.Config{Feed: tenantregistry.FeedFile, File: writeTenantsFile(t)},
-	}
-	resolver, err := buildResolver(cfg, logger)
+	cfg := Config{Registry: tenantregistry.Config{Feed: tenantregistry.FeedFile, File: writeTenantsFile(t)}}
+	reg, _, err := buildTenantRegistry(cfg, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
-	admitted, feed, err := buildTenantAdmission(cfg, resolver, logger)
+	admitted, err := tenantregistry.NewGate(reg, tenantProduct)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if feed == nil {
-		t.Fatal("no feed with TENANCY_FEED=file")
 	}
 	policy, err := auth.NewRoutePolicyFromOpenAPI(exportTestSpec(t), httpkit.SecurityScheme, httpkit.DPoPScheme)
 	if err != nil {
 		t.Fatal(err)
 	}
 	authenticate := auth.NewMiddleware(authtest.NewVerifier(), policy, admitted, logger)
-	var schema string
+	var reached tenancy.Tenant
 	mux := http.NewServeMux()
 	mux.Handle("GET /kura/v1/ledgers", authenticate(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		tenant, _ := tenancy.FromContext(r.Context())
-		schema = tenant.Resources.Schema
+		reached, _ = tenancy.FromContext(r.Context())
 		w.WriteHeader(http.StatusOK)
 	})))
 
@@ -104,26 +98,36 @@ func TestTenantRegistryAdmitsOnlyActiveTenantsThatContractedKura(t *testing.T) {
 			t.Errorf("tenant %s: %d %s, want %d %s", c.tenant, rec.Code, problem.Code, c.status, c.code)
 		}
 	}
-	if schema != "tenant_acme" {
-		t.Fatalf("admitted tenant reached the handler with schema %q", schema)
+	if reached.ID.String() != activeTenant || reached.Status != tenancy.StatusActive || reached.Entitlement == nil {
+		t.Fatalf("admitted tenant reached the handler as %+v", reached)
 	}
 }
 
-func TestTenantRegistryIsOffWithoutTenancyFeed(t *testing.T) {
-	logger := slog.New(slog.DiscardHandler)
-	resolver, err := buildResolver(Config{Tenancy: tenancy.Config{Mode: tenancy.ModeShared, Tenants: activeTenant + "=tenant_acme"}}, logger)
+func TestTenantRegistryListsEveryTenantForTheWorkers(t *testing.T) {
+	cfg := Config{Registry: tenantregistry.Config{Feed: tenantregistry.FeedFile, File: writeTenantsFile(t)}}
+	reg, _, err := buildTenantRegistry(cfg, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
-	admitted, feed, err := buildTenantAdmission(Config{}, resolver, logger)
-	if err != nil || feed != nil || admitted != resolver {
-		t.Fatalf("admission = %v %v %v, want the plain resolver", admitted, feed, err)
+	listed := reg.ListTenants()
+	got := make([]string, 0, len(listed))
+	for _, tenant := range listed {
+		got = append(got, tenant.ID.String())
+	}
+	if want := []string{activeTenant, suspendedTenant, nagareOnly, blockedTenant}; !slices.Equal(got, want) {
+		t.Fatalf("tenants %v, want every tenant of the file in any status %v", got, want)
+	}
+}
+
+func TestTenantRegistryNeedsTenancyFeed(t *testing.T) {
+	if _, _, err := buildTenantRegistry(Config{}, slog.New(slog.DiscardHandler)); err == nil {
+		t.Fatal("started without TENANCY_FEED")
 	}
 }
 
 func TestTenantRegistryNeedsAGoodFileToStart(t *testing.T) {
 	cfg := Config{Registry: tenantregistry.Config{Feed: tenantregistry.FeedFile, File: filepath.Join(t.TempDir(), "missing.json")}}
-	if _, _, err := buildTenantAdmission(cfg, nil, slog.New(slog.DiscardHandler)); err == nil {
+	if _, _, err := buildTenantRegistry(cfg, slog.New(slog.DiscardHandler)); err == nil {
 		t.Fatal("started without the tenants file")
 	}
 }

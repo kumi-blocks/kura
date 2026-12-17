@@ -20,12 +20,8 @@ const (
 	holdExpirySupervisorName = "hold-expiries"
 )
 
-func addHoldExpiry(a *app.App, cfg Config, db *pgstore.DB) error {
+func addHoldExpiry(a *app.App, cfg Config, tenants tenantLister, db *pgstore.DB) error {
 	if err := validateHoldExpiryConfig(cfg); err != nil {
-		return err
-	}
-	tenants, err := buildRegistry(cfg, cfg.JobsDatabaseURL)
-	if err != nil {
 		return err
 	}
 	worker, err := NewHoldExpiryWorker(db, tenants, HoldExpiryOptions{

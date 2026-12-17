@@ -19,6 +19,7 @@ import (
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 	"github.com/kumi-blocks/libs/kumi-testkit/go/authtest"
 
 	"github.com/kumi-blocks/kura/internal/holders/holdersapi"
@@ -27,10 +28,10 @@ import (
 
 const codeForeignKeyViolation = "23503"
 
-func newTenantAPI(t *testing.T, schema string) *catalogAPI {
+func newTenantAPI(t *testing.T, tenant tenancy.Tenant) *catalogAPI {
 	t.Helper()
 	api := newCatalogAPI(t)
-	api.tenant = sharedTenants.FindTenant(t, schema)
+	api.tenant = tenant
 	return api
 }
 
@@ -242,7 +243,7 @@ func (a *catalogAPI) assertUnknownHolderIsRefused(ledger apitypes.Ledger, accoun
 }
 
 func TestHoldersStayInsideTheirTenant(t *testing.T) {
-	owner, intruder := newTenantAPI(t, tenantSchemaA), newTenantAPI(t, tenantSchemaB)
+	owner, intruder := newTenantAPI(t, tenantA), newTenantAPI(t, tenantB)
 	cpf := generateCPF()
 	holder := owner.createHolder(cpf, apitypes.Individual, "Maria")
 	ownerLedger := owner.createLedger(ids.NewV7().String())
@@ -275,16 +276,16 @@ func TestHoldersStayInsideTheirTenant(t *testing.T) {
 
 func TestAccountCannotPointAtAHolderOfAnotherTenantInTheSameSchema(t *testing.T) {
 	ctx := context.Background()
-	owner := seedTenant(t, shared, tenantSchemaA)
-	intruder := seedTenant(t, shared, tenantSchemaA)
+	owner := seedTenant(t)
+	intruder := seedTenant(t)
 	admin := connect(t, shared.adminURL)
-	ownerHolder := queryStrings(t, admin, "SELECT id::text FROM tenant_a_holders.holders WHERE tenant_id = $1", owner)
-	intruderLedger := queryStrings(t, admin, "SELECT id::text FROM tenant_a_catalog.ledgers WHERE tenant_id = $1", intruder)
+	ownerHolder := queryStrings(t, admin, "SELECT id::text FROM kura_holders.holders WHERE tenant_id = $1", owner)
+	intruderLedger := queryStrings(t, admin, "SELECT id::text FROM kura_catalog.ledgers WHERE tenant_id = $1", intruder)
 	if len(ownerHolder) != 1 || len(intruderLedger) != 1 {
 		t.Fatalf("seed: holders %v, ledgers %v", ownerHolder, intruderLedger)
 	}
 
-	tx := beginScoped(t, connect(t, shared.appURL), tenantSchemaA, intruder)
+	tx := beginScoped(t, connect(t, shared.appURL), productSchema, intruder)
 	if n := countRows(t, tx, "holders"); n != 1 {
 		t.Fatalf("the intruder sees %d holders, want only its own", n)
 	}

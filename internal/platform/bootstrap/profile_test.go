@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/kumi-blocks/libs/kumi-runtime/go/config"
+	tenantregistry "github.com/kumi-blocks/libs/kumi-tenancy/go/registry"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 )
 
 const profileDir = "../../../config"
@@ -53,8 +55,11 @@ func TestLocalProfileTargetsTheDevEnvironmentWithIsolation(t *testing.T) {
 	if !slices.Equal(cfg.KafkaBrokers, []string{"devbox:19092"}) || cfg.KafkaGroupSuffix != "-ana" {
 		t.Errorf("kafka = %v suffix %q", cfg.KafkaBrokers, cfg.KafkaGroupSuffix)
 	}
-	if cfg.Hashira.URL != "http://devbox:8100" || cfg.Auth.JWKSURL != "http://devbox:8085/.well-known/jwks.json" {
-		t.Errorf("hashira %q jwks %q", cfg.Hashira.URL, cfg.Auth.JWKSURL)
+	if cfg.Auth.JWKSURL != "http://devbox:8085/.well-known/jwks.json" {
+		t.Errorf("jwks %q", cfg.Auth.JWKSURL)
+	}
+	if cfg.Schema != "kura" || cfg.Registry.Feed != tenantregistry.FeedFile || cfg.Registry.File != "config/tenants.json" {
+		t.Errorf("schema %q feed %q file %q", cfg.Schema, cfg.Registry.Feed, cfg.Registry.File)
 	}
 	if got := os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"); got != "http://devbox:4318" {
 		t.Errorf("OTEL_EXPORTER_OTLP_ENDPOINT = %q", got)
@@ -62,8 +67,22 @@ func TestLocalProfileTargetsTheDevEnvironmentWithIsolation(t *testing.T) {
 	if _, _, err := parseSelectors(cfg); err != nil {
 		t.Errorf("selectors: %v", err)
 	}
-	if err := cfg.Tenancy.ValidateSource(); err != nil {
-		t.Errorf("tenancy: %v", err)
+}
+
+func TestRepositoryTenantsFileHasTheDevTenantsWithKura(t *testing.T) {
+	records, err := tenantregistry.ReadFile(filepath.Join(profileDir, "tenants.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(records))
+	for _, rec := range records {
+		if _, ok := rec.Products[tenantProduct]; !ok || rec.Status != tenancy.StatusActive {
+			t.Errorf("tenant %s: status %s products %v, want active with kura", rec.TenantID, rec.Status, rec.Products)
+		}
+		got = append(got, rec.TenantID.String())
+	}
+	if want := []string{"01990000-0000-7000-8000-00000000000a", "01990000-0000-7000-8000-00000000000b"}; !slices.Equal(got, want) {
+		t.Errorf("tenants %v, want %v", got, want)
 	}
 }
 
@@ -86,7 +105,7 @@ func TestDevProfileUsesClusterAddressesAndEnvWins(t *testing.T) {
 	if !slices.Equal(cfg.KafkaBrokers, []string{"override:9092"}) {
 		t.Errorf("env must win over the profile, got %v", cfg.KafkaBrokers)
 	}
-	if cfg.KafkaGroupSuffix != "" || cfg.Hashira.URL != "http://platform-hashira-tenants-api:8080" {
-		t.Errorf("suffix %q hashira %q", cfg.KafkaGroupSuffix, cfg.Hashira.URL)
+	if cfg.KafkaGroupSuffix != "" || cfg.Schema != "kura" || cfg.Registry.Feed != tenantregistry.FeedFile || cfg.Registry.File != "/etc/kumi/tenancy/tenants.json" {
+		t.Errorf("suffix %q schema %q feed %q file %q", cfg.KafkaGroupSuffix, cfg.Schema, cfg.Registry.Feed, cfg.Registry.File)
 	}
 }
