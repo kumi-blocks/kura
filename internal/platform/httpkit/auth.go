@@ -49,12 +49,20 @@ func NewRoutePolicy() (*auth.RoutePolicy, error) {
 	return auth.NewRoutePolicy(RoutePermissions, unknownRoutePattern)
 }
 
-func NewAuthentication(verifier *auth.Verifier, resolver tenancy.Resolver, logger *slog.Logger) (func(http.Handler) http.Handler, error) {
+// NewAuthentication verifies the token, the route scope and the tenant, then runs admission in order, with the
+// verified claims and tenant in the request context: the place of the plan rate limit (ADR 02, step 4).
+func NewAuthentication(verifier *auth.Verifier, resolver tenancy.Resolver, logger *slog.Logger, admission ...func(http.Handler) http.Handler) (func(http.Handler) http.Handler, error) {
 	policy, err := NewRoutePolicy()
 	if err != nil {
 		return nil, err
 	}
-	return auth.NewMiddleware(verifier, policy, resolver, logger), nil
+	authenticate := auth.NewMiddleware(verifier, policy, resolver, logger)
+	return func(next http.Handler) http.Handler {
+		for i := len(admission) - 1; i >= 0; i-- {
+			next = admission[i](next)
+		}
+		return authenticate(next)
+	}, nil
 }
 
 func ListScopes() []string {
