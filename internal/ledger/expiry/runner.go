@@ -10,6 +10,7 @@ import (
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
 	"github.com/kumi-blocks/kura/internal/ledger/command"
+	"github.com/kumi-blocks/kura/internal/platform/eventactor"
 )
 
 type Options struct {
@@ -40,7 +41,7 @@ func NewRunner(opts Options) (*Runner, error) {
 
 // ExpireTenant expires the due holds of tenant, at most one batch per call.
 func (r *Runner) ExpireTenant(ctx context.Context, tenant tenancy.Tenant) error {
-	ctx = tenancy.WithTenant(ctx, tenant)
+	ctx = eventactor.WithJob(tenancy.WithTenant(ctx, tenant), eventactor.JobHoldExpiry)
 	tenantID := tenant.ID.String()
 	out, err := r.expire.Execute(ctx, command.ExpireHoldsInput{Limit: r.batch})
 	if len(out.Expired) > 0 {
