@@ -63,7 +63,7 @@ func TestTenantRegistryAdmitsOnlyActiveTenantsThatContractedKura(t *testing.T) {
 	if feed == nil {
 		t.Fatal("no feed with TENANCY_FEED=file")
 	}
-	policy, err := auth.NewRoutePolicyFromOpenAPI(exportTestSpec(t), httpkit.SecurityScheme)
+	policy, err := auth.NewRoutePolicyFromOpenAPI(exportTestSpec(t), httpkit.SecurityScheme, httpkit.DPoPScheme)
 	if err != nil {
 		t.Fatal(err)
 	}

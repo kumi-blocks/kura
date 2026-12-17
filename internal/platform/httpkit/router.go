@@ -35,15 +35,18 @@ type RouterConfig struct {
 	// Spec is the document ExportSpec generates: the route policy and the docs page come from it.
 	Spec []byte
 	// Register puts the huma operations on the mux it is given.
-	Register  func(mux humago.Mux)
-	Prefix    string
-	Scheme    string
-	Title     string
-	Verifier  *auth.Verifier
-	Resolver  tenancy.Resolver
-	RateLimit func(http.Handler) http.Handler
-	DocsMode  DocsMode
-	Logger    *slog.Logger
+	Register func(mux humago.Mux)
+	Prefix   string
+	Scheme   string
+	// MoneyScheme is the security scheme of the operations that take a DPoP-bound token, if the spec has one.
+	MoneyScheme string
+	Title       string
+	Verifier    *auth.Verifier
+	Proofs      *auth.ProofVerifier
+	Resolver    tenancy.Resolver
+	RateLimit   func(http.Handler) http.Handler
+	DocsMode    DocsMode
+	Logger      *slog.Logger
 }
 
 // authMux puts kumi-auth in front of every route huma registers. It wraps the handler of each pattern, so the
@@ -64,11 +67,18 @@ func NewRouter(cfg RouterConfig) (*http.ServeMux, error) {
 	if cfg.Register == nil || len(cfg.Spec) == 0 || cfg.Prefix == "" {
 		return nil, errors.New("httpkit: the router needs the spec, the registration and the prefix")
 	}
-	policy, err := auth.NewRoutePolicyFromOpenAPI(cfg.Spec, cfg.Scheme)
+	var moneySchemes []string
+	if cfg.MoneyScheme != "" {
+		moneySchemes = append(moneySchemes, cfg.MoneyScheme)
+	}
+	policy, err := auth.NewRoutePolicyFromOpenAPI(cfg.Spec, cfg.Scheme, moneySchemes...)
 	if err != nil {
 		return nil, err
 	}
 	var opts []auth.MiddlewareOption
+	if cfg.Proofs != nil {
+		opts = append(opts, auth.WithProofVerifier(cfg.Proofs))
+	}
 	if cfg.RateLimit != nil {
 		opts = append(opts, auth.WithRateLimit(cfg.RateLimit))
 	}

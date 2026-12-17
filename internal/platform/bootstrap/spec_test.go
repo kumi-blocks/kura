@@ -46,7 +46,7 @@ func TestCommittedSpecIsWhatTheCodeServes(t *testing.T) {
 }
 
 func TestRoutePolicyComesFromTheGeneratedSpec(t *testing.T) {
-	policy, err := auth.NewRoutePolicyFromOpenAPI(exportTestSpec(t), httpkit.SecurityScheme)
+	policy, err := auth.NewRoutePolicyFromOpenAPI(exportTestSpec(t), httpkit.SecurityScheme, httpkit.DPoPScheme)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,9 +118,13 @@ func TestRoutePolicyComesFromTheGeneratedSpec(t *testing.T) {
 }
 
 type specOperation struct {
-	OperationID string   `yaml:"operationId"`
-	Surface     string   `yaml:"x-kumi-surface"`
-	Codes       []string `yaml:"x-kumi-error-codes"`
+	OperationID string                `yaml:"operationId"`
+	Surface     string                `yaml:"x-kumi-surface"`
+	Codes       []string              `yaml:"x-kumi-error-codes"`
+	Security    []map[string][]string `yaml:"security"`
+	Responses   map[string]struct {
+		Headers map[string]any `yaml:"headers"`
+	} `yaml:"responses"`
 }
 
 func readOperations(t *testing.T) map[string]specOperation {
@@ -158,6 +162,32 @@ func TestOnlyTheCreationOfALedgerDependsOnTheLicense(t *testing.T) {
 		if declares != (key == "post /kura/v1/ledgers") {
 			t.Errorf("%s: declares KUMI-0017 = %v", key, declares)
 		}
+	}
+}
+
+func TestOnlyTheMoneyScopesTakeTheDPoPScheme(t *testing.T) {
+	money := 0
+	for key, op := range readOperations(t) {
+		if len(op.Security) != 1 || len(op.Security[0]) != 1 {
+			t.Fatalf("%s: security %v", key, op.Security)
+		}
+		scopes, dpop := op.Security[0][httpkit.DPoPScheme]
+		if !dpop {
+			scopes = op.Security[0][httpkit.SecurityScheme]
+		}
+		isMoney := len(scopes) == 1 && auth.IsMoneyPermission(auth.Permission(scopes[0]))
+		if dpop != isMoney {
+			t.Errorf("%s: dpopAuth = %v for %v", key, dpop, scopes)
+		}
+		if _, challenged := op.Responses["401"].Headers["WWW-Authenticate"]; challenged != isMoney {
+			t.Errorf("%s: 401 documents WWW-Authenticate = %v", key, challenged)
+		}
+		if isMoney {
+			money++
+		}
+	}
+	if money != 7 {
+		t.Errorf("%d operations move money, want 7", money)
 	}
 }
 

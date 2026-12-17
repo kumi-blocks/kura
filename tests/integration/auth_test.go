@@ -8,10 +8,12 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-openapi/go/apierr"
 	"github.com/kumi-blocks/libs/kumi-ratelimit/go/ratelimit"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
@@ -114,6 +116,69 @@ func TestCatalogRoutesNeedTheirScopes(t *testing.T) {
 func hasProblemCode(body []byte, code errs.Code) bool {
 	var problem errs.Problem
 	return json.Unmarshal(body, &problem) == nil && problem.Code == code
+}
+
+func TestMoneyRoutesTakeOnlyAProvenTokenWithMFA(t *testing.T) {
+	api := newCatalogAPI(t)
+	logger := slog.New(slog.DiscardHandler)
+	const publicOrigin = "https://api.kumi.example"
+	proofs, err := auth.NewProofVerifier(auth.ProofConfig{Origins: []string{publicOrigin}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	router, err := bootstrap.NewAPIRouter(bootstrap.APIRouterConfig{
+		Routes: bootstrap.ListWriteRoutes(api.db, activeLicense{}, logger), Verifier: authtest.NewVerifier(), Proofs: proofs,
+		Resolver: sharedTenants.Resolver, DocsMode: httpkit.DocsOff, Logger: logger,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := authtest.DefaultProofKey()
+	bound := func(methods ...string) string {
+		return authtest.Default().SignToken(authtest.Token{
+			TenantID: api.tenant.ID, Scopes: listScopes(), ProofKeyThumbprint: key.ToThumbprint(), AuthMethods: methods,
+		})
+	}
+	signFor := func(origin, raw string) string {
+		return key.SignProof(httptest.NewRequest(http.MethodPost, origin+"/kura/v1/transactions", nil), raw)
+	}
+	cases := []struct {
+		name, authorization, proof, challenge string
+		status                                int
+	}{
+		{"bearer token", "Bearer " + authtest.BuildToken(api.tenant.ID, listScopes()...), "", `DPoP error="invalid_token"`, http.StatusUnauthorized},
+		{"bound token without a proof", "DPoP " + bound(), "", `DPoP error="invalid_dpop_proof"`, http.StatusUnauthorized},
+		{"proof for another origin", "DPoP " + bound(), "", `DPoP error="invalid_dpop_proof"`, http.StatusUnauthorized},
+		{"person without mfa", "DPoP " + bound("pwd"), "public", `DPoP error="insufficient_user_authentication"`, http.StatusUnauthorized},
+		{"person with mfa", "DPoP " + bound("pwd", "mfa"), "public", "", http.StatusBadRequest},
+		{"app", "DPoP " + bound(), "public", "", http.StatusBadRequest},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/kura/v1/transactions", strings.NewReader(`{}`))
+			req.Host = "core-kura:8080"
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Idempotency-Key", ids.NewV7().String())
+			req.Header.Set("Authorization", tc.authorization)
+			raw := strings.TrimPrefix(strings.TrimPrefix(tc.authorization, "DPoP "), "Bearer ")
+			switch {
+			case tc.proof == "public":
+				req.Header.Set("DPoP", signFor(publicOrigin, raw))
+			case tc.name == "proof for another origin":
+				req.Header.Set("DPoP", signFor("https://evil.example", raw))
+			}
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != tc.status {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tc.status, rec.Body)
+			}
+			if tc.status == http.StatusUnauthorized {
+				if !hasProblemCode(rec.Body.Bytes(), errs.Unauthenticated.Code) || !strings.HasPrefix(rec.Header().Get("WWW-Authenticate"), tc.challenge) {
+					t.Fatalf("refusal: %v %s", rec.Header(), rec.Body)
+				}
+			}
+		})
+	}
 }
 
 func TestTheRateLimitOfTheTenantAnswers429(t *testing.T) {

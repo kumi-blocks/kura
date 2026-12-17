@@ -32,7 +32,7 @@ Erro novo: `errs.Define` em `internal/errcodes` com o próximo `KURA-NNNN`, e a 
 
 ## Autenticação e escopos
 
-Toda rota `/kura/v1/*` exige `Authorization: Bearer <JWT>`, validado localmente com o `kumi-auth` contra o JWKS configurado, em qualquer ambiente (não há mais leitura sem assinatura). Só access tokens `ES256` com `typ: at+jwt`; `iss`, `aud`, `exp` e `iat` (obrigatórios) e `nbf` são conferidos com folga de `AUTH_LEEWAY`. O IdP do cliente entra por federação no nosso IdP: o Kura aceita um formato de token só. O tenant vem só do claim `tid`.
+Toda rota `/kura/v1/*` exige `Authorization: Bearer <JWT>` (nas rotas de dinheiro, `Authorization: DPoP <JWT>` com o header `DPoP`, esquema `dpopAuth` do contrato), validado localmente com o `kumi-auth` contra o JWKS configurado, em qualquer ambiente (não há mais leitura sem assinatura). Só access tokens `ES256` com `typ: at+jwt`; `iss`, `aud`, `exp` e `iat` (obrigatórios) e `nbf` são conferidos com folga de `AUTH_LEEWAY`. O IdP do cliente entra por federação no nosso IdP: o Kura aceita um formato de token só. O tenant vem só do claim `tid`.
 
 | Situação | Resposta |
 |---|---|
@@ -41,7 +41,7 @@ Toda rota `/kura/v1/*` exige `Authorization: Bearer <JWT>`, validado localmente 
 | falta o escopo da rota (ou a rota não tem escopo definido: nega por padrão) | 403 `KUMI-0004` |
 | JWKS nunca obtido (emissor fora do ar) | 503 `KUMI-0015` |
 | token emitido antes de uma revogação do tenant, do `sub` ou do `client_id` (`kagi.access.revoked`) | 401 `KUMI-0002` |
-| escopo de dinheiro (`kura:transactions:write`, `kura:holds:write`) com token que não é DPoP, ou de pessoa sem MFA (ADR 16) | 401 `KUMI-0002` |
+| escopo de dinheiro (`kura:transactions:write`, `kura:holds:write`) com token que não é DPoP, ou de pessoa sem MFA (ADR 16) | 401 `KUMI-0002`, `WWW-Authenticate: DPoP error="invalid_token"`, `"invalid_dpop_proof"` ou `"insufficient_user_authentication"` |
 | tenant acima da cota (`RATELIMIT_DEFAULT_*`, chave `tid:kura`) | 429 `KUMI-0012` |
 
 Escopos (claim `scope`, separados por espaço), declarados por operação e lidos do contrato gerado:
@@ -111,6 +111,8 @@ make run
 | `AUTH_ISSUER` | valor exato do claim `iss` |
 | `AUTH_AUDIENCE` | valor que o claim `aud` precisa conter (no compose, `kura`) |
 | `AUTH_LEEWAY` | folga de relógio para `exp`/`nbf`, padrão `30s`, máximo `5m` |
+| `AUTH_DPOP_ORIGINS` | origens públicas que o `htu` da prova DPoP pode ter, separadas por vírgula (a borda no SaaS, o gateway do cliente no BYOC). Vazia, vale o `Host` da requisição, o que só serve quando o cliente chama o Kura direto |
+| `AUTH_DPOP_WINDOW` | idade máxima da prova DPoP, padrão `60s`, máximo `5m` |
 | `AUTH_JWKS_REFRESH_EVERY` / `AUTH_JWKS_MIN_REFRESH_WAIT` | cache do JWKS (padrão `10m`) e intervalo mínimo entre buscas por `kid` desconhecido (padrão `30s`) |
 | `AUTH_REVOCATION_BROKERS` | brokers do tópico de revogação; vazia = `KAFKA_BROKERS`. Sem nenhum dos dois, a API não sobe |
 | `AUTH_REVOCATION_TOPIC` / `AUTH_REVOCATION_LOOKBACK` | tópico (`kagi.access.v1`) e janela relida na partida (`20m`). O `/readyz` só responde 200 depois de ler o tópico até o fim da janela |

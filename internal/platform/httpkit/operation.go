@@ -65,7 +65,7 @@ func (op Operation) Build(api huma.API) huma.Operation {
 		Description:   op.Description,
 		Tags:          op.Tags,
 		DefaultStatus: op.Status,
-		Security:      []map[string][]string{{SecurityScheme: {string(op.Scope)}}},
+		Security:      []map[string][]string{{readSecurityScheme(op.Scope): {string(op.Scope)}}},
 		Extensions:    map[string]any{surfaceKey: surface},
 	}, op.Errors...)
 	addExamples(&built, op.Status, op.Response)
@@ -84,6 +84,14 @@ func (op Operation) Build(api huma.API) huma.Operation {
 		built.Middlewares = append(built.Middlewares, requireActiveLicense(api, op.license))
 	}
 	return built
+}
+
+// readSecurityScheme puts the money permissions of kumi-auth under the DPoP scheme, the only one they accept (ADR 16).
+func readSecurityScheme(scope auth.Permission) string {
+	if auth.IsMoneyPermission(scope) {
+		return DPoPScheme
+	}
+	return SecurityScheme
 }
 
 // Register puts handler on api under op, in a span named after the operation; a failure the client did not cause

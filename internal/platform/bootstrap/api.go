@@ -57,6 +57,7 @@ func ListQueryRoutes(readDB *pgstore.DB, logger *slog.Logger) []httpkit.Registra
 type APIRouterConfig struct {
 	Routes    []httpkit.Registrar
 	Verifier  *auth.Verifier
+	Proofs    *auth.ProofVerifier
 	Resolver  tenancy.Resolver
 	RateLimit func(http.Handler) http.Handler
 	DocsMode  httpkit.DocsMode
@@ -70,16 +71,18 @@ func NewAPIRouter(cfg APIRouterConfig) (*http.ServeMux, error) {
 		return nil, fmt.Errorf("export the OpenAPI document: %w", err)
 	}
 	return httpkit.NewRouter(httpkit.RouterConfig{
-		Spec:      spec,
-		Register:  func(mux humago.Mux) { httpkit.NewAPI(mux, cfg.Routes...) },
-		Prefix:    httpkit.RoutePrefix,
-		Scheme:    httpkit.SecurityScheme,
-		Title:     httpkit.Title,
-		Verifier:  cfg.Verifier,
-		Resolver:  cfg.Resolver,
-		RateLimit: cfg.RateLimit,
-		DocsMode:  cfg.DocsMode,
-		Logger:    cfg.Logger,
+		Spec:        spec,
+		Register:    func(mux humago.Mux) { httpkit.NewAPI(mux, cfg.Routes...) },
+		Prefix:      httpkit.RoutePrefix,
+		Scheme:      httpkit.SecurityScheme,
+		MoneyScheme: httpkit.DPoPScheme,
+		Title:       httpkit.Title,
+		Verifier:    cfg.Verifier,
+		Proofs:      cfg.Proofs,
+		Resolver:    cfg.Resolver,
+		RateLimit:   cfg.RateLimit,
+		DocsMode:    cfg.DocsMode,
+		Logger:      cfg.Logger,
 	})
 }
 

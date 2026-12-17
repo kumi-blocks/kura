@@ -245,12 +245,16 @@ func addAPI(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases, su
 	if surfaces.Query {
 		routes = append(routes, ListQueryRoutes(dbs.read, a.Logger())...)
 	}
+	proofs, err := auth.NewProofVerifier(cfg.Auth.ReadProofConfig())
+	if err != nil {
+		return nil, fmt.Errorf("dpop proofs: %w", err)
+	}
 	rateLimit, closeLimiter, err := NewRateLimit(cfg.RateLimit, a.Logger())
 	if err != nil {
 		return nil, err
 	}
 	router, err := NewAPIRouter(APIRouterConfig{
-		Routes: routes, Verifier: verifier, Resolver: admitted, RateLimit: rateLimit, DocsMode: docsMode, Logger: a.Logger(),
+		Routes: routes, Verifier: verifier, Proofs: proofs, Resolver: admitted, RateLimit: rateLimit, DocsMode: docsMode, Logger: a.Logger(),
 	})
 	if err != nil {
 		closeLimiter()

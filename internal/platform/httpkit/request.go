@@ -91,3 +91,26 @@ func addRetryAfter(oapi *huma.OpenAPI) {
 		}
 	})
 }
+
+// addMoneyChallenge documents the WWW-Authenticate of the 401 an operation that moves money answers (ADR 16).
+func addMoneyChallenge(oapi *huma.OpenAPI) {
+	oapi.OnAddOperation = append(oapi.OnAddOperation, func(_ *huma.OpenAPI, op *huma.Operation) {
+		if len(op.Security) == 1 && op.Security[0][DPoPScheme] != nil {
+			documentMoneyRefusal(op)
+		}
+	})
+}
+
+func documentMoneyRefusal(op *huma.Operation) {
+	response, ok := op.Responses[strconv.Itoa(http.StatusUnauthorized)]
+	if !ok {
+		return
+	}
+	if response.Headers == nil {
+		response.Headers = map[string]*huma.Param{}
+	}
+	response.Headers["WWW-Authenticate"] = &huma.Param{
+		Description: "`DPoP error=\"invalid_token\"` when the token is not bound to a key or is sent as `Bearer`; `DPoP error=\"invalid_dpop_proof\"` when the `DPoP` proof is missing, signed for another method, URL or origin, or replayed; `DPoP error=\"insufficient_user_authentication\"` (RFC 9470) when a token issued to a person has no `mfa` in `amr`.",
+		Schema:      &huma.Schema{Type: huma.TypeString},
+	}
+}

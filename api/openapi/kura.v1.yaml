@@ -1983,6 +1983,10 @@ components:
       description: The `tid` claim selects the tenant.
       scheme: bearer
       type: http
+    dpopAuth:
+      description: "A token bound to the client key (RFC 9449), sent as `Authorization: DPoP <token>` with a `DPoP` proof for the method and URL of each request. The operations that move money take only this scheme, and a token issued to a person must also carry `mfa` in its `amr` claim. The `tid` claim selects the tenant."
+      scheme: DPoP
+      type: http
 info:
   description: |-
     Double-entry ledger: ledgers, assets, accounts, transactions, holds, reversals,
@@ -6910,6 +6914,11 @@ paths:
                         type: string
                     type: object
           description: Unauthorized
+          headers:
+            WWW-Authenticate:
+              description: "`DPoP error=\"invalid_token\"` when the token is not bound to a key or is sent as `Bearer`; `DPoP error=\"invalid_dpop_proof\"` when the `DPoP` proof is missing, signed for another method, URL or origin, or replayed; `DPoP error=\"insufficient_user_authentication\"` (RFC 9470) when a token issued to a person has no `mfa` in `amr`."
+              schema:
+                type: string
         "403":
           content:
             application/problem+json:
@@ -7122,7 +7131,7 @@ paths:
                     type: object
           description: Service Unavailable
       security:
-        - bearerAuth:
+        - dpopAuth:
             - kura:holds:write
       summary: Reserve an amount of an account
       tags:
@@ -7541,6 +7550,11 @@ paths:
                         type: string
                     type: object
           description: Unauthorized
+          headers:
+            WWW-Authenticate:
+              description: "`DPoP error=\"invalid_token\"` when the token is not bound to a key or is sent as `Bearer`; `DPoP error=\"invalid_dpop_proof\"` when the `DPoP` proof is missing, signed for another method, URL or origin, or replayed; `DPoP error=\"insufficient_user_authentication\"` (RFC 9470) when a token issued to a person has no `mfa` in `amr`."
+              schema:
+                type: string
         "403":
           content:
             application/problem+json:
@@ -7718,7 +7732,7 @@ paths:
                     type: object
           description: Service Unavailable
       security:
-        - bearerAuth:
+        - dpopAuth:
             - kura:holds:write
       summary: Cancel a hold
       tags:
@@ -7931,6 +7945,11 @@ paths:
                         type: string
                     type: object
           description: Unauthorized
+          headers:
+            WWW-Authenticate:
+              description: "`DPoP error=\"invalid_token\"` when the token is not bound to a key or is sent as `Bearer`; `DPoP error=\"invalid_dpop_proof\"` when the `DPoP` proof is missing, signed for another method, URL or origin, or replayed; `DPoP error=\"insufficient_user_authentication\"` (RFC 9470) when a token issued to a person has no `mfa` in `amr`."
+              schema:
+                type: string
         "403":
           content:
             application/problem+json:
@@ -8228,7 +8247,7 @@ paths:
                     type: object
           description: Service Unavailable
       security:
-        - bearerAuth:
+        - dpopAuth:
             - kura:holds:write
       summary: Commit a hold into a transaction
       tags:
@@ -13582,6 +13601,11 @@ paths:
                         type: string
                     type: object
           description: Unauthorized
+          headers:
+            WWW-Authenticate:
+              description: "`DPoP error=\"invalid_token\"` when the token is not bound to a key or is sent as `Bearer`; `DPoP error=\"invalid_dpop_proof\"` when the `DPoP` proof is missing, signed for another method, URL or origin, or replayed; `DPoP error=\"insufficient_user_authentication\"` (RFC 9470) when a token issued to a person has no `mfa` in `amr`."
+              schema:
+                type: string
         "403":
           content:
             application/problem+json:
@@ -13818,7 +13842,7 @@ paths:
                     type: object
           description: Service Unavailable
       security:
-        - bearerAuth:
+        - dpopAuth:
             - kura:transactions:write
       summary: Schedule a transaction for a future time
       tags:
@@ -14274,6 +14298,11 @@ paths:
                         type: string
                     type: object
           description: Unauthorized
+          headers:
+            WWW-Authenticate:
+              description: "`DPoP error=\"invalid_token\"` when the token is not bound to a key or is sent as `Bearer`; `DPoP error=\"invalid_dpop_proof\"` when the `DPoP` proof is missing, signed for another method, URL or origin, or replayed; `DPoP error=\"insufficient_user_authentication\"` (RFC 9470) when a token issued to a person has no `mfa` in `amr`."
+              schema:
+                type: string
         "403":
           content:
             application/problem+json:
@@ -14451,7 +14480,7 @@ paths:
                     type: object
           description: Service Unavailable
       security:
-        - bearerAuth:
+        - dpopAuth:
             - kura:transactions:write
       summary: Cancel a scheduled transaction
       tags:
@@ -14925,6 +14954,11 @@ paths:
                         type: string
                     type: object
           description: Unauthorized
+          headers:
+            WWW-Authenticate:
+              description: "`DPoP error=\"invalid_token\"` when the token is not bound to a key or is sent as `Bearer`; `DPoP error=\"invalid_dpop_proof\"` when the `DPoP` proof is missing, signed for another method, URL or origin, or replayed; `DPoP error=\"insufficient_user_authentication\"` (RFC 9470) when a token issued to a person has no `mfa` in `amr`."
+              schema:
+                type: string
         "403":
           content:
             application/problem+json:
@@ -15177,7 +15211,7 @@ paths:
                     type: object
           description: Service Unavailable
       security:
-        - bearerAuth:
+        - dpopAuth:
             - kura:transactions:write
       summary: Post a double-entry transaction
       tags:
@@ -15665,6 +15699,11 @@ paths:
                         type: string
                     type: object
           description: Unauthorized
+          headers:
+            WWW-Authenticate:
+              description: "`DPoP error=\"invalid_token\"` when the token is not bound to a key or is sent as `Bearer`; `DPoP error=\"invalid_dpop_proof\"` when the `DPoP` proof is missing, signed for another method, URL or origin, or replayed; `DPoP error=\"insufficient_user_authentication\"` (RFC 9470) when a token issued to a person has no `mfa` in `amr`."
+              schema:
+                type: string
         "403":
           content:
             application/problem+json:
@@ -15906,7 +15945,7 @@ paths:
                     type: object
           description: Service Unavailable
       security:
-        - bearerAuth:
+        - dpopAuth:
             - kura:transactions:write
       summary: Reverse a transaction
       tags:

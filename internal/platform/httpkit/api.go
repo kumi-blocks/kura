@@ -14,6 +14,7 @@ import (
 
 const (
 	SecurityScheme = "bearerAuth"
+	DPoPScheme     = "dpopAuth"
 	RoutePrefix    = "/kura/v1"
 	Title          = "Kumi Kura Ledger API"
 
@@ -61,6 +62,7 @@ func NewConfig() huma.Config {
 	config.Servers = []*huma.Server{{URL: "https://api.kumi.dev", Description: "Edge"}}
 	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
 		SecurityScheme: {Type: "http", Scheme: "bearer", BearerFormat: "JWT", Description: "The `tid` claim selects the tenant."},
+		DPoPScheme:     {Type: "http", Scheme: "DPoP", Description: "A token bound to the client key (RFC 9449), sent as `Authorization: DPoP <token>` with a `DPoP` proof for the method and URL of each request. The operations that move money take only this scheme, and a token issued to a person must also carry `mfa` in its `amr` claim. The `tid` claim selects the tenant."},
 	}
 	for _, tag := range []string{"ledgers", "assets", "accounts", "transactions", "holds", "balances", "holders", "routes", "fees", "closes"} {
 		config.Tags = append(config.Tags, &huma.Tag{Name: tag})
@@ -80,6 +82,7 @@ func NewAPI(mux humago.Mux, routes ...Registrar) huma.API {
 	api := humago.New(mux, NewConfig())
 	apierr.Install(api, errcodes.ListCatalog(), apierr.WithRateLimitHeaders())
 	addRetryAfter(api.OpenAPI())
+	addMoneyChallenge(api.OpenAPI())
 	copySuccessSchemas(api.OpenAPI())
 	requireHeaderValues(api.OpenAPI())
 	api.UseMiddleware(refuseBlankQueryValues(api))
