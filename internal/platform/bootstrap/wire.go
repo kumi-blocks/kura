@@ -190,7 +190,11 @@ func addAPI(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases, su
 	if err != nil {
 		return err
 	}
-	authenticate, keys, err := BuildAuthentication(cfg.Auth, resolver, a.Logger(), auth.WithRevocations(revocations))
+	admitted, err := addTenantAdmission(a, cfg, resolver)
+	if err != nil {
+		return err
+	}
+	authenticate, keys, err := BuildAuthentication(cfg.Auth, admitted, a.Logger(), auth.WithRevocations(revocations))
 	if err != nil {
 		return err
 	}

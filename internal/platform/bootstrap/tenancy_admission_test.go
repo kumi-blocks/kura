@@ -1,0 +1,127 @@
+package bootstrap
+
+import (
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	tenantregistry "github.com/kumi-blocks/libs/kumi-tenancy/go/registry"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
+	"github.com/kumi-blocks/libs/kumi-testkit/go/authtest"
+
+	"github.com/kumi-blocks/kura/internal/platform/httpkit"
+)
+
+const (
+	activeTenant    = "01990000-0000-7000-8000-00000000000a"
+	suspendedTenant = "01990000-0000-7000-8000-00000000000b"
+	nagareOnly      = "01990000-0000-7000-8000-00000000000c"
+	blockedTenant   = "01990000-0000-7000-8000-00000000000d"
+	unknownTenant   = "01990000-0000-7000-8000-00000000000e"
+)
+
+func writeTenantsFile(t *testing.T) string {
+	t.Helper()
+	kura := map[string]tenancy.Entitlement{"kura": {ResourceLimits: map[string]int64{}}}
+	records := []map[string]any{
+		{"tenant_id": activeTenant, "version": 1, "status": "active", "products": kura},
+		{"tenant_id": suspendedTenant, "version": 4, "status": "suspended", "status_reason": "payment", "products": kura},
+		{"tenant_id": nagareOnly, "version": 1, "status": "active", "products": map[string]tenancy.Entitlement{"nagare": {}}},
+		{"tenant_id": blockedTenant, "version": 2, "status": "active", "products": map[string]tenancy.Entitlement{"kura": {UsageBlocked: true}}},
+	}
+	raw, err := json.Marshal(records)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "tenants.json")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestTenantRegistryAdmitsOnlyActiveTenantsThatContractedKura(t *testing.T) {
+	logger := slog.New(slog.DiscardHandler)
+	cfg := Config{
+		Tenancy:  tenancy.Config{Mode: tenancy.ModeShared, Tenants: activeTenant + "=tenant_acme," + suspendedTenant + "=tenant_globex," + nagareOnly + "=tenant_initech," + blockedTenant + "=tenant_hooli," + unknownTenant + "=tenant_umbrella"},
+		Registry: tenantregistry.Config{Feed: tenantregistry.FeedFile, File: writeTenantsFile(t)},
+	}
+	resolver, err := buildResolver(cfg, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admitted, feed, err := buildTenantAdmission(cfg, resolver, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if feed == nil {
+		t.Fatal("no feed with TENANCY_FEED=file")
+	}
+	authenticate, err := httpkit.NewAuthentication(authtest.NewVerifier(), admitted, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema string
+	mux := http.NewServeMux()
+	mux.Handle("GET /kura/v1/ledgers", authenticate(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tenant, _ := tenancy.FromContext(r.Context())
+		schema = tenant.Resources.Schema
+		w.WriteHeader(http.StatusOK)
+	})))
+
+	cases := []struct {
+		tenant string
+		status int
+		code   string
+	}{
+		{activeTenant, http.StatusOK, ""},
+		{suspendedTenant, http.StatusUnauthorized, "KUMI-0013"},
+		{nagareOnly, http.StatusForbidden, "KUMI-0003"},
+		{blockedTenant, http.StatusForbidden, "KUMI-0016"},
+		{unknownTenant, http.StatusUnauthorized, "KUMI-0013"},
+	}
+	for _, c := range cases {
+		id, err := ids.Parse(c.tenant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/kura/v1/ledgers", nil)
+		authtest.SetToken(req, id, "kura:ledgers:read")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		var problem struct {
+			Code string `json:"code"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &problem)
+		if rec.Code != c.status || problem.Code != c.code {
+			t.Errorf("tenant %s: %d %s, want %d %s", c.tenant, rec.Code, problem.Code, c.status, c.code)
+		}
+	}
+	if schema != "tenant_acme" {
+		t.Fatalf("admitted tenant reached the handler with schema %q", schema)
+	}
+}
+
+func TestTenantRegistryIsOffWithoutTenancyFeed(t *testing.T) {
+	logger := slog.New(slog.DiscardHandler)
+	resolver, err := buildResolver(Config{Tenancy: tenancy.Config{Mode: tenancy.ModeShared, Tenants: activeTenant + "=tenant_acme"}}, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admitted, feed, err := buildTenantAdmission(Config{}, resolver, logger)
+	if err != nil || feed != nil || admitted != resolver {
+		t.Fatalf("admission = %v %v %v, want the plain resolver", admitted, feed, err)
+	}
+}
+
+func TestTenantRegistryNeedsAGoodFileToStart(t *testing.T) {
+	cfg := Config{Registry: tenantregistry.Config{Feed: tenantregistry.FeedFile, File: filepath.Join(t.TempDir(), "missing.json")}}
+	if _, _, err := buildTenantAdmission(cfg, nil, slog.New(slog.DiscardHandler)); err == nil {
+		t.Fatal("started without the tenants file")
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/hashira"
+	tenantregistry "github.com/kumi-blocks/libs/kumi-tenancy/go/registry"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 )
 
@@ -21,7 +22,9 @@ type Config struct {
 	ReadDatabaseURL string `env:"READ_DATABASE_URL"`
 	Tenancy         tenancy.Config
 	Hashira         hashira.Config
-	Auth            auth.Config
+	// Registry is the tenant registry that admits request tenants (TENANCY_FEED); off while it is empty.
+	Registry tenantregistry.Config
+	Auth     auth.Config
 	// Revocation is the kagi.access.v1 watcher; its brokers default to KAFKA_BROKERS, and the API does not start without either.
 	Revocation revocation.Config
 	// AuthRotationBrokers turns on the kagi.key.v1 watcher that drops the JWKS cache on a key rotation.
