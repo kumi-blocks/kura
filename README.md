@@ -129,7 +129,7 @@ O worker roda um relay de outbox por tenant (`kumi-events`). Os tópicos precisa
 | `kura.holder.v1` | titulares: `kura.holder.created.v1`, `kura.holder.updated.v1` |
 | `kura.daily_close.v1` | fechamento diário: `kura.daily_close.balances.v1` (partes de até 500 saldos) e depois `kura.daily_close.completed.v1` ([Fechamento diário](#fechamento-diário)) |
 
-No compose, o one-shot `core-kura-topics` cria esses tópicos com `rpk topic create --if-not-exists` (3 partições, 1 réplica, `cleanup.policy=delete`, retenção de 7 dias) antes da API e do worker subirem ([`deploy/compose/config/kura-topics.sh`](../../deploy/compose/config/kura-topics.sh)). O projetor consome todos os tópicos acima, e o consumer do `kumi-events` manda para `<tópico>.dlq` o evento que não consegue aplicar; o script cria um `.dlq` para cada um.
+No compose, o one-shot `core-kura-topics` cria esses tópicos com `rpk topic create --if-not-exists` (3 partições, 1 réplica, `cleanup.policy=delete`, retenção de 7 dias) antes da API e do worker subirem ([`deploy/compose/config/kura-topics.sh`](../../deploy/compose/config/kura-topics.sh)). O projetor consome todos os tópicos acima no grupo `core-kura-projector`. O consumer do `kumi-events` reenvia para `core-kura-projector.retry` o evento que falhou e manda para `core-kura-projector.dlq` o que não consegue aplicar (ADR 15); esses dois tópicos são do grupo, não de cada tópico de origem.
 
 **Em produção os tópicos são do provisioner do Hashira (KUM-31)**, que define partições, réplicas e retenção por ambiente. O script do compose é só para dev.
 
