@@ -3,9 +3,9 @@ package command
 import (
 	"context"
 
-	"github.com/kumi-labs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 
-	"github.com/kumi-labs/core-kura/internal/holders/domain"
+	"github.com/kumi-blocks/kura/internal/holders/domain"
 )
 
 type UpdateHolderInput struct {

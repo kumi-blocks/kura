@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kumi-labs/kumi-core/go/clock"
-	"github.com/kumi-labs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-core/go/clock"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 
-	"github.com/kumi-labs/core-kura/internal/holders/domain"
+	"github.com/kumi-blocks/kura/internal/holders/domain"
 )
 
 type fakeHolders struct {

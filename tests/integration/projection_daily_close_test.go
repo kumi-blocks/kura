@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kumi-labs/kumi-core/go/errs"
-	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-core/go/page"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-core/go/page"
 
-	projectionpg "github.com/kumi-labs/core-kura/internal/projection/adapters/postgres"
-	"github.com/kumi-labs/core-kura/internal/projection/domain"
+	projectionpg "github.com/kumi-blocks/kura/internal/projection/adapters/postgres"
+	"github.com/kumi-blocks/kura/internal/projection/domain"
 )
 
 func buildClosedBalancesPart(ledger ids.UUID, day time.Time, part, parts int64, refs ...domain.BalanceRef) domain.DailyCloseBalancesPart {

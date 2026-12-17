@@ -10,14 +10,14 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/kumi-labs/kumi-core/go/clock"
-	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-store/go/postgres"
+	"github.com/kumi-blocks/libs/kumi-core/go/clock"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
 
-	"github.com/kumi-labs/core-kura/internal/ledger/closing"
-	"github.com/kumi-labs/core-kura/internal/ledger/command"
-	"github.com/kumi-labs/core-kura/internal/ledger/domain"
-	"github.com/kumi-labs/core-kura/internal/platform/bootstrap"
+	"github.com/kumi-blocks/kura/internal/ledger/closing"
+	"github.com/kumi-blocks/kura/internal/ledger/command"
+	"github.com/kumi-blocks/kura/internal/ledger/domain"
+	"github.com/kumi-blocks/kura/internal/platform/bootstrap"
 )
 
 const (

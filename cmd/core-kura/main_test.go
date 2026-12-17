@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kumi-labs/core-kura/internal/platform/migrate"
-	"github.com/kumi-labs/core-kura/internal/platform/partition"
+	"github.com/kumi-blocks/kura/internal/platform/migrate"
+	"github.com/kumi-blocks/kura/internal/platform/partition"
 )
 
 func TestRunMigrateRejectsUnknownCommands(t *testing.T) {

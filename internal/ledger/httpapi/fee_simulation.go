@@ -4,14 +4,14 @@ import (
 	"context"
 	"net/http"
 
-	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
-	"github.com/kumi-labs/core-kura/internal/ledger/command"
-	"github.com/kumi-labs/core-kura/internal/ledger/contract"
-	"github.com/kumi-labs/core-kura/internal/ledger/domain"
+	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/kura/internal/ledger/command"
+	"github.com/kumi-blocks/kura/internal/ledger/contract"
+	"github.com/kumi-blocks/kura/internal/ledger/domain"
 	"go.opentelemetry.io/otel"
 
-	"github.com/kumi-labs/core-kura/internal/platform/contractkit"
-	"github.com/kumi-labs/core-kura/internal/platform/httpkit"
+	"github.com/kumi-blocks/kura/internal/platform/contractkit"
+	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
 type FeeSimulator interface {

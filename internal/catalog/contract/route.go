@@ -3,10 +3,10 @@ package contract
 import (
 	"strconv"
 
-	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
+	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
 
-	"github.com/kumi-labs/core-kura/internal/catalog/domain"
-	"github.com/kumi-labs/core-kura/internal/platform/contractkit"
+	"github.com/kumi-blocks/kura/internal/catalog/domain"
+	"github.com/kumi-blocks/kura/internal/platform/contractkit"
 )
 
 func ToRoute(r domain.Route) ledgerrest.Route {

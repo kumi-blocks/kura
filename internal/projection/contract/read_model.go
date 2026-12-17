@@ -3,10 +3,10 @@ package contract
 import (
 	"strconv"
 
-	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
+	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
 
-	"github.com/kumi-labs/core-kura/internal/platform/contractkit"
-	"github.com/kumi-labs/core-kura/internal/projection/domain"
+	"github.com/kumi-blocks/kura/internal/platform/contractkit"
+	"github.com/kumi-blocks/kura/internal/projection/domain"
 )
 
 func ToBalance(b domain.Balance) ledgerrest.Balance {

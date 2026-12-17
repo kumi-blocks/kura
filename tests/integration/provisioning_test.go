@@ -11,17 +11,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-events/go/cloudevent"
-	"github.com/kumi-labs/kumi-store/go/outbox"
-	"github.com/kumi-labs/kumi-tenancy/go/provisioning"
-	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
-	"github.com/kumi-labs/kumi-testkit/go"
-	"github.com/kumi-labs/kumi-testkit/go/authtest"
-	tenantsrest "github.com/kumi-labs/platform-hashira/api/gen/go/tenants/v1/rest"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-events/go/cloudevent"
+	"github.com/kumi-blocks/libs/kumi-store/go/outbox"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/provisioning"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
+	"github.com/kumi-blocks/libs/kumi-testkit/go"
+	"github.com/kumi-blocks/libs/kumi-testkit/go/authtest"
+	tenantsrest "github.com/kumi-blocks/libs/kumi-hashira-client/go/tenants/v1/rest"
 	"github.com/twmb/franz-go/pkg/kgo"
 
-	"github.com/kumi-labs/core-kura/internal/platform/httpkit"
+	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
 const ledgerTopic = "kura.ledger.v1"

@@ -9,16 +9,16 @@ import (
 	"net/http"
 	"regexp"
 
-	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
-	"github.com/kumi-labs/core-kura/internal/ledger/command"
-	"github.com/kumi-labs/core-kura/internal/ledger/contract"
-	"github.com/kumi-labs/core-kura/internal/ledger/domain"
-	"github.com/kumi-labs/kumi-core/go/errs"
-	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-core/go/money"
+	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/kura/internal/ledger/command"
+	"github.com/kumi-blocks/kura/internal/ledger/contract"
+	"github.com/kumi-blocks/kura/internal/ledger/domain"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-core/go/money"
 	"go.opentelemetry.io/otel"
 
-	"github.com/kumi-labs/core-kura/internal/platform/httpkit"
+	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
 const (
@@ -29,7 +29,7 @@ const (
 	maxDescriptionLength     = 500
 	maxRouteAccounts         = 100
 	maxExternalIDLength      = 255
-	instrumentationName      = "github.com/kumi-labs/core-kura/internal/ledger/httpapi"
+	instrumentationName      = "github.com/kumi-blocks/kura/internal/ledger/httpapi"
 	fromRouteTemplate        = "comes from the route template; do not send it with route_code"
 )
 

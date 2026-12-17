@@ -5,16 +5,16 @@ import (
 	"errors"
 	"log/slog"
 
-	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-runtime/go/app"
-	"github.com/kumi-labs/kumi-tenancy/go/hashira"
-	"github.com/kumi-labs/kumi-tenancy/go/provisioning"
-	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
-	tenantsrest "github.com/kumi-labs/platform-hashira/api/gen/go/tenants/v1/rest"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-runtime/go/app"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/hashira"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/provisioning"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
+	tenantsrest "github.com/kumi-blocks/libs/kumi-hashira-client/go/tenants/v1/rest"
 	"github.com/twmb/franz-go/pkg/kgo"
 
-	"github.com/kumi-labs/core-kura/internal/platform/provision"
-	"github.com/kumi-labs/core-kura/internal/platform/registry"
+	"github.com/kumi-blocks/kura/internal/platform/provision"
+	"github.com/kumi-blocks/kura/internal/platform/registry"
 )
 
 const hashiraBlock = "kura"

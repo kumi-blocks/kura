@@ -1,4 +1,4 @@
-module github.com/kumi-labs/core-kura/api/gen/go
+module github.com/kumi-blocks/kura/api/gen/go
 
 go 1.27.0
 

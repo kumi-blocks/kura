@@ -5,18 +5,18 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/kumi-labs/kumi-core/go/errs"
-	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-events/go/consumer"
-	pgstore "github.com/kumi-labs/kumi-store/go/postgres"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-events/go/consumer"
+	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/kumi-labs/core-kura/internal/projection/domain"
+	"github.com/kumi-blocks/kura/internal/projection/domain"
 )
 
-const instrumentationName = "github.com/kumi-labs/core-kura/internal/projection/adapters/postgres"
+const instrumentationName = "github.com/kumi-blocks/kura/internal/projection/adapters/postgres"
 
 var tracer = otel.Tracer(instrumentationName)
 

@@ -10,14 +10,14 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/kumi-labs/kumi-core/go/errs"
-	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-core/go/page"
-	"github.com/kumi-labs/kumi-store/go/postgres"
-	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-core/go/page"
+	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
-	projectionpg "github.com/kumi-labs/core-kura/internal/projection/adapters/postgres"
-	"github.com/kumi-labs/core-kura/internal/projection/domain"
+	projectionpg "github.com/kumi-blocks/kura/internal/projection/adapters/postgres"
+	"github.com/kumi-blocks/kura/internal/projection/domain"
 )
 
 func newProjectionStore(t *testing.T) (*projectionpg.Store, context.Context) {

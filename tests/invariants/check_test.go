@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 )
 
 type balanceRow struct {

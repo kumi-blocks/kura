@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	meterName             = "github.com/kumi-labs/core-kura/closing"
+	meterName             = "github.com/kumi-blocks/kura/closing"
 	lagMetricName         = "kura_daily_close_lag_seconds"
 	unbalancedMetricName  = "kura_daily_close_unbalanced_total"
 	lastSuccessMetricName = "kura_closing_last_success_timestamp_seconds"

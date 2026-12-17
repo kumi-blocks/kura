@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/kumi-labs/kumi-events/go/cloudevent"
-	"github.com/kumi-labs/kumi-events/go/consumer"
-	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
+	"github.com/kumi-blocks/libs/kumi-events/go/cloudevent"
+	"github.com/kumi-blocks/libs/kumi-events/go/consumer"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 

@@ -8,17 +8,17 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-core/go/money"
-	"github.com/kumi-labs/kumi-events/go/cloudevent"
-	"github.com/kumi-labs/kumi-store/go/outbox"
-	pgstore "github.com/kumi-labs/kumi-store/go/postgres"
-	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-core/go/money"
+	"github.com/kumi-blocks/libs/kumi-events/go/cloudevent"
+	"github.com/kumi-blocks/libs/kumi-store/go/outbox"
+	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
-	"github.com/kumi-labs/core-kura/internal/catalog/catalogapi"
-	"github.com/kumi-labs/core-kura/internal/ledger/closing"
-	"github.com/kumi-labs/core-kura/internal/ledger/contract"
-	"github.com/kumi-labs/core-kura/internal/ledger/domain"
+	"github.com/kumi-blocks/kura/internal/catalog/catalogapi"
+	"github.com/kumi-blocks/kura/internal/ledger/closing"
+	"github.com/kumi-blocks/kura/internal/ledger/contract"
+	"github.com/kumi-blocks/kura/internal/ledger/domain"
 )
 
 const (

@@ -3,14 +3,14 @@ package bootstrap
 import (
 	"log/slog"
 
-	"github.com/kumi-labs/kumi-core/go/clock"
-	"github.com/kumi-labs/kumi-core/go/ids"
-	pgstore "github.com/kumi-labs/kumi-store/go/postgres"
+	"github.com/kumi-blocks/libs/kumi-core/go/clock"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
 
-	catalogpg "github.com/kumi-labs/core-kura/internal/catalog/adapters/postgres"
-	feespg "github.com/kumi-labs/core-kura/internal/fees/adapters/postgres"
-	"github.com/kumi-labs/core-kura/internal/fees/command"
-	"github.com/kumi-labs/core-kura/internal/fees/httpapi"
+	catalogpg "github.com/kumi-blocks/kura/internal/catalog/adapters/postgres"
+	feespg "github.com/kumi-blocks/kura/internal/fees/adapters/postgres"
+	"github.com/kumi-blocks/kura/internal/fees/command"
+	"github.com/kumi-blocks/kura/internal/fees/httpapi"
 )
 
 func NewFeeRoutes(db *pgstore.DB, logger *slog.Logger) *httpapi.FeeRoutes {

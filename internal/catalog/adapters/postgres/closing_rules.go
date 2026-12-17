@@ -5,10 +5,10 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/kumi-labs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/kumi-labs/core-kura/internal/catalog/catalogapi"
+	"github.com/kumi-blocks/kura/internal/catalog/catalogapi"
 )
 
 const (

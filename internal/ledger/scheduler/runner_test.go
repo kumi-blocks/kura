@@ -7,14 +7,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kumi-labs/kumi-core/go/clock"
-	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
+	"github.com/kumi-blocks/libs/kumi-core/go/clock"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/kumi-labs/core-kura/internal/ledger/command"
-	"github.com/kumi-labs/core-kura/internal/ledger/domain"
+	"github.com/kumi-blocks/kura/internal/ledger/command"
+	"github.com/kumi-blocks/kura/internal/ledger/domain"
 )
 
 var now = time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)

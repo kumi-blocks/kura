@@ -3,11 +3,11 @@ package contract
 import (
 	"strconv"
 
-	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
+	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
-	"github.com/kumi-labs/core-kura/internal/ledger/closing"
-	"github.com/kumi-labs/core-kura/internal/platform/contractkit"
+	"github.com/kumi-blocks/kura/internal/ledger/closing"
+	"github.com/kumi-blocks/kura/internal/platform/contractkit"
 )
 
 // DailyCloseCompleted is the payload of kura.daily_close.completed.v1: the close and how many balances events came before it.

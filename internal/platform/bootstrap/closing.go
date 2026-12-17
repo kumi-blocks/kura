@@ -6,14 +6,14 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/kumi-labs/kumi-core/go/clock"
-	"github.com/kumi-labs/kumi-runtime/go/app"
-	pgstore "github.com/kumi-labs/kumi-store/go/postgres"
-	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
+	"github.com/kumi-blocks/libs/kumi-core/go/clock"
+	"github.com/kumi-blocks/libs/kumi-runtime/go/app"
+	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
-	catalogpg "github.com/kumi-labs/core-kura/internal/catalog/adapters/postgres"
-	ledgerpg "github.com/kumi-labs/core-kura/internal/ledger/adapters/postgres"
-	"github.com/kumi-labs/core-kura/internal/ledger/closing"
+	catalogpg "github.com/kumi-blocks/kura/internal/catalog/adapters/postgres"
+	ledgerpg "github.com/kumi-blocks/kura/internal/ledger/adapters/postgres"
+	"github.com/kumi-blocks/kura/internal/ledger/closing"
 )
 
 const (

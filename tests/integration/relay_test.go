@@ -8,12 +8,12 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/kumi-labs/core-kura/internal/platform/bootstrap"
-	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-store/go/outbox"
-	"github.com/kumi-labs/kumi-store/go/postgres"
-	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
-	"github.com/kumi-labs/kumi-testkit/go/kafkatest"
+	"github.com/kumi-blocks/kura/internal/platform/bootstrap"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-store/go/outbox"
+	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
+	"github.com/kumi-blocks/libs/kumi-testkit/go/kafkatest"
 )
 
 const relayTopic = "kumi.kura.relay-test"

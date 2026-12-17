@@ -8,8 +8,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
-	"github.com/kumi-labs/kumi-auth/go/auth"
+	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 )
 
 const (

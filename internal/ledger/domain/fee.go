@@ -4,10 +4,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-core/go/money"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-core/go/money"
 
-	"github.com/kumi-labs/core-kura/internal/fees/feesapi"
+	"github.com/kumi-blocks/kura/internal/fees/feesapi"
 )
 
 func (c RouteCall) BuildCharge(ledgerID ids.UUID, at time.Time) feesapi.Charge {

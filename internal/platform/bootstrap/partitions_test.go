@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kumi-labs/kumi-runtime/go/app"
+	"github.com/kumi-blocks/libs/kumi-runtime/go/app"
 )
 
 func TestValidatePartitionsConfig(t *testing.T) {

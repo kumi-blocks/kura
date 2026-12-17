@@ -12,14 +12,14 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
-	"github.com/kumi-labs/kumi-testkit/go/tenanttest"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
+	"github.com/kumi-blocks/libs/kumi-testkit/go/tenanttest"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/kumi-labs/core-kura/internal/platform/migrate"
-	"github.com/kumi-labs/core-kura/internal/platform/partition"
+	"github.com/kumi-blocks/kura/internal/platform/migrate"
+	"github.com/kumi-blocks/kura/internal/platform/partition"
 )
 
 var (

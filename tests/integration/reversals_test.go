@@ -13,14 +13,14 @@ import (
 	"sync"
 	"testing"
 
-	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
-	"github.com/kumi-labs/kumi-core/go/errs"
-	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-testkit/go"
+	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-testkit/go"
 
-	"github.com/kumi-labs/core-kura/internal/catalog/catalogapi"
-	ledgerpg "github.com/kumi-labs/core-kura/internal/ledger/adapters/postgres"
-	"github.com/kumi-labs/core-kura/internal/ledger/domain"
+	"github.com/kumi-blocks/kura/internal/catalog/catalogapi"
+	ledgerpg "github.com/kumi-blocks/kura/internal/ledger/adapters/postgres"
+	"github.com/kumi-blocks/kura/internal/ledger/domain"
 )
 
 func (h *holdAPI) reverse(transactionID fmt.Stringer, key, body string) *httptest.ResponseRecorder {

@@ -3,9 +3,9 @@ package contract
 import (
 	"strconv"
 
-	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
-	"github.com/kumi-labs/core-kura/internal/ledger/domain"
-	"github.com/kumi-labs/core-kura/internal/platform/contractkit"
+	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/kura/internal/ledger/domain"
+	"github.com/kumi-blocks/kura/internal/platform/contractkit"
 )
 
 func ToTransaction(t domain.Transaction) ledgerrest.Transaction {

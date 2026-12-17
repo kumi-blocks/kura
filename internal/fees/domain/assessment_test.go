@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kumi-labs/kumi-core/go/errs"
-	"github.com/kumi-labs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 )
 
 func TestComputeAmountPicksTheTierAndRoundsHalfUp(t *testing.T) {

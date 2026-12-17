@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kumi-labs/core-kura/internal/platform/httpkit"
+	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
 func TestEveryRegisteredRouteHasAPermission(t *testing.T) {

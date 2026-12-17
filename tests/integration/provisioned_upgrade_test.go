@@ -16,13 +16,13 @@ import (
 	"testing/fstest"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
-	"github.com/kumi-labs/core-kura/internal/platform/migrate"
-	"github.com/kumi-labs/core-kura/internal/platform/provision"
-	"github.com/kumi-labs/core-kura/internal/platform/registry"
-	"github.com/kumi-labs/core-kura/migrations"
+	"github.com/kumi-blocks/kura/internal/platform/migrate"
+	"github.com/kumi-blocks/kura/internal/platform/provision"
+	"github.com/kumi-blocks/kura/internal/platform/registry"
+	"github.com/kumi-blocks/kura/migrations"
 )
 
 func TestDeployUpgradesTenantsTheProvisionerCreated(t *testing.T) {

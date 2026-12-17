@@ -6,13 +6,13 @@ import (
 	"net/url"
 	"time"
 
-	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
-	"github.com/kumi-labs/kumi-core/go/page"
+	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/libs/kumi-core/go/page"
 
-	"github.com/kumi-labs/core-kura/internal/platform/contractkit"
-	"github.com/kumi-labs/core-kura/internal/platform/httpkit"
-	"github.com/kumi-labs/core-kura/internal/projection/domain"
-	"github.com/kumi-labs/core-kura/internal/projection/query"
+	"github.com/kumi-blocks/kura/internal/platform/contractkit"
+	"github.com/kumi-blocks/kura/internal/platform/httpkit"
+	"github.com/kumi-blocks/kura/internal/projection/domain"
+	"github.com/kumi-blocks/kura/internal/projection/query"
 )
 
 const dayLayout = "2006-01-02"

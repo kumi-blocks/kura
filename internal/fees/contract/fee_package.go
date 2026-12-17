@@ -3,11 +3,11 @@ package contract
 import (
 	"strconv"
 
-	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
-	"github.com/kumi-labs/kumi-core/go/ids"
+	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 
-	"github.com/kumi-labs/core-kura/internal/fees/domain"
-	"github.com/kumi-labs/core-kura/internal/platform/contractkit"
+	"github.com/kumi-blocks/kura/internal/fees/domain"
+	"github.com/kumi-blocks/kura/internal/platform/contractkit"
 )
 
 func ToFeePackage(p domain.FeePackage) ledgerrest.FeePackage {

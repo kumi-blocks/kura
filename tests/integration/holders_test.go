@@ -14,14 +14,14 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
-	"github.com/kumi-labs/kumi-auth/go/auth"
-	"github.com/kumi-labs/kumi-core/go/errs"
-	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-testkit/go/authtest"
+	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-testkit/go/authtest"
 
-	"github.com/kumi-labs/core-kura/internal/holders/holdersapi"
-	"github.com/kumi-labs/core-kura/internal/platform/httpkit"
+	"github.com/kumi-blocks/kura/internal/holders/holdersapi"
+	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
 const codeForeignKeyViolation = "23503"

@@ -5,18 +5,18 @@ import (
 	"log/slog"
 	"net/http"
 
-	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
-	"github.com/kumi-labs/kumi-core/go/errs"
+	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/kumi-labs/core-kura/internal/holders/command"
-	"github.com/kumi-labs/core-kura/internal/platform/httpkit"
+	"github.com/kumi-blocks/kura/internal/holders/command"
+	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
 const maxNameLength = 255
 
-var holderTracer = otel.Tracer("github.com/kumi-labs/core-kura/internal/holders/httpapi")
+var holderTracer = otel.Tracer("github.com/kumi-blocks/kura/internal/holders/httpapi")
 
 type HolderUseCases struct {
 	CreateHolder *command.CreateHolder

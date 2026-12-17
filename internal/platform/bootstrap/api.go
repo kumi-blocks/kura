@@ -1,13 +1,13 @@
 package bootstrap
 
 import (
-	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
+	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
 
-	cataloghttp "github.com/kumi-labs/core-kura/internal/catalog/httpapi"
-	feeshttp "github.com/kumi-labs/core-kura/internal/fees/httpapi"
-	holdershttp "github.com/kumi-labs/core-kura/internal/holders/httpapi"
-	ledgerhttp "github.com/kumi-labs/core-kura/internal/ledger/httpapi"
-	projectionhttp "github.com/kumi-labs/core-kura/internal/projection/httpapi"
+	cataloghttp "github.com/kumi-blocks/kura/internal/catalog/httpapi"
+	feeshttp "github.com/kumi-blocks/kura/internal/fees/httpapi"
+	holdershttp "github.com/kumi-blocks/kura/internal/holders/httpapi"
+	ledgerhttp "github.com/kumi-blocks/kura/internal/ledger/httpapi"
+	projectionhttp "github.com/kumi-blocks/kura/internal/projection/httpapi"
 )
 
 // APIServer implements every operation of the Kura contract with the handlers of the modules. A nil handler is not

@@ -20,7 +20,7 @@ Os padrões são `write` e `relay`. No contrato, todo GET é `x-kumi-surface: qu
 
 ## Contrato (`api/`)
 
-O contrato do Kura mora aqui (ADR-0009): `api/openapi/kura-ledger.v1.yaml` (REST), `api/proto/kumi/kura/` (gRPC) e `api/errors.yaml` (códigos `KURA-*`). O módulo Go gerado é `github.com/kumi-labs/core-kura/api/gen/go` em `api/gen/go`, e o Java `tech.kumi:kumi-contracts-kura` sai de `api/gen/java/pom.xml`. O serviço usa o contrato do mesmo commit (`replace` no `go.mod`); outros blocos importam só `github.com/kumi-labs/core-kura/api/gen/go`.
+O contrato do Kura mora aqui (ADR-0009): `api/openapi/kura-ledger.v1.yaml` (REST), `api/proto/kumi/kura/` (gRPC) e `api/errors.yaml` (códigos `KURA-*`). O módulo Go gerado é `github.com/kumi-blocks/kura/api/gen/go` em `api/gen/go`, e o Java `tech.kumi:kumi-contracts-kura` sai de `api/gen/java/pom.xml`. O serviço usa o contrato do mesmo commit (`replace` no `go.mod`); outros blocos importam só `github.com/kumi-blocks/kura/api/gen/go`.
 
 | Comando | O que faz |
 |---|---|
@@ -390,7 +390,7 @@ gh auth setup-git
 ```
 
 ```bash
-export GOPRIVATE='github.com/kumi-labs/*'
+export GOPRIVATE='github.com/kumi-blocks/*'
 ```
 
 ```bash
@@ -414,7 +414,7 @@ O job `release / version` confere a versão contra o contrato:
 
 No merge, sem passo manual, a esteira:
 - cria as tags `vX.Y.Z` e `api/gen/go/vX.Y.Z` e a release do GitHub;
-- marca a imagem `ghcr.io/kumi-labs/core-kura` da `develop` com `X.Y.Z`;
+- marca a imagem `ghcr.io/kumi-blocks/kura` da `develop` com `X.Y.Z`;
 - grava a versão em `environments/release/core-kura/image.yaml` no `kumi-gitops`;
 - abre no `kumi-api-docs` o PR do contrato do bloco `kura`.
 

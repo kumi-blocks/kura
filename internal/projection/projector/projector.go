@@ -6,20 +6,20 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/kumi-labs/kumi-core/go/clock"
-	"github.com/kumi-labs/kumi-events/go/cloudevent"
-	"github.com/kumi-labs/kumi-events/go/consumer"
+	"github.com/kumi-blocks/libs/kumi-core/go/clock"
+	"github.com/kumi-blocks/libs/kumi-events/go/cloudevent"
+	"github.com/kumi-blocks/libs/kumi-events/go/consumer"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/kumi-labs/core-kura/internal/projection/contract"
-	"github.com/kumi-labs/core-kura/internal/projection/domain"
+	"github.com/kumi-blocks/kura/internal/projection/contract"
+	"github.com/kumi-blocks/kura/internal/projection/domain"
 )
 
 const (
-	instrumentationName = "github.com/kumi-labs/core-kura/internal/projection/projector"
+	instrumentationName = "github.com/kumi-blocks/kura/internal/projection/projector"
 
 	ConsumerName = "core-kura-projector"
 	LagMetric    = "kura.projection.lag"

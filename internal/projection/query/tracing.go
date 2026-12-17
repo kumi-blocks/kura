@@ -3,13 +3,13 @@ package query
 import (
 	"context"
 
-	"github.com/kumi-labs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 )
 
-var projectionTracer = otel.Tracer("github.com/kumi-labs/core-kura/internal/projection/query")
+var projectionTracer = otel.Tracer("github.com/kumi-blocks/kura/internal/projection/query")
 
 func startQuerySpan(ctx context.Context, useCase string) (context.Context, trace.Span) {
 	return projectionTracer.Start(ctx, "query."+useCase)

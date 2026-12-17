@@ -4,9 +4,9 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/kumi-labs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 
-	"github.com/kumi-labs/core-kura/internal/catalog/domain"
+	"github.com/kumi-blocks/kura/internal/catalog/domain"
 )
 
 func (s *Store) LockAccountHoldings(ctx context.Context, accountID ids.UUID) (domain.AccountHoldings, error) {

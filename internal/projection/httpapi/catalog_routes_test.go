@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kumi-labs/kumi-core/go/errs"
-	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-core/go/page"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-core/go/page"
 
-	"github.com/kumi-labs/core-kura/internal/projection/domain"
+	"github.com/kumi-blocks/kura/internal/projection/domain"
 )
 
 // stubCatalog answers every read with one snapshot at version 1 and records the last filter and route asked for.

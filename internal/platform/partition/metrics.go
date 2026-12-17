@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	meterName             = "github.com/kumi-labs/core-kura/partition"
+	meterName             = "github.com/kumi-blocks/kura/partition"
 	horizonMetricName     = "kura_partition_horizon_months"
 	defaultRowsMetricName = "kura_partition_default_rows"
 	lastSuccessMetricName = "kura_partition_last_success_timestamp_seconds"

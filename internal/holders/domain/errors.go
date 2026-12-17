@@ -1,8 +1,8 @@
 package domain
 
 import (
-	"github.com/kumi-labs/core-kura/api/gen/go/errcodes"
-	"github.com/kumi-labs/kumi-core/go/errs"
+	"github.com/kumi-blocks/kura/api/gen/go/errcodes"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 )
 
 var ErrUnknownHolder = define(errcodes.UnknownHolder)

@@ -3,13 +3,13 @@ package bootstrap
 import (
 	"log/slog"
 
-	"github.com/kumi-labs/kumi-core/go/clock"
-	"github.com/kumi-labs/kumi-core/go/ids"
-	pgstore "github.com/kumi-labs/kumi-store/go/postgres"
+	"github.com/kumi-blocks/libs/kumi-core/go/clock"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
 
-	holderspg "github.com/kumi-labs/core-kura/internal/holders/adapters/postgres"
-	"github.com/kumi-labs/core-kura/internal/holders/command"
-	"github.com/kumi-labs/core-kura/internal/holders/httpapi"
+	holderspg "github.com/kumi-blocks/kura/internal/holders/adapters/postgres"
+	"github.com/kumi-blocks/kura/internal/holders/command"
+	"github.com/kumi-blocks/kura/internal/holders/httpapi"
 )
 
 const holdersSchemaSuffix = "holders"

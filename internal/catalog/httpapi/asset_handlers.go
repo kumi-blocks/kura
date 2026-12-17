@@ -3,12 +3,12 @@ package httpapi
 import (
 	"net/http"
 
-	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
+	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
 
-	"github.com/kumi-labs/core-kura/internal/catalog/command"
-	"github.com/kumi-labs/core-kura/internal/catalog/contract"
+	"github.com/kumi-blocks/kura/internal/catalog/command"
+	"github.com/kumi-blocks/kura/internal/catalog/contract"
 
-	"github.com/kumi-labs/core-kura/internal/platform/httpkit"
+	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
 const maxAssetScale = 18

@@ -5,16 +5,16 @@ import (
 	"log/slog"
 	"net/http"
 
-	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
-	"github.com/kumi-labs/kumi-core/go/errs"
+	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/kumi-labs/core-kura/internal/fees/command"
-	"github.com/kumi-labs/core-kura/internal/platform/httpkit"
+	"github.com/kumi-blocks/kura/internal/fees/command"
+	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
-var feeTracer = otel.Tracer("github.com/kumi-labs/core-kura/internal/fees/httpapi")
+var feeTracer = otel.Tracer("github.com/kumi-blocks/kura/internal/fees/httpapi")
 
 type FeeUseCases struct {
 	PutFeePackage        *command.PutFeePackage

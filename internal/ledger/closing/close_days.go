@@ -6,15 +6,15 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kumi-labs/kumi-core/go/clock"
-	"github.com/kumi-labs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-core/go/clock"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 
-	"github.com/kumi-labs/core-kura/internal/ledger/domain"
+	"github.com/kumi-blocks/kura/internal/ledger/domain"
 )
 
-const instrumentationName = "github.com/kumi-labs/core-kura/internal/ledger/closing"
+const instrumentationName = "github.com/kumi-blocks/kura/internal/ledger/closing"
 
 // Ledger is what the close needs of a ledger: its days are civil days in Timezone, from the one it was created on.
 type Ledger struct {

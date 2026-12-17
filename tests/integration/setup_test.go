@@ -9,14 +9,14 @@ import (
 	"os"
 	"testing"
 
-	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
-	"github.com/kumi-labs/kumi-testkit/go"
-	"github.com/kumi-labs/kumi-testkit/go/kafkatest"
-	"github.com/kumi-labs/kumi-testkit/go/pgtest"
-	"github.com/kumi-labs/kumi-testkit/go/tenanttest"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
+	"github.com/kumi-blocks/libs/kumi-testkit/go"
+	"github.com/kumi-blocks/libs/kumi-testkit/go/kafkatest"
+	"github.com/kumi-blocks/libs/kumi-testkit/go/pgtest"
+	"github.com/kumi-blocks/libs/kumi-testkit/go/tenanttest"
 
-	"github.com/kumi-labs/core-kura/internal/platform/migrate"
-	"github.com/kumi-labs/core-kura/migrations"
+	"github.com/kumi-blocks/kura/internal/platform/migrate"
+	"github.com/kumi-blocks/kura/migrations"
 )
 
 const (

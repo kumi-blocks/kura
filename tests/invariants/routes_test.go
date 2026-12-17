@@ -12,16 +12,16 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	catalogpg "github.com/kumi-labs/core-kura/internal/catalog/adapters/postgres"
-	"github.com/kumi-labs/core-kura/internal/catalog/catalogapi"
-	catalogcmd "github.com/kumi-labs/core-kura/internal/catalog/command"
-	catalogdomain "github.com/kumi-labs/core-kura/internal/catalog/domain"
-	"github.com/kumi-labs/core-kura/internal/ledger/command"
-	"github.com/kumi-labs/core-kura/internal/ledger/domain"
-	"github.com/kumi-labs/kumi-core/go/clock"
-	"github.com/kumi-labs/kumi-core/go/errs"
-	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-core/go/money"
+	catalogpg "github.com/kumi-blocks/kura/internal/catalog/adapters/postgres"
+	"github.com/kumi-blocks/kura/internal/catalog/catalogapi"
+	catalogcmd "github.com/kumi-blocks/kura/internal/catalog/command"
+	catalogdomain "github.com/kumi-blocks/kura/internal/catalog/domain"
+	"github.com/kumi-blocks/kura/internal/ledger/command"
+	"github.com/kumi-blocks/kura/internal/ledger/domain"
+	"github.com/kumi-blocks/libs/kumi-core/go/clock"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-core/go/money"
 )
 
 const (

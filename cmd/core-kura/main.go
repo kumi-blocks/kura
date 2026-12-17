@@ -12,12 +12,12 @@ import (
 	"text/tabwriter"
 	_ "time/tzdata"
 
-	"github.com/kumi-labs/kumi-runtime/go/config"
-	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
+	"github.com/kumi-blocks/libs/kumi-runtime/go/config"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
-	"github.com/kumi-labs/core-kura/internal/platform/bootstrap"
-	"github.com/kumi-labs/core-kura/internal/platform/migrate"
-	"github.com/kumi-labs/core-kura/migrations"
+	"github.com/kumi-blocks/kura/internal/platform/bootstrap"
+	"github.com/kumi-blocks/kura/internal/platform/migrate"
+	"github.com/kumi-blocks/kura/migrations"
 )
 
 const migrateUsage = "usage: core-kura migrate <up|status>"

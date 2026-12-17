@@ -7,11 +7,11 @@ import (
 	"strconv"
 	"time"
 
-	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
-	"github.com/kumi-labs/kumi-core/go/ids"
+	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 
-	"github.com/kumi-labs/core-kura/internal/platform/contractkit"
-	"github.com/kumi-labs/core-kura/internal/projection/domain"
+	"github.com/kumi-blocks/kura/internal/platform/contractkit"
+	"github.com/kumi-blocks/kura/internal/projection/domain"
 )
 
 type TransactionEvent struct {

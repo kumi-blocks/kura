@@ -1,4 +1,4 @@
-module github.com/kumi-labs/core-kura
+module github.com/kumi-blocks/kura
 
 go 1.27.0
 
@@ -9,15 +9,15 @@ require (
 	github.com/go-jose/go-jose/v4 v4.1.5
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/kumi-labs/core-kura/api/gen/go v0.1.0
-	github.com/kumi-labs/kumi-auth/go v0.2.0
-	github.com/kumi-labs/kumi-core/go v0.1.0
-	github.com/kumi-labs/kumi-events/go v0.1.0
-	github.com/kumi-labs/kumi-runtime/go v0.2.0
-	github.com/kumi-labs/kumi-store/go v0.1.0
-	github.com/kumi-labs/kumi-tenancy/go v0.1.0
-	github.com/kumi-labs/kumi-testkit/go v0.1.0
-	github.com/kumi-labs/platform-hashira/api/gen/go v0.1.0
+	github.com/kumi-blocks/kura/api/gen/go v0.1.0
+	github.com/kumi-blocks/libs/kumi-auth/go v0.2.0
+	github.com/kumi-blocks/libs/kumi-core/go v0.1.0
+	github.com/kumi-blocks/libs/kumi-events/go v0.1.0
+	github.com/kumi-blocks/libs/kumi-hashira-client/go v0.1.0
+	github.com/kumi-blocks/libs/kumi-runtime/go v0.2.0
+	github.com/kumi-blocks/libs/kumi-store/go v0.1.0
+	github.com/kumi-blocks/libs/kumi-tenancy/go v0.1.0
+	github.com/kumi-blocks/libs/kumi-testkit/go v0.1.0
 	github.com/oapi-codegen/runtime v1.10.0
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/testcontainers/testcontainers-go/modules/postgres v0.45.0
@@ -112,4 +112,20 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
-replace github.com/kumi-labs/core-kura/api/gen/go => ./api/gen/go
+replace github.com/kumi-blocks/kura/api/gen/go => ./api/gen/go
+
+replace github.com/kumi-blocks/libs/kumi-auth/go => ./../libs/kumi-auth/go
+
+replace github.com/kumi-blocks/libs/kumi-core/go => ./../libs/kumi-core/go
+
+replace github.com/kumi-blocks/libs/kumi-events/go => ./../libs/kumi-events/go
+
+replace github.com/kumi-blocks/libs/kumi-hashira-client/go => ./../libs/kumi-hashira-client/go
+
+replace github.com/kumi-blocks/libs/kumi-runtime/go => ./../libs/kumi-runtime/go
+
+replace github.com/kumi-blocks/libs/kumi-store/go => ./../libs/kumi-store/go
+
+replace github.com/kumi-blocks/libs/kumi-tenancy/go => ./../libs/kumi-tenancy/go
+
+replace github.com/kumi-blocks/libs/kumi-testkit/go => ./../libs/kumi-testkit/go

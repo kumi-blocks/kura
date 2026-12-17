@@ -3,9 +3,9 @@ package query
 import (
 	"context"
 
-	"github.com/kumi-labs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 
-	"github.com/kumi-labs/core-kura/internal/projection/domain"
+	"github.com/kumi-blocks/kura/internal/projection/domain"
 )
 
 type GetHoldInput struct {

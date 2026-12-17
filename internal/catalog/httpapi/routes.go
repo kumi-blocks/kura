@@ -5,16 +5,16 @@ import (
 	"log/slog"
 	"net/http"
 
-	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
+	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/kumi-labs/core-kura/internal/catalog/command"
+	"github.com/kumi-blocks/kura/internal/catalog/command"
 
-	"github.com/kumi-labs/core-kura/internal/platform/httpkit"
+	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
-var catalogTracer = otel.Tracer("github.com/kumi-labs/core-kura/internal/catalog/httpapi")
+var catalogTracer = otel.Tracer("github.com/kumi-blocks/kura/internal/catalog/httpapi")
 
 type CatalogUseCases struct {
 	CreateLedger      *command.CreateLedger

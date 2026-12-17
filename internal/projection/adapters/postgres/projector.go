@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/kumi-labs/core-kura/internal/projection/domain"
+	"github.com/kumi-blocks/kura/internal/projection/domain"
 )
 
 func (s *Store) SaveTransaction(ctx context.Context, transaction domain.Transaction) error {

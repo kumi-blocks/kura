@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-core/go/money"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-core/go/money"
 
-	"github.com/kumi-labs/core-kura/internal/ledger/domain"
+	"github.com/kumi-blocks/kura/internal/ledger/domain"
 )
 
 type Status string

@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
-	"github.com/kumi-labs/core-kura/internal/ledger/domain"
-	"github.com/kumi-labs/kumi-core/go/ids"
+	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/kura/internal/ledger/domain"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 )
 
 var scheduledAt = time.Date(2027, 1, 5, 12, 0, 0, 0, time.UTC)

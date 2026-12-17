@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kumi-labs/core-kura/internal/fees/feesapi"
-	"github.com/kumi-labs/core-kura/internal/ledger/domain"
-	"github.com/kumi-labs/kumi-core/go/errs"
-	"github.com/kumi-labs/kumi-core/go/ids"
+	"github.com/kumi-blocks/kura/internal/fees/feesapi"
+	"github.com/kumi-blocks/kura/internal/ledger/domain"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 )
 
 func addPixFee(store *fakeStore, payer, revenue ids.UUID, amount int64) {

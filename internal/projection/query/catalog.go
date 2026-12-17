@@ -3,9 +3,9 @@ package query
 import (
 	"context"
 
-	"github.com/kumi-labs/kumi-core/go/page"
+	"github.com/kumi-blocks/libs/kumi-core/go/page"
 
-	"github.com/kumi-labs/core-kura/internal/projection/domain"
+	"github.com/kumi-blocks/kura/internal/projection/domain"
 )
 
 // readSnapshot answers a resource read by its id or code, holding it to min_version like every query.

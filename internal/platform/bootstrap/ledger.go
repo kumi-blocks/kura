@@ -3,14 +3,14 @@ package bootstrap
 import (
 	"log/slog"
 
-	"github.com/kumi-labs/kumi-core/go/clock"
-	pgstore "github.com/kumi-labs/kumi-store/go/postgres"
+	"github.com/kumi-blocks/libs/kumi-core/go/clock"
+	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
 
-	catalogpg "github.com/kumi-labs/core-kura/internal/catalog/adapters/postgres"
-	feespg "github.com/kumi-labs/core-kura/internal/fees/adapters/postgres"
-	ledgerpg "github.com/kumi-labs/core-kura/internal/ledger/adapters/postgres"
-	"github.com/kumi-labs/core-kura/internal/ledger/command"
-	"github.com/kumi-labs/core-kura/internal/ledger/httpapi"
+	catalogpg "github.com/kumi-blocks/kura/internal/catalog/adapters/postgres"
+	feespg "github.com/kumi-blocks/kura/internal/fees/adapters/postgres"
+	ledgerpg "github.com/kumi-blocks/kura/internal/ledger/adapters/postgres"
+	"github.com/kumi-blocks/kura/internal/ledger/command"
+	"github.com/kumi-blocks/kura/internal/ledger/httpapi"
 )
 
 func NewPostingStore(db *pgstore.DB, txOptions ...pgstore.TxOption) *ledgerpg.Store {

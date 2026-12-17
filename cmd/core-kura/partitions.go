@@ -12,10 +12,10 @@ import (
 	"syscall"
 	"text/tabwriter"
 
-	"github.com/kumi-labs/kumi-runtime/go/config"
-	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
+	"github.com/kumi-blocks/libs/kumi-runtime/go/config"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
-	"github.com/kumi-labs/core-kura/internal/platform/partition"
+	"github.com/kumi-blocks/kura/internal/platform/partition"
 )
 
 const partitionsUsage = "usage: core-kura partitions ensure"

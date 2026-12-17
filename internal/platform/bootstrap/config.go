@@ -3,10 +3,10 @@ package bootstrap
 import (
 	"time"
 
-	"github.com/kumi-labs/kumi-auth/go/auth"
-	"github.com/kumi-labs/kumi-store/go/postgres"
-	"github.com/kumi-labs/kumi-tenancy/go/hashira"
-	"github.com/kumi-labs/kumi-tenancy/go/tenancy"
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
+	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/hashira"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 )
 
 type Config struct {

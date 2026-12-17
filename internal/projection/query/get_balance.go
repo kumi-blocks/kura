@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/kumi-labs/core-kura/internal/projection/domain"
+	"github.com/kumi-blocks/kura/internal/projection/domain"
 )
 
 type GetBalanceInput struct {

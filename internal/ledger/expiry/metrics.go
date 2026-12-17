@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	meterName             = "github.com/kumi-labs/core-kura/expiry"
+	meterName             = "github.com/kumi-blocks/kura/expiry"
 	expiredMetricName     = "kura_holds_expired_total"
 	overdueMetricName     = "kura_hold_expiry_overdue_seconds"
 	lastSuccessMetricName = "kura_hold_expiry_last_success_timestamp_seconds"

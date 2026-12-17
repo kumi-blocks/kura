@@ -6,11 +6,11 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/kumi-labs/kumi-events/go/cloudevent"
-	"github.com/kumi-labs/kumi-store/go/outbox"
+	"github.com/kumi-blocks/libs/kumi-events/go/cloudevent"
+	"github.com/kumi-blocks/libs/kumi-store/go/outbox"
 
-	"github.com/kumi-labs/core-kura/internal/fees/contract"
-	"github.com/kumi-labs/core-kura/internal/fees/domain"
+	"github.com/kumi-blocks/kura/internal/fees/contract"
+	"github.com/kumi-blocks/kura/internal/fees/domain"
 )
 
 func (s *Store) RecordEvent(ctx context.Context, event domain.FeeEvent) error {

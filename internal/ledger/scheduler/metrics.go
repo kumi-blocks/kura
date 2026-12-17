@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	meterName             = "github.com/kumi-labs/core-kura/scheduler"
+	meterName             = "github.com/kumi-blocks/kura/scheduler"
 	executedMetricName    = "kura_scheduled_transactions_total"
 	overdueMetricName     = "kura_scheduled_overdue_seconds"
 	lastSuccessMetricName = "kura_scheduler_last_success_timestamp_seconds"

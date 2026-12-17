@@ -5,10 +5,10 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"github.com/kumi-labs/kumi-core/go/errs"
-	"github.com/kumi-labs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 
-	"github.com/kumi-labs/core-kura/internal/catalog/catalogapi"
+	"github.com/kumi-blocks/kura/internal/catalog/catalogapi"
 )
 
 func buildParamLeg(name string, direction catalogapi.LegDirection, amount catalogapi.RouteAmount) catalogapi.RouteLeg {

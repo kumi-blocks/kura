@@ -3,13 +3,13 @@ package bootstrap
 import (
 	"log/slog"
 
-	"github.com/kumi-labs/kumi-core/go/clock"
-	"github.com/kumi-labs/kumi-core/go/ids"
-	pgstore "github.com/kumi-labs/kumi-store/go/postgres"
+	"github.com/kumi-blocks/libs/kumi-core/go/clock"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
 
-	catalogpg "github.com/kumi-labs/core-kura/internal/catalog/adapters/postgres"
-	"github.com/kumi-labs/core-kura/internal/catalog/command"
-	"github.com/kumi-labs/core-kura/internal/catalog/httpapi"
+	catalogpg "github.com/kumi-blocks/kura/internal/catalog/adapters/postgres"
+	"github.com/kumi-blocks/kura/internal/catalog/command"
+	"github.com/kumi-blocks/kura/internal/catalog/httpapi"
 )
 
 func NewCatalogRoutes(db *pgstore.DB, logger *slog.Logger) *httpapi.CatalogRoutes {

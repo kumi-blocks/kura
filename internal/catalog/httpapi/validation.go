@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/kumi-labs/core-kura/internal/platform/httpkit"
+	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
 const (

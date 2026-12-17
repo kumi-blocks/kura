@@ -6,18 +6,18 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/kumi-labs/kumi-core/go/errs"
-	pgstore "github.com/kumi-labs/kumi-store/go/postgres"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/kumi-labs/core-kura/internal/catalog/catalogapi"
-	"github.com/kumi-labs/core-kura/internal/fees/domain"
+	"github.com/kumi-blocks/kura/internal/catalog/catalogapi"
+	"github.com/kumi-blocks/kura/internal/fees/domain"
 )
 
 const (
-	instrumentationName = "github.com/kumi-labs/core-kura/internal/fees/adapters/postgres"
+	instrumentationName = "github.com/kumi-blocks/kura/internal/fees/adapters/postgres"
 
 	codeUniqueViolation     = "23505"
 	codeForeignKeyViolation = "23503"

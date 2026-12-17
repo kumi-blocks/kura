@@ -14,18 +14,18 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	ledgerrest "github.com/kumi-labs/core-kura/api/gen/go/ledger/v1/rest"
-	"github.com/kumi-labs/kumi-core/go/clock"
-	"github.com/kumi-labs/kumi-core/go/errs"
-	"github.com/kumi-labs/kumi-core/go/ids"
-	"github.com/kumi-labs/kumi-store/go/postgres"
+	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/libs/kumi-core/go/clock"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
 
-	ledgerpg "github.com/kumi-labs/core-kura/internal/ledger/adapters/postgres"
-	"github.com/kumi-labs/core-kura/internal/ledger/command"
-	"github.com/kumi-labs/core-kura/internal/ledger/domain"
-	"github.com/kumi-labs/core-kura/internal/ledger/httpapi"
-	"github.com/kumi-labs/core-kura/internal/platform/bootstrap"
-	"github.com/kumi-labs/core-kura/internal/platform/httpkit"
+	ledgerpg "github.com/kumi-blocks/kura/internal/ledger/adapters/postgres"
+	"github.com/kumi-blocks/kura/internal/ledger/command"
+	"github.com/kumi-blocks/kura/internal/ledger/domain"
+	"github.com/kumi-blocks/kura/internal/ledger/httpapi"
+	"github.com/kumi-blocks/kura/internal/platform/bootstrap"
+	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
 type holdAPI struct {

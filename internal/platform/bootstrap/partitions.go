@@ -5,9 +5,9 @@ import (
 	"errors"
 	"log/slog"
 
-	"github.com/kumi-labs/kumi-runtime/go/app"
+	"github.com/kumi-blocks/libs/kumi-runtime/go/app"
 
-	"github.com/kumi-labs/core-kura/internal/platform/partition"
+	"github.com/kumi-blocks/kura/internal/platform/partition"
 )
 
 const partitionsComponent = "partition-maintainer"
