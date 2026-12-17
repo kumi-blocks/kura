@@ -10,11 +10,12 @@ import (
 	catalogpg "github.com/kumi-blocks/kura/internal/catalog/adapters/postgres"
 	"github.com/kumi-blocks/kura/internal/catalog/command"
 	"github.com/kumi-blocks/kura/internal/catalog/httpapi"
+	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
-func NewCatalogRoutes(db *pgstore.DB, logger *slog.Logger) *httpapi.CatalogRoutes {
+func NewCatalogRoutes(db *pgstore.DB, license httpkit.LicenseGate, logger *slog.Logger) *httpapi.CatalogRoutes {
 	store := catalogpg.NewStore(db)
-	return httpapi.NewCatalogRoutes(buildCatalogUseCases(store, ids.NewGenerator(clock.System())), logger)
+	return httpapi.NewCatalogRoutes(buildCatalogUseCases(store, ids.NewGenerator(clock.System())), license, logger)
 }
 
 func buildCatalogUseCases(store *catalogpg.Store, generator *ids.Generator) httpapi.CatalogUseCases {

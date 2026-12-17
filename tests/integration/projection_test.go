@@ -15,16 +15,17 @@ import (
 	"testing"
 	"time"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/twmb/franz-go/pkg/kadm"
+	"github.com/twmb/franz-go/pkg/kgo"
+
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-events/go/cloudevent"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
-	"github.com/kumi-blocks/libs/kumi-testkit/go"
+	testkit "github.com/kumi-blocks/libs/kumi-testkit/go"
 	"github.com/kumi-blocks/libs/kumi-testkit/go/authtest"
 	"github.com/kumi-blocks/libs/kumi-testkit/go/kafkatest"
-	"github.com/twmb/franz-go/pkg/kadm"
-	"github.com/twmb/franz-go/pkg/kgo"
 
 	"github.com/kumi-blocks/kura/internal/platform/bootstrap"
 	"github.com/kumi-blocks/kura/internal/projection/projector"
@@ -74,9 +75,10 @@ func startKura(t *testing.T) string {
 		t.Setenv(key, value)
 	}
 	authtest.SetAuthEnv(t)
+	verifier := setLicenseEnv(t, time.Now().Add(24*time.Hour))
 	ctx, cancel := context.WithCancel(context.Background())
 	stopped := make(chan error, 1)
-	go func() { stopped <- bootstrap.Run(ctx, "test") }()
+	go func() { stopped <- bootstrap.Run(ctx, "test", bootstrap.WithLicenseVerifier(verifier)) }()
 	t.Cleanup(func() {
 		cancel()
 		if err := <-stopped; err != nil {
@@ -85,12 +87,12 @@ func startKura(t *testing.T) string {
 	})
 	baseURL := "http://" + addr
 	testkit.WaitFor(t, "the http api", func() bool {
-		resp, err := http.Get(baseURL + "/kura/v1/ping")
+		resp, err := http.Get(baseURL + "/")
 		if err != nil {
 			return false
 		}
 		_ = resp.Body.Close()
-		return resp.StatusCode == http.StatusOK
+		return resp.StatusCode == http.StatusNotFound
 	})
 	return baseURL
 }
@@ -143,9 +145,9 @@ func (c *kuraClient) expect(response kuraResponse, status int, dst any) {
 	}
 }
 
-func (c *kuraClient) createAccounts(asset string) (source, destination ledgerrest.Account) {
+func (c *kuraClient) createAccounts(asset string) (source, destination apitypes.Account) {
 	c.t.Helper()
-	var ledger ledgerrest.Ledger
+	var ledger apitypes.Ledger
 	c.expect(c.send(http.MethodPost, "/kura/v1/ledgers", map[string]any{"name": "projection-" + ids.NewV7().String()}), http.StatusCreated, &ledger)
 	c.expect(c.send(http.MethodPost, "/kura/v1/assets", map[string]any{"code": asset, "name": asset, "scale": 2}), http.StatusCreated, nil)
 	c.expect(c.send(http.MethodPost, "/kura/v1/accounts", map[string]any{
@@ -157,9 +159,9 @@ func (c *kuraClient) createAccounts(asset string) (source, destination ledgerres
 	return source, destination
 }
 
-func (c *kuraClient) transfer(ledgerID ledgerrest.Id, from, to ledgerrest.Account, asset, amount string) ledgerrest.Transaction {
+func (c *kuraClient) transfer(ledgerID apitypes.Id, from, to apitypes.Account, asset, amount string) apitypes.Transaction {
 	c.t.Helper()
-	var transaction ledgerrest.Transaction
+	var transaction apitypes.Transaction
 	c.expect(c.send(http.MethodPost, "/kura/v1/transactions", map[string]any{
 		"ledger_id":   ledgerID,
 		"description": "transfer " + amount,
@@ -171,9 +173,9 @@ func (c *kuraClient) transfer(ledgerID ledgerrest.Id, from, to ledgerrest.Accoun
 	return transaction
 }
 
-func (c *kuraClient) readStatement(accountID ledgerrest.Id, query url.Values) ledgerrest.StatementList {
+func (c *kuraClient) readStatement(accountID apitypes.Id, query url.Values) apitypes.StatementList {
 	c.t.Helper()
-	var list ledgerrest.StatementList
+	var list apitypes.StatementList
 	c.expect(c.send(http.MethodGet, "/kura/v1/accounts/"+accountID.String()+"/statement?"+query.Encode(), nil), http.StatusOK, &list)
 	return list
 }
@@ -207,7 +209,7 @@ func TestProjectionServesWhatTheLedgerWrote(t *testing.T) {
 		assertBalanceHistory(t, client, destination.Id, asset, first, second)
 	})
 	t.Run("transaction by id", func(t *testing.T) {
-		var got ledgerrest.Transaction
+		var got apitypes.Transaction
 		client.expect(client.send(http.MethodGet, "/kura/v1/transactions/"+second.Id.String()+"?min_version=1", nil), http.StatusOK, &got)
 		if got.Id != second.Id || len(got.Entries) != 2 || *got.Entries[1].BalanceAfter != "3000" {
 			t.Errorf("transaction = %+v", got)
@@ -240,25 +242,25 @@ func assertProjectionBehind(t *testing.T, client *kuraClient, statementPath stri
 	client.expect(client.send(http.MethodGet, "/kura/v1/transactions/"+ids.NewV7().String(), nil), http.StatusNotFound, nil)
 }
 
-func assertCurrentBalance(t *testing.T, client *kuraClient, accountID ledgerrest.Id, asset, posted string) {
+func assertCurrentBalance(t *testing.T, client *kuraClient, accountID apitypes.Id, asset, posted string) {
 	t.Helper()
-	var now ledgerrest.Balance
+	var now apitypes.Balance
 	client.expect(client.send(http.MethodGet, "/kura/v1/accounts/"+accountID.String()+"/balances/"+asset+"?min_version=3", nil), http.StatusOK, &now)
 	if now.Posted != posted || now.Available != posted || now.Version != 3 {
 		t.Errorf("current balance = %+v, want posted %s at version 3", now, posted)
 	}
 }
 
-func assertBalanceHistory(t *testing.T, client *kuraClient, accountID ledgerrest.Id, asset string, first, second ledgerrest.Transaction) {
+func assertBalanceHistory(t *testing.T, client *kuraClient, accountID apitypes.Id, asset string, first, second apitypes.Transaction) {
 	t.Helper()
 	assertCurrentBalance(t, client, accountID, asset, "6000")
 	at := url.QueryEscape(first.CreatedAt.Format(time.RFC3339Nano))
-	var past ledgerrest.Balance
+	var past apitypes.Balance
 	client.expect(client.send(http.MethodGet, "/kura/v1/accounts/"+accountID.String()+"/balances/"+asset+"?at="+at, nil), http.StatusOK, &past)
 	if past.Posted != "1000" || past.Version != 1 {
 		t.Errorf("balance at %s = %+v, want posted 1000 at version 1", first.CreatedAt, past)
 	}
-	var list ledgerrest.BalanceList
+	var list apitypes.BalanceList
 	client.expect(client.send(http.MethodGet, "/kura/v1/accounts/"+accountID.String()+"/balances?at="+at, nil), http.StatusOK, &list)
 	if len(list.Data) != 1 || list.Data[0].Posted != "1000" {
 		t.Errorf("balances at %s = %+v", first.CreatedAt, list.Data)
@@ -271,7 +273,7 @@ func assertBalanceHistory(t *testing.T, client *kuraClient, accountID ledgerrest
 	}
 }
 
-func assertStatementVersions(t *testing.T, client *kuraClient, accountID ledgerrest.Id, asset string, want []int64) {
+func assertStatementVersions(t *testing.T, client *kuraClient, accountID apitypes.Id, asset string, want []int64) {
 	t.Helper()
 	var got []int64
 	query := url.Values{"asset": {asset}, "limit": {"2"}}

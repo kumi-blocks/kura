@@ -14,7 +14,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -56,10 +57,10 @@ func formatCPF(cpf string) string {
 	return cpf[:3] + "." + cpf[3:6] + "." + cpf[6:9] + "-" + cpf[9:]
 }
 
-func (a *catalogAPI) createHolder(document string, holderType ledgerrest.HolderType, name string) ledgerrest.Holder {
+func (a *catalogAPI) createHolder(document string, holderType apitypes.HolderType, name string) apitypes.Holder {
 	a.t.Helper()
-	var holder ledgerrest.Holder
-	a.expect(a.send(http.MethodPost, "/kura/v1/holders", ledgerrest.CreateHolderRequest{Document: document, Type: holderType, Name: name}), http.StatusCreated, &holder)
+	var holder apitypes.Holder
+	a.expect(a.send(http.MethodPost, "/kura/v1/holders", apitypes.CreateHolderRequest{Document: document, Type: holderType, Name: name}), http.StatusCreated, &holder)
 	return holder
 }
 
@@ -73,9 +74,9 @@ func (a *catalogAPI) assertNoDocument(response catalogResponse, document string)
 func TestHoldersAreRegisteredReadUpdatedAndPaged(t *testing.T) {
 	api := newCatalogAPI(t)
 	cpf := generateCPF()
-	person := api.createHolder(formatCPF(cpf), ledgerrest.Individual, "Maria")
-	company := api.createHolder("12.abc.345/01de-35", ledgerrest.Company, "Acme")
-	if person.Document != cpf || person.Status != ledgerrest.HolderStatusActive || person.Version != 1 {
+	person := api.createHolder(formatCPF(cpf), apitypes.Individual, "Maria")
+	company := api.createHolder("12.abc.345/01de-35", apitypes.Company, "Acme")
+	if person.Document != cpf || person.Status != apitypes.HolderStatusActive || person.Version != 1 {
 		t.Fatalf("person = %+v", person)
 	}
 	if company.Document != "12ABC34501DE35" {
@@ -86,20 +87,20 @@ func TestHoldersAreRegisteredReadUpdatedAndPaged(t *testing.T) {
 	api.assertHolderUpdates(person, cpf)
 }
 
-func (a *catalogAPI) assertHolderReads(person ledgerrest.Holder, cpf string) {
+func (a *catalogAPI) assertHolderReads(person apitypes.Holder, cpf string) {
 	a.t.Helper()
-	var fetched ledgerrest.Holder
+	var fetched apitypes.Holder
 	a.expect(a.send(http.MethodGet, "/kura/v1/holders/"+person.Id.String(), nil), http.StatusOK, &fetched)
-	if fetched.Id != person.Id || fetched.Document != cpf || fetched.Type != ledgerrest.Individual {
+	if fetched.Id != person.Id || fetched.Document != cpf || fetched.Type != apitypes.Individual {
 		a.t.Fatalf("fetched = %+v", fetched)
 	}
 	a.expectProblem(a.send(http.MethodGet, "/kura/v1/holders/"+ids.NewV7().String(), nil), http.StatusNotFound, errs.NotFound)
 	a.expectProblem(a.send(http.MethodGet, "/kura/v1/holders/"+person.Id.String()+"?min_version=2", nil), http.StatusConflict, errs.Conflict)
 }
 
-func (a *catalogAPI) assertHolderPages(person, company ledgerrest.Holder) {
+func (a *catalogAPI) assertHolderPages(person, company apitypes.Holder) {
 	a.t.Helper()
-	var first, second, companies ledgerrest.HolderList
+	var first, second, companies apitypes.HolderList
 	a.expect(a.send(http.MethodGet, "/kura/v1/holders?limit=1", nil), http.StatusOK, &first)
 	if len(first.Data) != 1 || first.Data[0].Id != company.Id || !first.Page.HasMore {
 		a.t.Fatalf("first page = %+v", first)
@@ -110,36 +111,36 @@ func (a *catalogAPI) assertHolderPages(person, company ledgerrest.Holder) {
 	}
 	a.expect(a.send(http.MethodGet, "/kura/v1/holders?type=company", nil), http.StatusOK, &companies)
 	for _, holder := range companies.Data {
-		if holder.Type != ledgerrest.Company {
+		if holder.Type != apitypes.Company {
 			a.t.Fatalf("type filter returned %+v", holder)
 		}
 	}
 	a.expectProblem(a.send(http.MethodGet, "/kura/v1/holders?type=trust", nil), http.StatusBadRequest, errs.ValidationFailed)
 }
 
-func (a *catalogAPI) assertHolderUpdates(person ledgerrest.Holder, cpf string) {
+func (a *catalogAPI) assertHolderUpdates(person apitypes.Holder, cpf string) {
 	a.t.Helper()
 	path := "/kura/v1/holders/" + person.Id.String()
-	inactive, rename := ledgerrest.HolderStatusInactive, "Maria Silva"
-	var updated ledgerrest.Holder
-	a.expect(a.send(http.MethodPatch, path, ledgerrest.UpdateHolderRequest{Status: &inactive, Name: &rename}), http.StatusOK, &updated)
+	inactive, rename := apitypes.HolderStatusInactive, "Maria Silva"
+	var updated apitypes.Holder
+	a.expect(a.send(http.MethodPatch, path, apitypes.UpdateHolderRequest{Status: &inactive, Name: &rename}), http.StatusOK, &updated)
 	if updated.Status != inactive || updated.Name != rename || updated.Version != 2 || updated.Document != cpf {
 		a.t.Fatalf("updated = %+v", updated)
 	}
-	a.expect(a.send(http.MethodPatch, path, ledgerrest.UpdateHolderRequest{Name: &rename}), http.StatusOK, &updated)
+	a.expect(a.send(http.MethodPatch, path, apitypes.UpdateHolderRequest{Name: &rename}), http.StatusOK, &updated)
 	if updated.Version != 2 {
 		a.t.Fatalf("an unchanged update must keep the version: %d", updated.Version)
 	}
 	a.expectProblem(a.send(http.MethodPatch, path, `{}`), http.StatusBadRequest, errs.ValidationFailed)
 	a.expectProblem(a.send(http.MethodPatch, path, `{"document":"52998224725"}`), http.StatusBadRequest, errs.ValidationFailed)
-	a.expectProblem(a.send(http.MethodPatch, "/kura/v1/holders/"+ids.NewV7().String(), ledgerrest.UpdateHolderRequest{Name: &rename}), http.StatusNotFound, errs.NotFound)
+	a.expectProblem(a.send(http.MethodPatch, "/kura/v1/holders/"+ids.NewV7().String(), apitypes.UpdateHolderRequest{Name: &rename}), http.StatusNotFound, errs.NotFound)
 
 	events := a.listOutbox(person.Id.String())
 	if len(events) != 2 || events[0].eventType != "kura.holder.created.v1" || events[1].eventType != "kura.holder.updated.v1" ||
 		events[0].topic != "kura.holder.v1" || events[1].version != 2 {
 		a.t.Fatalf("holder events = %+v", events)
 	}
-	var payload ledgerrest.Holder
+	var payload apitypes.Holder
 	if err := json.Unmarshal(events[1].payload, &payload); err != nil || payload.Id != person.Id || payload.Status != inactive {
 		a.t.Fatalf("payload = %s (%v)", events[1].payload, err)
 	}
@@ -148,9 +149,9 @@ func (a *catalogAPI) assertHolderUpdates(person ledgerrest.Holder, cpf string) {
 func TestHolderDocumentsAreValidatedUniqueAndNeverEchoed(t *testing.T) {
 	api := newCatalogAPI(t)
 	cpf := generateCPF()
-	api.createHolder(cpf, ledgerrest.Individual, "Maria")
+	api.createHolder(cpf, apitypes.Individual, "Maria")
 
-	duplicate := api.send(http.MethodPost, "/kura/v1/holders", ledgerrest.CreateHolderRequest{Document: formatCPF(cpf), Type: ledgerrest.Individual, Name: "Again"})
+	duplicate := api.send(http.MethodPost, "/kura/v1/holders", apitypes.CreateHolderRequest{Document: formatCPF(cpf), Type: apitypes.Individual, Name: "Again"})
 	api.expectProblem(duplicate, http.StatusConflict, errs.Conflict)
 	api.assertNoDocument(duplicate, cpf)
 
@@ -160,10 +161,10 @@ func TestHolderDocumentsAreValidatedUniqueAndNeverEchoed(t *testing.T) {
 		field  string
 		secret string
 	}{
-		"check digit":    {`{"document":"` + wrongDigit + `","type":"individual","name":"x"}`, "document", wrongDigit},
-		"cpf as company": {`{"document":"` + cpf + `","type":"company","name":"x"}`, "document", cpf},
-		"unknown type":   {`{"document":"` + cpf + `","type":"trust","name":"x"}`, "type", cpf},
-		"missing name":   {`{"document":"` + cpf + `","type":"individual"}`, "name", cpf},
+		"check digit":    {`{"document":"` + wrongDigit + `","type":"individual","name":"x"}`, "body.document", wrongDigit},
+		"cpf as company": {`{"document":"` + cpf + `","type":"company","name":"x"}`, "body.document", cpf},
+		"unknown type":   {`{"document":"` + cpf + `","type":"trust","name":"x"}`, "body.type", cpf},
+		"missing name":   {`{"document":"` + cpf + `","type":"individual"}`, "body.name", cpf},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -180,29 +181,29 @@ func TestHolderDocumentsAreValidatedUniqueAndNeverEchoed(t *testing.T) {
 func TestAccountsAreLinkedToHoldersAndListedByHolder(t *testing.T) {
 	api := newCatalogAPI(t)
 	ledger := api.createLedger(ids.NewV7().String())
-	holder := api.createHolder(generateCPF(), ledgerrest.Individual, "Maria")
-	other := api.createHolder(generateCPF(), ledgerrest.Individual, "João")
+	holder := api.createHolder(generateCPF(), apitypes.Individual, "Maria")
+	other := api.createHolder(generateCPF(), apitypes.Individual, "João")
 
-	linked := api.createAccount(ledgerrest.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@linked", Name: "Linked", HolderId: &holder.Id})
+	linked := api.createAccount(apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@linked", Name: "Linked", HolderId: &holder.Id})
 	if linked.HolderId == nil || *linked.HolderId != holder.Id {
 		t.Fatalf("linked = %+v", linked)
 	}
-	later := api.createAccount(ledgerrest.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@later", Name: "Later"})
+	later := api.createAccount(apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@later", Name: "Later"})
 	if later.HolderId != nil {
 		t.Fatalf("later = %+v", later)
 	}
-	var updated ledgerrest.Account
-	api.expect(api.send(http.MethodPatch, "/kura/v1/accounts/"+later.Id.String(), ledgerrest.UpdateAccountRequest{HolderId: &holder.Id}), http.StatusOK, &updated)
+	var updated apitypes.Account
+	api.expect(api.send(http.MethodPatch, "/kura/v1/accounts/"+later.Id.String(), apitypes.UpdateAccountRequest{HolderId: &holder.Id}), http.StatusOK, &updated)
 	if updated.HolderId == nil || *updated.HolderId != holder.Id || updated.Version != 2 {
 		t.Fatalf("updated = %+v", updated)
 	}
-	api.createAccount(ledgerrest.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@other", Name: "Other", HolderId: &other.Id})
+	api.createAccount(apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@other", Name: "Other", HolderId: &other.Id})
 
 	api.assertHolderAccountPages(holder, later, linked)
 	api.assertUnknownHolderIsRefused(ledger, linked)
 
 	events := api.listOutbox(later.Id.String())
-	var payload ledgerrest.Account
+	var payload apitypes.Account
 	if len(events) != 2 || events[1].eventType != "kura.account.updated.v1" {
 		t.Fatalf("account events = %+v", events)
 	}
@@ -211,10 +212,10 @@ func TestAccountsAreLinkedToHoldersAndListedByHolder(t *testing.T) {
 	}
 }
 
-func (a *catalogAPI) assertHolderAccountPages(holder ledgerrest.Holder, newest, oldest ledgerrest.Account) {
+func (a *catalogAPI) assertHolderAccountPages(holder apitypes.Holder, newest, oldest apitypes.Account) {
 	a.t.Helper()
 	for _, path := range []string{"/kura/v1/accounts?holder_id=" + holder.Id.String() + "&", "/kura/v1/holders/" + holder.Id.String() + "/accounts?"} {
-		var page1, page2 ledgerrest.AccountList
+		var page1, page2 apitypes.AccountList
 		a.expect(a.send(http.MethodGet, path+"limit=1", nil), http.StatusOK, &page1)
 		if len(page1.Data) != 1 || page1.Data[0].Id != newest.Id || !page1.Page.HasMore {
 			a.t.Fatalf("%s page 1 = %+v", path, page1)
@@ -224,7 +225,7 @@ func (a *catalogAPI) assertHolderAccountPages(holder ledgerrest.Holder, newest, 
 			a.t.Fatalf("%s page 2 = %+v", path, page2)
 		}
 	}
-	var empty ledgerrest.AccountList
+	var empty apitypes.AccountList
 	a.expect(a.send(http.MethodGet, "/kura/v1/accounts?holder_id="+ids.NewV7().String(), nil), http.StatusOK, &empty)
 	if len(empty.Data) != 0 {
 		a.t.Fatalf("unknown holder filter = %+v", empty.Data)
@@ -233,40 +234,40 @@ func (a *catalogAPI) assertHolderAccountPages(holder ledgerrest.Holder, newest, 
 	a.expectProblem(a.send(http.MethodGet, "/kura/v1/holders/"+ids.NewV7().String()+"/accounts", nil), http.StatusNotFound, errs.NotFound)
 }
 
-func (a *catalogAPI) assertUnknownHolderIsRefused(ledger ledgerrest.Ledger, account ledgerrest.Account) {
+func (a *catalogAPI) assertUnknownHolderIsRefused(ledger apitypes.Ledger, account apitypes.Account) {
 	a.t.Helper()
-	unknown := ledgerrest.Id(ids.NewV7())
-	a.expectProblem(a.send(http.MethodPost, "/kura/v1/accounts", ledgerrest.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@ghost", Name: "Ghost", HolderId: &unknown}), http.StatusUnprocessableEntity, holdersapi.ErrUnknownHolder)
-	a.expectProblem(a.send(http.MethodPatch, "/kura/v1/accounts/"+account.Id.String(), ledgerrest.UpdateAccountRequest{HolderId: &unknown}), http.StatusUnprocessableEntity, holdersapi.ErrUnknownHolder)
+	unknown := apitypes.Id(ids.NewV7())
+	a.expectProblem(a.send(http.MethodPost, "/kura/v1/accounts", apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@ghost", Name: "Ghost", HolderId: &unknown}), http.StatusUnprocessableEntity, holdersapi.ErrUnknownHolder)
+	a.expectProblem(a.send(http.MethodPatch, "/kura/v1/accounts/"+account.Id.String(), apitypes.UpdateAccountRequest{HolderId: &unknown}), http.StatusUnprocessableEntity, holdersapi.ErrUnknownHolder)
 }
 
 func TestHoldersStayInsideTheirTenant(t *testing.T) {
 	owner, intruder := newTenantAPI(t, tenantSchemaA), newTenantAPI(t, tenantSchemaB)
 	cpf := generateCPF()
-	holder := owner.createHolder(cpf, ledgerrest.Individual, "Maria")
+	holder := owner.createHolder(cpf, apitypes.Individual, "Maria")
 	ownerLedger := owner.createLedger(ids.NewV7().String())
-	owner.createAccount(ledgerrest.CreateAccountRequest{LedgerId: ownerLedger.Id, Alias: "@owner", Name: "Owner", HolderId: &holder.Id})
+	owner.createAccount(apitypes.CreateAccountRequest{LedgerId: ownerLedger.Id, Alias: "@owner", Name: "Owner", HolderId: &holder.Id})
 
 	intruder.expectProblem(intruder.send(http.MethodGet, "/kura/v1/holders/"+holder.Id.String(), nil), http.StatusNotFound, errs.NotFound)
 	intruder.expectProblem(intruder.send(http.MethodGet, "/kura/v1/holders/"+holder.Id.String()+"/accounts", nil), http.StatusNotFound, errs.NotFound)
 	rename := "Stolen"
-	intruder.expectProblem(intruder.send(http.MethodPatch, "/kura/v1/holders/"+holder.Id.String(), ledgerrest.UpdateHolderRequest{Name: &rename}), http.StatusNotFound, errs.NotFound)
-	var holders ledgerrest.HolderList
+	intruder.expectProblem(intruder.send(http.MethodPatch, "/kura/v1/holders/"+holder.Id.String(), apitypes.UpdateHolderRequest{Name: &rename}), http.StatusNotFound, errs.NotFound)
+	var holders apitypes.HolderList
 	intruder.expect(intruder.send(http.MethodGet, "/kura/v1/holders?limit=200", nil), http.StatusOK, &holders)
 	for _, seen := range holders.Data {
 		if seen.Id == holder.Id {
 			t.Fatal("the intruder lists the owner's holder")
 		}
 	}
-	var accounts ledgerrest.AccountList
+	var accounts apitypes.AccountList
 	intruder.expect(intruder.send(http.MethodGet, "/kura/v1/accounts?holder_id="+holder.Id.String(), nil), http.StatusOK, &accounts)
 	if len(accounts.Data) != 0 {
 		t.Fatalf("the intruder lists %d accounts of the owner's holder", len(accounts.Data))
 	}
 	intruderLedger := intruder.createLedger(ids.NewV7().String())
-	intruder.expectProblem(intruder.send(http.MethodPost, "/kura/v1/accounts", ledgerrest.CreateAccountRequest{LedgerId: intruderLedger.Id, Alias: "@steal", Name: "Steal", HolderId: &holder.Id}), http.StatusUnprocessableEntity, holdersapi.ErrUnknownHolder)
+	intruder.expectProblem(intruder.send(http.MethodPost, "/kura/v1/accounts", apitypes.CreateAccountRequest{LedgerId: intruderLedger.Id, Alias: "@steal", Name: "Steal", HolderId: &holder.Id}), http.StatusUnprocessableEntity, holdersapi.ErrUnknownHolder)
 
-	same := intruder.createHolder(cpf, ledgerrest.Individual, "Maria in another tenant")
+	same := intruder.createHolder(cpf, apitypes.Individual, "Maria in another tenant")
 	if same.Id == holder.Id {
 		t.Fatal("a document must be unique per tenant, not across tenants")
 	}
@@ -297,7 +298,7 @@ func TestAccountCannotPointAtAHolderOfAnotherTenantInTheSameSchema(t *testing.T)
 
 func TestHolderRoutesNeedTheirScopes(t *testing.T) {
 	api := newCatalogAPI(t)
-	holder := api.createHolder(generateCPF(), ledgerrest.Individual, "Maria")
+	holder := api.createHolder(generateCPF(), apitypes.Individual, "Maria")
 	cases := []struct {
 		name         string
 		method, path string
@@ -330,13 +331,13 @@ func TestHolderRoutesNeedTheirScopes(t *testing.T) {
 func TestEmptyQueryFilterIsRefusedInsteadOfIgnored(t *testing.T) {
 	api := newCatalogAPI(t)
 	ledger := api.createLedger(ids.NewV7().String())
-	api.createAccount(ledgerrest.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@unfiltered", Name: "Unfiltered"})
+	api.createAccount(apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@unfiltered", Name: "Unfiltered"})
 
 	for path, field := range map[string]string{
-		"/kura/v1/accounts?holder_id=":                                  "holder_id",
-		"/kura/v1/accounts?ledger_id=" + ledger.Id.String() + "&alias=": "alias",
-		"/kura/v1/holders?status=":                                      "status",
-		"/kura/v1/ledgers?cursor=":                                      "cursor",
+		"/kura/v1/accounts?holder_id=":                                  "query.holder_id",
+		"/kura/v1/accounts?ledger_id=" + ledger.Id.String() + "&alias=": "query.alias",
+		"/kura/v1/holders?status=":                                      "query.status",
+		"/kura/v1/ledgers?cursor=":                                      "query.cursor",
 	} {
 		problem := api.expectProblem(api.send(http.MethodGet, path, nil), http.StatusBadRequest, errs.ValidationFailed)
 		if len(problem.Errors) != 1 || problem.Errors[0].Field != field || problem.Errors[0].Code != errs.InvalidField.Code {

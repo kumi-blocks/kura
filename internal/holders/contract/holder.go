@@ -1,19 +1,19 @@
 package contract
 
 import (
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/kura/internal/apitypes"
 
 	"github.com/kumi-blocks/kura/internal/holders/domain"
 	"github.com/kumi-blocks/kura/internal/platform/contractkit"
 )
 
-func ToHolder(h domain.Holder) ledgerrest.Holder {
-	return ledgerrest.Holder{
+func ToHolder(h domain.Holder) apitypes.Holder {
+	return apitypes.Holder{
 		Id:        contractkit.ToID(h.ID),
 		Document:  h.Document.Number(),
-		Type:      ledgerrest.HolderType(h.Type),
+		Type:      apitypes.HolderType(h.Type),
 		Name:      h.Name,
-		Status:    ledgerrest.HolderStatus(h.Status),
+		Status:    apitypes.HolderStatus(h.Status),
 		Metadata:  contractkit.ToMetadata(h.Metadata),
 		Version:   h.Version,
 		CreatedAt: contractkit.ToTimestamp(h.CreatedAt),

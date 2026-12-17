@@ -11,10 +11,17 @@ SQUAWK_CHECK := $(SQUAWK) -c migrations/.squawk.toml --reporter gcc
 CHECK_IGNORE_REASONS := awk 'FNR == 1 { prev = "" } /^[[:space:]]*-- squawk-ignore/ && prev !~ /^[[:space:]]*-- reason: [^[:space:]]/ { printf "%s:%d: squawk-ignore needs a \"-- reason: ...\" line right above it\n", FILENAME, FNR; bad = 1 } { prev = $$0 } END { exit bad }'
 MIGRATIONS := $(wildcard migrations/holders/*.sql migrations/catalog/*.sql migrations/ledger/*.sql migrations/read/*.sql)
 
-.PHONY: build test test-integration test-invariants lint run migrate migrate-status migrate-lint api-surfaces
+.PHONY: build build-dev openapi test test-integration test-invariants lint run migrate migrate-status migrate-lint api-surfaces
 
 build:
 	go build -ldflags "-X main.version=$(VERSION)" -o bin/core-kura ./cmd/core-kura
+
+# build-dev trusts the license keys of LICENSE_DEV_TRUSTED_KEYS_FILE (kumi_dev tag, ADR 12); the image never does.
+build-dev:
+	go build -tags kumi_dev -ldflags "-X main.version=$(VERSION)" -o bin/core-kura ./cmd/core-kura
+
+openapi:
+	go test ./internal/platform/bootstrap -run TestCommittedSpecIsWhatTheCodeServes -count=1 -update
 
 test:
 	go test -race -count=1 -cover ./...
@@ -33,12 +40,12 @@ lint: migrate-lint api-lint
 	golangci-lint run --build-tags integration ./...
 
 run migrate migrate-status: export KUMI_ENV ?= local
-run: build
+run: build-dev
 	./bin/core-kura migrate up
 	./bin/core-kura
 
 migrate:
-	go run ./cmd/core-kura migrate up
+	go run -tags kumi_dev ./cmd/core-kura migrate up
 
 migrate-status:
 	go run ./cmd/core-kura migrate status
@@ -67,14 +74,13 @@ APITOOLS_REPO ?= https://github.com/kumi-blocks/tools.git
 APITOOLS_CACHE := $(HOME)/.cache/kumi/tools/apitools-$(APITOOLS_VERSION)
 APITOOLS_DIR ?= $(or $(wildcard ../../tools/kumi-apitools),$(APITOOLS_CACHE)/kumi-apitools)
 API_BLOCK := kura
-KUMI_CORE_VERSION := 0.1.0
 
 include $(APITOOLS_DIR)/mk/api.mk
 
 # Envoy routes GET to the query-api and the rest to the ledger-api, so x-kumi-surface must follow the method.
 api-lint: api-surfaces
 api-surfaces:
-	go test -count=1 -run TestContractSurfacesFollowTheMethod ./internal/platform/httpkit/
+	go test -count=1 -run TestContractSurfacesFollowTheMethod ./internal/platform/bootstrap/
 
 $(APITOOLS_DIR)/mk/api.mk:
 	git clone --quiet --depth 1 --branch kumi-apitools/v$(APITOOLS_VERSION) $(APITOOLS_REPO) $(APITOOLS_CACHE)

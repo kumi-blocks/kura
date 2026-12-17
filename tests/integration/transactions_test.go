@@ -12,7 +12,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/libs/kumi-core/go/clock"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -25,7 +26,6 @@ import (
 	"github.com/kumi-blocks/kura/internal/ledger/domain"
 	"github.com/kumi-blocks/kura/internal/ledger/httpapi"
 	"github.com/kumi-blocks/kura/internal/platform/bootstrap"
-	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
 type transactionAPI struct {
@@ -47,9 +47,7 @@ func newTransactionAPI(t *testing.T) *transactionAPI {
 	db := postgres.NewDB(pool, postgres.WithSchemaSuffixes("ledger", "catalog"))
 	logger := slog.New(slog.DiscardHandler)
 	create := command.NewCreateTransaction(bootstrap.NewPostingStore(db), clock.System())
-	router := httpkit.NewRouter(logger, newAuthentication(t, resolver, logger), &bootstrap.APIServer{
-		TransactionRoutes: httpapi.NewTransactionRoutes(logger, create, nil),
-	})
+	router := newRouter(t, resolver, httpapi.NewTransactionRoutes(logger, create, nil))
 	api := &transactionAPI{t: t, router: router, tenant: tenant, ledgerID: ids.NewV7()}
 	api.exec(`INSERT INTO ledgers (id, tenant_id, name) VALUES ($1, $2, $3)`, api.ledgerID, tenant.ID, "tx-"+api.ledgerID.String())
 	api.exec(`INSERT INTO assets (id, tenant_id, code, name, scale) VALUES ($1, $2, 'BRL', 'Real', 2) ON CONFLICT (tenant_id, code) DO NOTHING`, ids.NewV7(), tenant.ID)
@@ -125,7 +123,7 @@ func TestPostTransactionWritesEntriesAndEvent(t *testing.T) {
 	if first.Code != http.StatusCreated || first.Header().Get("Idempotent-Replayed") != "" {
 		t.Fatalf("post: %d %s", first.Code, first.Body.String())
 	}
-	var created ledgerrest.Transaction
+	var created apitypes.Transaction
 	if err := json.Unmarshal(first.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
 	}

@@ -21,7 +21,6 @@ jobs:
     if: ${{ !github.event.pull_request.draft && (github.base_ref != 'main' || startsWith(github.head_ref, 'hotfix/')) }}
     uses: kumi-blocks/tools/.github/workflows/go-ci.yml@develop
     with:
-      setup-buf: true
       integration-targets: '["test-integration", "test-invariants"]'
     secrets: inherit
 

@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 
 	"github.com/kumi-blocks/kura/internal/platform/contractkit"
@@ -21,7 +21,7 @@ type TransactionEvent struct {
 }
 
 func ParseTransactionEvent(data []byte) (TransactionEvent, error) {
-	var body ledgerrest.Transaction
+	var body apitypes.Transaction
 	if err := json.Unmarshal(data, &body); err != nil {
 		return TransactionEvent{}, fmt.Errorf("decode transaction payload: %w", err)
 	}
@@ -34,7 +34,7 @@ func ParseTransactionEvent(data []byte) (TransactionEvent, error) {
 		Entries:     make([]domain.StatementEntry, 0, len(body.Entries)),
 		Changes:     make([]domain.BalanceChange, 0, len(body.Entries)),
 	}
-	if body.Type == ledgerrest.Noted {
+	if body.Type == apitypes.Noted {
 		return event, nil
 	}
 	description := ""
@@ -56,7 +56,7 @@ func ParseTransactionEvent(data []byte) (TransactionEvent, error) {
 	return event, nil
 }
 
-func parseEntry(e ledgerrest.Entry, transactionID ids.UUID, description string, createdAt time.Time) (domain.StatementEntry, error) {
+func parseEntry(e apitypes.Entry, transactionID ids.UUID, description string, createdAt time.Time) (domain.StatementEntry, error) {
 	amount, err := parseAmount("amount", e.Amount)
 	if err != nil {
 		return domain.StatementEntry{}, err
@@ -98,7 +98,7 @@ type HoldEvent struct {
 // ParseHoldEvent reads the hold and its effect on on_hold: a pending hold reserves its amount, and a
 // committed or canceled one releases it. The posted side of a commit comes from its transaction event.
 func ParseHoldEvent(data []byte) (HoldEvent, error) {
-	var hold ledgerrest.Hold
+	var hold apitypes.Hold
 	if err := json.Unmarshal(data, &hold); err != nil {
 		return HoldEvent{}, fmt.Errorf("decode hold payload: %w", err)
 	}
@@ -120,9 +120,9 @@ func ParseHoldEvent(data []byte) (HoldEvent, error) {
 		ChangedAt:  hold.CreatedAt,
 	}
 	switch hold.Status {
-	case ledgerrest.HoldStatusPending:
+	case apitypes.HoldStatusPending:
 		change.OnHoldDelta = amount
-	case ledgerrest.HoldStatusCommitted, ledgerrest.HoldStatusCanceled:
+	case apitypes.HoldStatusCommitted, apitypes.HoldStatusCanceled:
 		change.OnHoldDelta = -amount
 		if hold.SettledAt != nil {
 			change.ChangedAt = *hold.SettledAt
@@ -140,7 +140,7 @@ func ParseHoldEvent(data []byte) (HoldEvent, error) {
 }
 
 func ParseOverdraftLimitEvent(data []byte, version int64) (domain.OverdraftLimit, error) {
-	var balance ledgerrest.Balance
+	var balance apitypes.Balance
 	if err := json.Unmarshal(data, &balance); err != nil {
 		return domain.OverdraftLimit{}, fmt.Errorf("decode balance payload: %w", err)
 	}
@@ -155,7 +155,7 @@ func ParseOverdraftLimitEvent(data []byte, version int64) (domain.OverdraftLimit
 	return limit, nil
 }
 
-func buildBalanceRef(accountID ledgerrest.Id, asset, key string) domain.BalanceRef {
+func buildBalanceRef(accountID apitypes.Id, asset, key string) domain.BalanceRef {
 	if key == "" {
 		key = domain.DefaultBalanceKey
 	}

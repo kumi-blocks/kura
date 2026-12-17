@@ -5,6 +5,8 @@ import (
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
+	"github.com/kumi-blocks/libs/kumi-license/go/license"
+	"github.com/kumi-blocks/libs/kumi-ratelimit/go/ratelimit"
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/hashira"
 	tenantregistry "github.com/kumi-blocks/libs/kumi-tenancy/go/registry"
@@ -23,8 +25,12 @@ type Config struct {
 	Tenancy         tenancy.Config
 	Hashira         hashira.Config
 	// Registry is the tenant registry that admits request tenants (TENANCY_FEED); off while it is empty.
-	Registry tenantregistry.Config
-	Auth     auth.Config
+	Registry  tenantregistry.Config
+	Auth      auth.Config
+	RateLimit ratelimit.Config
+	License   license.Config
+	// APIDocsMode is protected (token required), public or off.
+	APIDocsMode string `env:"API_DOCS_MODE" envDefault:"protected"`
 	// Revocation is the kagi.access.v1 watcher; its brokers default to KAFKA_BROKERS, and the API does not start without either.
 	Revocation revocation.Config
 	// AuthRotationBrokers turns on the kagi.key.v1 watcher that drops the JWKS cache on a key rotation.

@@ -93,10 +93,13 @@ func newRouterWith(readModel domain.ReadModel, catalog snapshotReadModel) http.H
 		GetHolder:          query.NewGetHolder(catalog),
 		ListHolders:        query.NewListHolders(catalog),
 	}, logger)
-	return httpkit.NewRouter(logger, func(next http.Handler) http.Handler { return next }, struct {
-		*QueryRoutes
-		httpkit.NotServed
-	}{QueryRoutes: routes})
+	return newTestAPI(routes)
+}
+
+func newTestAPI(routes *QueryRoutes) http.Handler {
+	mux := http.NewServeMux()
+	httpkit.NewAPI(mux, routes)
+	return mux
 }
 
 func serve(router http.Handler, path string) *httptest.ResponseRecorder {
@@ -154,8 +157,8 @@ func TestQueryParametersAreValidated(t *testing.T) {
 
 func TestGetTransactionWritesTheProjectedBody(t *testing.T) {
 	rec := serve(newTestRouter(&stubReadModel{}), "/kura/v1/transactions/"+ids.NewV7().String())
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"id":"x"}` || rec.Header().Get("Content-Type") != "application/json" {
-		t.Fatalf("status %d body %s", rec.Code, rec.Body)
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"id":"x"}` || rec.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("status %d body %q content type %q", rec.Code, rec.Body, rec.Header().Get("Content-Type"))
 	}
 }
 
@@ -170,7 +173,7 @@ func TestEmptyQueryFilterIsRejectedWithItsField(t *testing.T) {
 		"/kura/v1/accounts/" + account + "/statement?asset=BRL&cursor=&from=x": "cursor",
 	} {
 		rec := serve(router, path)
-		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"field":"`+field+`"`) ||
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"field":"query.`+field+`"`) ||
 			!strings.Contains(rec.Body.String(), string(errs.InvalidField.Code)) {
 			t.Errorf("%s: status %d body %s", path, rec.Code, rec.Body)
 		}
@@ -209,5 +212,21 @@ func TestGetHoldComparesMinVersion(t *testing.T) {
 	}
 	if rec := serve(router, "/kura/v1/holds/"+ids.NewV7().String()+"?min_version=2"); rec.Code != http.StatusConflict || rec.Header().Get("Retry-After") == "" {
 		t.Errorf("behind: status %d", rec.Code)
+	}
+}
+
+func TestStoredBodiesAreDocumentedAsTheContractTypes(t *testing.T) {
+	api := httpkit.NewAPI(http.NewServeMux(), NewQueryRoutes(QueryUseCases{}, CatalogUseCases{}, slog.New(slog.DiscardHandler)))
+	for path, schema := range map[string]string{
+		"/kura/v1/ledgers":                          "LedgerList",
+		"/kura/v1/ledgers/{ledger_id}":              "Ledger",
+		"/kura/v1/holders/{holder_id}/accounts":     "AccountList",
+		"/kura/v1/transactions":                     "TransactionList",
+		"/kura/v1/ledgers/{ledger_id}/closes/{day}": "DailyClose",
+	} {
+		got := api.OpenAPI().Paths[path].Get.Responses["200"].Content["application/json"].Schema.Ref
+		if got != "#/components/schemas/"+schema {
+			t.Errorf("%s: schema %q, want %s", path, got, schema)
+		}
 	}
 }

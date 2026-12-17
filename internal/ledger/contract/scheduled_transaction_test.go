@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/kura/internal/ledger/domain"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 )
@@ -33,9 +33,9 @@ func TestToScheduledTransactionWithLegs(t *testing.T) {
 	expectLegs(t, got)
 }
 
-func expectFailedHeader(t *testing.T, got ledgerrest.ScheduledTransaction, executedAt time.Time) {
+func expectFailedHeader(t *testing.T, got apitypes.ScheduledTransaction, executedAt time.Time) {
 	t.Helper()
-	if got.Status != ledgerrest.ScheduledTransactionStatusFailed || got.Version != 2 || *got.ExternalId != "rent" || *got.Description != "Rent" ||
+	if got.Status != apitypes.ScheduledTransactionStatusFailed || got.Version != 2 || *got.ExternalId != "rent" || *got.Description != "Rent" ||
 		got.GroupId == nil || (*got.Metadata)["k"] != "v" || !got.ExecutedAt.Equal(executedAt) || got.CanceledAt != nil || got.TransactionId != nil {
 		t.Fatalf("got %+v", got)
 	}
@@ -44,10 +44,10 @@ func expectFailedHeader(t *testing.T, got ledgerrest.ScheduledTransaction, execu
 	}
 }
 
-func expectLegs(t *testing.T, got ledgerrest.ScheduledTransaction) {
+func expectLegs(t *testing.T, got apitypes.ScheduledTransaction) {
 	t.Helper()
 	legs := *got.Legs
-	if len(legs) != 2 || legs[0].Amount != "250000" || *legs[0].BalanceKey != "default" || *legs[1].BalanceKey != "cash" || legs[1].Direction != ledgerrest.DirectionCredit {
+	if len(legs) != 2 || legs[0].Amount != "250000" || *legs[0].BalanceKey != "default" || *legs[1].BalanceKey != "cash" || legs[1].Direction != apitypes.DirectionCredit {
 		t.Fatalf("legs %+v", legs)
 	}
 	if got.RouteCode != nil || got.Amount != nil || got.Accounts != nil {

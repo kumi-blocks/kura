@@ -22,7 +22,7 @@ func TestCheckTimezoneAcceptsIANANames(t *testing.T) {
 }
 
 func TestCheckTimezoneRefusesUnknownNames(t *testing.T) {
-	for _, name := range []string{"", "Local", "Mars/Olympus_Mons", "America/Sao Paulo", "../../etc/passwd", "-03:00", string(make([]byte, 65))} {
+	for _, name := range []string{"Local", "Mars/Olympus_Mons", "America/Sao Paulo", "../../etc/passwd", "-03:00"} {
 		var problems httpkit.FieldErrors
 		checkTimezone(&problems, &name)
 		if err := problems.ToError(); err == nil {

@@ -3,13 +3,13 @@ package contract
 import (
 	"strconv"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/kura/internal/ledger/domain"
 	"github.com/kumi-blocks/kura/internal/platform/contractkit"
 )
 
-func ToHold(h domain.Hold) ledgerrest.Hold {
-	out := ledgerrest.Hold{
+func ToHold(h domain.Hold) apitypes.Hold {
+	out := apitypes.Hold{
 		Id:              contractkit.ToID(h.ID),
 		LedgerId:        contractkit.ToID(h.LedgerID),
 		AccountId:       contractkit.ToID(h.AccountID),
@@ -18,13 +18,13 @@ func ToHold(h domain.Hold) ledgerrest.Hold {
 		BalanceKey:      h.BalanceKey,
 		BalanceVersion:  h.BalanceVersion,
 		CommittedAmount: strconv.FormatInt(h.CommittedAmount, 10),
-		Status:          ledgerrest.HoldStatus(h.Status),
+		Status:          apitypes.HoldStatus(h.Status),
 		Version:         h.Version,
 		CreatedAt:       contractkit.ToTimestamp(h.CreatedAt),
 		Metadata:        contractkit.ToMetadata(h.Metadata),
 	}
 	if h.CancelReason != "" {
-		reason := ledgerrest.HoldCancelReason(h.CancelReason)
+		reason := apitypes.HoldCancelReason(h.CancelReason)
 		out.CancelReason = &reason
 	}
 	if h.ExternalID != "" {
@@ -48,6 +48,6 @@ func ToHold(h domain.Hold) ledgerrest.Hold {
 	return out
 }
 
-func ToCommitHoldResult(hold domain.Hold, transaction domain.Transaction) ledgerrest.CommitHoldResult {
-	return ledgerrest.CommitHoldResult{Hold: ToHold(hold), Transaction: ToTransaction(transaction)}
+func ToCommitHoldResult(hold domain.Hold, transaction domain.Transaction) apitypes.CommitHoldResult {
+	return apitypes.CommitHoldResult{Hold: ToHold(hold), Transaction: ToTransaction(transaction)}
 }

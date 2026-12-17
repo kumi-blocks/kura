@@ -2,25 +2,21 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/kura/internal/ledger/command"
 	"github.com/kumi-blocks/kura/internal/ledger/domain"
+	"github.com/kumi-blocks/kura/internal/platform/contractkit"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
-
-	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
 type fakeScheduler struct {
 	got       command.CreateScheduledTransactionInput
+	called    bool
 	canceled  command.CancelScheduledTransactionInput
 	out       command.ScheduledTransactionOutput
 	err       error
@@ -28,7 +24,7 @@ type fakeScheduler struct {
 }
 
 func (f *fakeScheduler) Execute(_ context.Context, in command.CreateScheduledTransactionInput) (command.ScheduledTransactionOutput, error) {
-	f.got = in
+	f.got, f.called = in, true
 	return f.out, f.err
 }
 
@@ -39,20 +35,8 @@ func (f fakeScheduleCanceler) Execute(_ context.Context, in command.CancelSchedu
 	return f.out, f.cancelErr
 }
 
-func sendScheduled(t *testing.T, scheduler *fakeScheduler, path, key, body string) *httptest.ResponseRecorder {
-	t.Helper()
-	logger := slog.New(slog.DiscardHandler)
-	router := httpkit.NewRouter(logger, func(next http.Handler) http.Handler { return next }, struct {
-		*ScheduledTransactionRoutes
-		httpkit.NotServed
-	}{ScheduledTransactionRoutes: NewScheduledTransactionRoutes(logger, scheduler, fakeScheduleCanceler{scheduler})})
-	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
-	if key != "" {
-		req.Header.Set("Idempotency-Key", key)
-	}
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	return rec
+func newScheduledRoutes(scheduler *fakeScheduler) *ScheduledTransactionRoutes {
+	return NewScheduledTransactionRoutes(slog.New(slog.DiscardHandler), scheduler, fakeScheduleCanceler{scheduler})
 }
 
 func buildScheduledOutput(status domain.ScheduledTransactionStatus) command.ScheduledTransactionOutput {
@@ -66,20 +50,20 @@ func buildScheduledOutput(status domain.ScheduledTransactionStatus) command.Sche
 func TestCreateScheduledTransactionReturnsTheScheduledTransaction(t *testing.T) {
 	scheduler := &fakeScheduler{out: buildScheduledOutput(domain.ScheduledTransactionScheduled)}
 	payer := ids.NewV7()
-	body := `{"ledger_id":"` + ids.NewV7().String() + `","execute_at":"2027-01-05T09:00:00.123456-03:00","external_id":"rent",
-		"route_code":"pix.out","amount":"300","accounts":{"payer":"` + payer.String() + `"}}`
-
-	rec := sendScheduled(t, scheduler, "/kura/v1/scheduled-transactions", "key-1", body)
-
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	code, amount, externalID := "pix.out", "300", "rent"
+	body := apitypes.CreateScheduledTransactionRequest{
+		LedgerId: contractkit.ToID(ids.NewV7()), ExternalId: &externalID, RouteCode: &code, Amount: &amount,
+		ExecuteAt: time.Date(2027, 1, 5, 9, 0, 0, 123_456_000, time.FixedZone("", -3*3600)),
+		Accounts:  &apitypes.AccountsByParam{"payer": contractkit.ToID(payer)},
 	}
-	var got ledgerrest.ScheduledTransaction
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+
+	out, err := newScheduledRoutes(scheduler).createScheduledTransaction(context.Background(), &createScheduledTransactionInput{IdempotencyKey: "key-1", Body: body})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Status != ledgerrest.ScheduledTransactionStatusScheduled || got.RouteCode == nil || *got.RouteCode != "pix.out" || got.Legs != nil {
-		t.Fatalf("body = %s", rec.Body.String())
+	if out.IdempotentReplayed != nil || out.Body.Status != apitypes.ScheduledTransactionStatusScheduled || out.Body.RouteCode == nil ||
+		*out.Body.RouteCode != "pix.out" || out.Body.Legs != nil {
+		t.Fatalf("output = %+v", out)
 	}
 	in := scheduler.got
 	if in.IdempotencyKey != "key-1" || !in.ExecuteAt.Equal(time.Date(2027, 1, 5, 12, 0, 0, 123_000_000, time.UTC)) || in.ExecuteAt.Location() != time.UTC {
@@ -91,33 +75,23 @@ func TestCreateScheduledTransactionReturnsTheScheduledTransaction(t *testing.T) 
 }
 
 func TestCreateScheduledTransactionRejectsInvalidRequests(t *testing.T) {
-	leg := `{"account_id":"` + ids.NewV7().String() + `","direction":"credit","amount":"1","asset":"BRL"}`
-	ledger := `"ledger_id":"` + ids.NewV7().String() + `"`
+	leg := buildLegInput(ids.NewV7(), "credit", "1")
+	code := "pix.out"
 	tests := []struct {
 		name  string
-		key   string
-		body  string
-		code  string
+		body  apitypes.CreateScheduledTransactionRequest
 		field string
 	}{
-		{"missing key", "", `{` + ledger + `,"execute_at":"2027-01-01T00:00:00Z","legs":[` + leg + `,` + leg + `]}`, "KUMI-0007", ""},
-		{"missing execute_at", "k", `{` + ledger + `,"legs":[` + leg + `,` + leg + `]}`, "KUMI-0001", "execute_at"},
-		{"noted", "k", `{` + ledger + `,"execute_at":"2027-01-01T00:00:00Z","noted":true,"legs":[` + leg + `,` + leg + `]}`, "KUMI-0001", "noted"},
-		{"one leg", "k", `{` + ledger + `,"execute_at":"2027-01-01T00:00:00Z","legs":[` + leg + `]}`, "KUMI-0001", "legs"},
-		{"route without amount", "k", `{` + ledger + `,"execute_at":"2027-01-01T00:00:00Z","route_code":"pix.out"}`, "KUMI-0001", "amount"},
+		{"no legs and no route", apitypes.CreateScheduledTransactionRequest{LedgerId: contractkit.ToID(ids.NewV7())}, "body.legs"},
+		{"route without amount", apitypes.CreateScheduledTransactionRequest{LedgerId: contractkit.ToID(ids.NewV7()), RouteCode: &code}, "body.amount"},
+		{"legs with route", apitypes.CreateScheduledTransactionRequest{LedgerId: contractkit.ToID(ids.NewV7()), RouteCode: &code, Legs: &[]apitypes.Leg{leg, leg}}, "body.legs"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			scheduler := &fakeScheduler{}
-			rec := sendScheduled(t, scheduler, "/kura/v1/scheduled-transactions", tt.key, tt.body)
-			problem := readProblem(t, rec)
-			if string(problem.Code) != tt.code {
-				t.Fatalf("code %s, want %s: %s", problem.Code, tt.code, rec.Body.String())
-			}
-			if tt.field != "" && (len(problem.Errors) == 0 || problem.Errors[0].Field != tt.field) {
-				t.Fatalf("errors %+v, want field %s", problem.Errors, tt.field)
-			}
-			if scheduler.got.IdempotencyKey != "" {
+			_, err := newScheduledRoutes(scheduler).createScheduledTransaction(context.Background(), &createScheduledTransactionInput{IdempotencyKey: "k", Body: tt.body})
+			requireFieldError(t, err, tt.field, "")
+			if scheduler.called {
 				t.Fatal("an invalid request reached the command")
 			}
 		})
@@ -127,20 +101,16 @@ func TestCreateScheduledTransactionRejectsInvalidRequests(t *testing.T) {
 func TestCancelScheduledTransactionAcceptsAnOptionalKey(t *testing.T) {
 	scheduler := &fakeScheduler{out: buildScheduledOutput(domain.ScheduledTransactionCanceled)}
 	id := ids.NewV7()
+	routes := newScheduledRoutes(scheduler)
 
 	for _, key := range []string{"", "key-1"} {
-		rec := sendScheduled(t, scheduler, "/kura/v1/scheduled-transactions/"+id.String()+"/cancel", key, "")
-		if rec.Code != http.StatusOK || scheduler.canceled.ScheduledTransactionID != id {
-			t.Fatalf("key %q: status %d: %s", key, rec.Code, rec.Body.String())
+		out, err := routes.cancelScheduledTransaction(context.Background(), &cancelScheduledTransactionInput{ScheduledTransactionID: id, IdempotencyKey: key})
+		if err != nil || out.Body.Status != apitypes.ScheduledTransactionStatusCanceled {
+			t.Fatalf("key %q: out %+v err %v", key, out, err)
 		}
-	}
-	rec := sendScheduled(t, scheduler, "/kura/v1/scheduled-transactions/"+id.String()+"/cancel", strings.Repeat("k", 256), "")
-	if problem := readProblem(t, rec); problem.Code != "KUMI-0001" {
-		t.Fatalf("long key: %s", rec.Body.String())
-	}
-	rec = sendScheduled(t, scheduler, "/kura/v1/scheduled-transactions/nope/cancel", "", "")
-	if problem := readProblem(t, rec); problem.Code != "KUMI-0001" {
-		t.Fatalf("bad id: %s", rec.Body.String())
+		if scheduler.canceled.ScheduledTransactionID != id || scheduler.canceled.IdempotencyKey != key {
+			t.Fatalf("key %q: canceled %+v", key, scheduler.canceled)
+		}
 	}
 }
 
@@ -148,9 +118,9 @@ func TestCancelScheduledTransactionAnswersNotPending(t *testing.T) {
 	id := ids.NewV7()
 	scheduler := &fakeScheduler{cancelErr: errs.Newf(domain.ErrScheduledTransactionNotPending, "Scheduled transaction %s is posted.", id)}
 
-	rec := sendScheduled(t, scheduler, "/kura/v1/scheduled-transactions/"+id.String()+"/cancel", "", "")
+	_, err := newScheduledRoutes(scheduler).cancelScheduledTransaction(context.Background(), &cancelScheduledTransactionInput{ScheduledTransactionID: id})
 
-	if problem := readProblem(t, rec); rec.Code != http.StatusConflict || problem.Code != "KURA-0024" {
-		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	if !errs.HasCode(err, domain.ErrScheduledTransactionNotPending) {
+		t.Fatalf("err = %v, want KURA-0024", err)
 	}
 }

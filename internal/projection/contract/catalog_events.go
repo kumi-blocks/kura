@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 
 	"github.com/kumi-blocks/kura/internal/platform/contractkit"
@@ -13,14 +13,14 @@ import (
 )
 
 func ParseLedgerEvent(data []byte) (domain.Ledger, error) {
-	var body ledgerrest.Ledger
-	snapshot, err := decodeSnapshot(data, &body, "ledger", func() (ledgerrest.Id, int64) { return body.Id, body.Version })
+	var body apitypes.Ledger
+	snapshot, err := decodeSnapshot(data, &body, "ledger", func() (apitypes.Id, int64) { return body.Id, body.Version })
 	return domain.Ledger{Snapshot: snapshot}, err
 }
 
 func ParseAssetEvent(data []byte) (domain.Asset, error) {
-	var body ledgerrest.Asset
-	snapshot, err := decodeSnapshot(data, &body, "asset", func() (ledgerrest.Id, int64) { return body.Id, body.Version })
+	var body apitypes.Asset
+	snapshot, err := decodeSnapshot(data, &body, "asset", func() (apitypes.Id, int64) { return body.Id, body.Version })
 	if err == nil && body.Code == "" {
 		err = errors.New("asset payload without code")
 	}
@@ -28,8 +28,8 @@ func ParseAssetEvent(data []byte) (domain.Asset, error) {
 }
 
 func ParseAccountEvent(data []byte) (domain.Account, error) {
-	var body ledgerrest.Account
-	snapshot, err := decodeSnapshot(data, &body, "account", func() (ledgerrest.Id, int64) { return body.Id, body.Version })
+	var body apitypes.Account
+	snapshot, err := decodeSnapshot(data, &body, "account", func() (apitypes.Id, int64) { return body.Id, body.Version })
 	if err != nil {
 		return domain.Account{}, err
 	}
@@ -47,8 +47,8 @@ func ParseAccountEvent(data []byte) (domain.Account, error) {
 }
 
 func ParseRouteEvent(data []byte) (domain.Route, error) {
-	var body ledgerrest.Route
-	snapshot, err := decodeSnapshot(data, &body, "route", func() (ledgerrest.Id, int64) { return body.Id, body.Version })
+	var body apitypes.Route
+	snapshot, err := decodeSnapshot(data, &body, "route", func() (apitypes.Id, int64) { return body.Id, body.Version })
 	if err != nil {
 		return domain.Route{}, err
 	}
@@ -61,8 +61,8 @@ func ParseRouteEvent(data []byte) (domain.Route, error) {
 }
 
 func ParseFeePackageEvent(data []byte) (domain.FeePackage, error) {
-	var body ledgerrest.FeePackage
-	snapshot, err := decodeSnapshot(data, &body, "fee package", func() (ledgerrest.Id, int64) { return body.Id, body.Version })
+	var body apitypes.FeePackage
+	snapshot, err := decodeSnapshot(data, &body, "fee package", func() (apitypes.Id, int64) { return body.Id, body.Version })
 	if err != nil {
 		return domain.FeePackage{}, err
 	}
@@ -74,14 +74,14 @@ func ParseFeePackageEvent(data []byte) (domain.FeePackage, error) {
 }
 
 func ParseHolderEvent(data []byte) (domain.Holder, error) {
-	var body ledgerrest.Holder
-	snapshot, err := decodeSnapshot(data, &body, "holder", func() (ledgerrest.Id, int64) { return body.Id, body.Version })
+	var body apitypes.Holder
+	snapshot, err := decodeSnapshot(data, &body, "holder", func() (apitypes.Id, int64) { return body.Id, body.Version })
 	return domain.Holder{Snapshot: snapshot, Type: string(body.Type), Status: string(body.Status)}, err
 }
 
 func ParseScheduledTransactionEvent(data []byte) (domain.ScheduledTransaction, error) {
-	var body ledgerrest.ScheduledTransaction
-	snapshot, err := decodeSnapshot(data, &body, "scheduled transaction", func() (ledgerrest.Id, int64) { return body.Id, body.Version })
+	var body apitypes.ScheduledTransaction
+	snapshot, err := decodeSnapshot(data, &body, "scheduled transaction", func() (apitypes.Id, int64) { return body.Id, body.Version })
 	if err != nil {
 		return domain.ScheduledTransaction{}, err
 	}
@@ -94,7 +94,7 @@ func ParseScheduledTransactionEvent(data []byte) (domain.ScheduledTransaction, e
 	return scheduled, nil
 }
 
-func decodeSnapshot(data []byte, body any, name string, readIdentity func() (ledgerrest.Id, int64)) (domain.Snapshot, error) {
+func decodeSnapshot(data []byte, body any, name string, readIdentity func() (apitypes.Id, int64)) (domain.Snapshot, error) {
 	if err := json.Unmarshal(data, body); err != nil {
 		return domain.Snapshot{}, fmt.Errorf("decode %s payload: %w", name, err)
 	}

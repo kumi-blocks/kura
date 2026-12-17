@@ -3,19 +3,12 @@ package httpapi
 import (
 	"context"
 	"log/slog"
-	"net/http"
 	"time"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/kura/internal/ledger/command"
 	"github.com/kumi-blocks/kura/internal/ledger/contract"
-	"github.com/kumi-blocks/libs/kumi-core/go/errs"
-	"go.opentelemetry.io/otel"
-
-	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
-
-const scheduledTransactionIDParam = "scheduled_transaction_id"
 
 type ScheduledTransactionCreator interface {
 	Execute(ctx context.Context, in command.CreateScheduledTransactionInput) (command.ScheduledTransactionOutput, error)
@@ -35,73 +28,9 @@ func NewScheduledTransactionRoutes(logger *slog.Logger, create ScheduledTransact
 	return &ScheduledTransactionRoutes{logger: logger, create: create, cancel: cancel}
 }
 
-func (s *ScheduledTransactionRoutes) CreateScheduledTransaction(w http.ResponseWriter, r *http.Request, _ ledgerrest.CreateScheduledTransactionParams) {
-	s.createScheduledTransaction(w, r)
-}
-
-func (s *ScheduledTransactionRoutes) CancelScheduledTransaction(w http.ResponseWriter, r *http.Request, _ ledgerrest.ScheduledTransactionId, _ ledgerrest.CancelScheduledTransactionParams) {
-	s.cancelScheduledTransaction(w, r)
-}
-
-func (s *ScheduledTransactionRoutes) createScheduledTransaction(w http.ResponseWriter, r *http.Request) {
-	ctx, span := otel.Tracer(instrumentationName).Start(r.Context(), "handler.create_scheduled_transaction")
-	defer span.End()
-	r = r.WithContext(ctx)
-
-	input, err := readCreateScheduledTransactionInput(w, r)
-	if err != nil {
-		httpkit.WriteError(w, r, s.logger, err)
-		return
-	}
-	out, err := s.create.Execute(ctx, input)
-	s.writeResult(w, r, "create scheduled transaction", out, err, http.StatusCreated)
-}
-
-func (s *ScheduledTransactionRoutes) cancelScheduledTransaction(w http.ResponseWriter, r *http.Request) {
-	ctx, span := otel.Tracer(instrumentationName).Start(r.Context(), "handler.cancel_scheduled_transaction")
-	defer span.End()
-	r = r.WithContext(ctx)
-
-	if err := httpkit.CheckIdempotencyKey(r); err != nil {
-		httpkit.WriteError(w, r, s.logger, err)
-		return
-	}
-	id, err := httpkit.ReadPathID(r, scheduledTransactionIDParam)
-	if err != nil {
-		httpkit.WriteError(w, r, s.logger, err)
-		return
-	}
-	out, err := s.cancel.Execute(ctx, command.CancelScheduledTransactionInput{IdempotencyKey: r.Header.Get(headerIdempotencyKey), ScheduledTransactionID: id})
-	s.writeResult(w, r, "cancel scheduled transaction", out, err, http.StatusOK)
-}
-
-func (s *ScheduledTransactionRoutes) writeResult(w http.ResponseWriter, r *http.Request, operation string, out command.ScheduledTransactionOutput, err error, status int) {
-	ctx := r.Context()
-	if out.Replayed {
-		w.Header().Set(headerIdempotentReplayed, "true")
-	}
-	if err != nil {
-		if e, ok := errs.As(err); !ok || e.Definition().Status >= http.StatusInternalServerError {
-			s.logger.ErrorContext(ctx, "scheduled transaction request failed", "operation", operation, "error", err)
-		}
-		httpkit.WriteError(w, r, s.logger, err)
-		return
-	}
-	if err := httpkit.WriteJSON(w, status, contract.ToScheduledTransaction(out.ScheduledTransaction)); err != nil {
-		s.logger.WarnContext(ctx, "write response failed", "error", err)
-	}
-}
-
-func readCreateScheduledTransactionInput(w http.ResponseWriter, r *http.Request) (command.CreateScheduledTransactionInput, error) {
-	key, err := readRequiredIdempotencyKey(r)
-	if err != nil {
-		return command.CreateScheduledTransactionInput{}, err
-	}
-	var body ledgerrest.CreateScheduledTransactionRequest
-	if decodeErr := httpkit.DecodeBody(w, r, &body, "ledger_id", "execute_at"); decodeErr != nil {
-		return command.CreateScheduledTransactionInput{}, decodeErr
-	}
-	posting, err := buildPosting(ledgerrest.CreateTransactionRequest{
+func (s *ScheduledTransactionRoutes) createScheduledTransaction(ctx context.Context, in *createScheduledTransactionInput) (*scheduledTransactionReplayedOutput, error) {
+	body := in.Body
+	posting, err := buildPosting(apitypes.CreateTransactionRequest{
 		Accounts:     body.Accounts,
 		Amount:       body.Amount,
 		Description:  body.Description,
@@ -114,11 +43,27 @@ func readCreateScheduledTransactionInput(w http.ResponseWriter, r *http.Request)
 		RouteVersion: body.RouteVersion,
 	})
 	if err != nil {
-		return command.CreateScheduledTransactionInput{}, err
+		return nil, err
 	}
-	return command.CreateScheduledTransactionInput{
-		IdempotencyKey: key,
+	out, err := s.create.Execute(ctx, command.CreateScheduledTransactionInput{
+		IdempotencyKey: in.IdempotencyKey,
 		ExecuteAt:      body.ExecuteAt.UTC().Truncate(time.Millisecond),
 		Posting:        posting,
+	})
+	return s.buildOutput(out, err)
+}
+
+func (s *ScheduledTransactionRoutes) cancelScheduledTransaction(ctx context.Context, in *cancelScheduledTransactionInput) (*scheduledTransactionReplayedOutput, error) {
+	out, err := s.cancel.Execute(ctx, command.CancelScheduledTransactionInput{IdempotencyKey: in.IdempotencyKey, ScheduledTransactionID: in.ScheduledTransactionID})
+	return s.buildOutput(out, err)
+}
+
+func (s *ScheduledTransactionRoutes) buildOutput(out command.ScheduledTransactionOutput, err error) (*scheduledTransactionReplayedOutput, error) {
+	if err != nil {
+		return nil, markReplayedError(err, out.Replayed)
+	}
+	return &scheduledTransactionReplayedOutput{
+		IdempotentReplayed: markReplayed(out.Replayed),
+		Body:               contract.ToScheduledTransaction(out.ScheduledTransaction),
 	}, nil
 }

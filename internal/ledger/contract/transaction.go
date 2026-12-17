@@ -3,19 +3,19 @@ package contract
 import (
 	"strconv"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/kura/internal/ledger/domain"
 	"github.com/kumi-blocks/kura/internal/platform/contractkit"
 )
 
-func ToTransaction(t domain.Transaction) ledgerrest.Transaction {
-	out := ledgerrest.Transaction{
+func ToTransaction(t domain.Transaction) apitypes.Transaction {
+	out := apitypes.Transaction{
 		Id:        contractkit.ToID(t.ID),
 		LedgerId:  contractkit.ToID(t.LedgerID),
-		Type:      ledgerrest.TransactionType(t.Type),
+		Type:      apitypes.TransactionType(t.Type),
 		Version:   t.Version,
 		CreatedAt: t.CreatedAt.UTC(),
-		Entries:   make([]ledgerrest.Entry, 0, len(t.Entries)),
+		Entries:   make([]apitypes.Entry, 0, len(t.Entries)),
 	}
 	if t.ExternalID != "" {
 		out.ExternalId = &t.ExternalID
@@ -51,7 +51,7 @@ func ToTransaction(t domain.Transaction) ledgerrest.Transaction {
 		out.GroupId = &groupID
 	}
 	if len(t.Reversals) > 0 {
-		reversals := make([]ledgerrest.Id, 0, len(t.Reversals))
+		reversals := make([]apitypes.Id, 0, len(t.Reversals))
 		for _, reversalID := range t.Reversals {
 			reversals = append(reversals, contractkit.ToID(reversalID))
 		}
@@ -63,12 +63,12 @@ func ToTransaction(t domain.Transaction) ledgerrest.Transaction {
 	return out
 }
 
-func toEntry(kind domain.TransactionType, e domain.Entry) ledgerrest.Entry {
-	out := ledgerrest.Entry{
+func toEntry(kind domain.TransactionType, e domain.Entry) apitypes.Entry {
+	out := apitypes.Entry{
 		Id:         contractkit.ToID(e.ID),
 		AccountId:  contractkit.ToID(e.AccountID),
-		Kind:       ledgerrest.EntryKind(e.Kind),
-		Direction:  ledgerrest.Direction(e.Direction),
+		Kind:       apitypes.EntryKind(e.Kind),
+		Direction:  apitypes.Direction(e.Direction),
 		Amount:     strconv.FormatInt(e.Amount, 10),
 		Asset:      string(e.Asset),
 		BalanceKey: e.BalanceKey,

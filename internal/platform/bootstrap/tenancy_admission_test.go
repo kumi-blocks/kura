@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	tenantregistry "github.com/kumi-blocks/libs/kumi-tenancy/go/registry"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
@@ -62,10 +63,11 @@ func TestTenantRegistryAdmitsOnlyActiveTenantsThatContractedKura(t *testing.T) {
 	if feed == nil {
 		t.Fatal("no feed with TENANCY_FEED=file")
 	}
-	authenticate, err := httpkit.NewAuthentication(authtest.NewVerifier(), admitted, logger)
+	policy, err := auth.NewRoutePolicyFromOpenAPI(exportTestSpec(t), httpkit.SecurityScheme, httpkit.DPoPScheme)
 	if err != nil {
 		t.Fatal(err)
 	}
+	authenticate := auth.NewMiddleware(authtest.NewVerifier(), policy, admitted, logger)
 	var schema string
 	mux := http.NewServeMux()
 	mux.Handle("GET /kura/v1/ledgers", authenticate(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -19,17 +19,17 @@ import (
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
 	"github.com/getkin/kin-openapi/routers/legacy"
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
-	"github.com/kumi-blocks/libs/kumi-core/go/ids"
-	"github.com/kumi-blocks/libs/kumi-testkit/go"
 
-	"github.com/kumi-blocks/kura/internal/platform/httpkit"
+	"github.com/kumi-blocks/kura/internal/apitypes"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	testkit "github.com/kumi-blocks/libs/kumi-testkit/go"
 )
 
-const contractPath = "../../api/openapi/kura-ledger.v1.yaml"
+const contractPath = "../../api/openapi/kura.v1.yaml"
 
 type conformance struct {
 	t       *testing.T
+	doc     *openapi3.T
 	client  *kuraClient
 	router  routers.Router
 	covered map[string]map[bool]bool
@@ -48,7 +48,7 @@ func newConformance(t *testing.T) *conformance {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &conformance{t: t, client: client, router: router, covered: make(map[string]map[bool]bool)}
+	return &conformance{t: t, doc: doc, client: client, router: router, covered: make(map[string]map[bool]bool)}
 }
 
 // call sends one request and fails the test unless the response, status included, is the one the contract documents.
@@ -79,7 +79,7 @@ func (c *conformance) call(method, path string, body any, headers ...string) kur
 	if err := openapi3filter.ValidateResponse(context.Background(), input); err != nil {
 		c.t.Errorf("%s %s answered %d outside the contract: %v\n%s", method, path, resp.StatusCode, err, respBody)
 	}
-	operation := httpkit.ToMethodName(route.Operation.OperationID)
+	operation := route.Operation.OperationID
 	if c.covered[operation] == nil {
 		c.covered[operation] = make(map[bool]bool)
 	}
@@ -150,9 +150,9 @@ func TestEveryContractOperationAnswersWhatTheContractDocuments(t *testing.T) {
 	c.assertEveryOperationCovered()
 }
 
-func (c *conformance) checkLedgersAndHolders(unknown string) (ledgerrest.Ledger, ledgerrest.Holder) {
+func (c *conformance) checkLedgersAndHolders(unknown string) (apitypes.Ledger, apitypes.Holder) {
 	c.t.Helper()
-	var ledger ledgerrest.Ledger
+	var ledger apitypes.Ledger
 	c.expect(c.call(http.MethodPost, "/kura/v1/ledgers", map[string]any{"name": "conformance-" + ids.NewV7().String()}), http.StatusCreated, &ledger)
 	c.expect(c.call(http.MethodPost, "/kura/v1/ledgers", map[string]any{}), http.StatusBadRequest, nil)
 	c.awaitProjected("/kura/v1/ledgers/" + ledger.Id.String())
@@ -161,7 +161,7 @@ func (c *conformance) checkLedgersAndHolders(unknown string) (ledgerrest.Ledger,
 	c.expect(c.call(http.MethodGet, "/kura/v1/ledgers/"+ledger.Id.String(), nil), http.StatusOK, nil)
 	c.expect(c.call(http.MethodGet, "/kura/v1/ledgers/not-a-uuid", nil), http.StatusBadRequest, nil)
 
-	var holder ledgerrest.Holder
+	var holder apitypes.Holder
 	c.expect(c.call(http.MethodPost, "/kura/v1/holders", map[string]any{"document": buildCPF(), "type": "individual", "name": "Conformance"}), http.StatusCreated, &holder)
 	c.expect(c.call(http.MethodPost, "/kura/v1/holders", map[string]any{"document": "1", "type": "individual", "name": "Conformance"}), http.StatusBadRequest, nil)
 	c.awaitProjected("/kura/v1/holders/" + holder.Id.String())
@@ -174,7 +174,7 @@ func (c *conformance) checkLedgersAndHolders(unknown string) (ledgerrest.Ledger,
 	return ledger, holder
 }
 
-func (c *conformance) checkAccountsAndAssets(ledger ledgerrest.Ledger, holder ledgerrest.Holder, unknown string) (source, destination ledgerrest.Account) {
+func (c *conformance) checkAccountsAndAssets(ledger apitypes.Ledger, holder apitypes.Holder, unknown string) (source, destination apitypes.Account) {
 	c.t.Helper()
 	asset := "C" + strings.ToUpper(strings.ReplaceAll(ids.NewV7().String(), "-", "")[20:32])
 	c.expect(c.call(http.MethodPost, "/kura/v1/assets", map[string]any{"code": asset, "name": asset, "scale": 2}), http.StatusCreated, nil)
@@ -210,33 +210,33 @@ func (c *conformance) checkAccountsAndAssets(ledger ledgerrest.Ledger, holder le
 	return source, destination
 }
 
-func (c *conformance) checkRoutesAndFees(ledger ledgerrest.Ledger, source, destination ledgerrest.Account) {
+func (c *conformance) checkRoutesAndFees(ledger apitypes.Ledger, source, destination apitypes.Account) {
 	c.t.Helper()
 	routes := "/kura/v1/ledgers/" + ledger.Id.String() + "/routes"
-	legs := []ledgerrest.RouteLeg{paramLeg("payer", "debit", callAmount), fixedLeg("settlement", destination.Id, callAmount)}
-	c.expect(c.call(http.MethodPost, routes, ledgerrest.CreateRouteRequest{Code: "conformance.out", Legs: legs}), http.StatusCreated, nil)
+	legs := []apitypes.RouteLeg{paramLeg("payer", "debit", callAmount), fixedLeg("settlement", destination.Id, callAmount)}
+	c.expect(c.call(http.MethodPost, routes, apitypes.CreateRouteRequest{Code: "conformance.out", Legs: legs}), http.StatusCreated, nil)
 	c.expect(c.call(http.MethodPost, routes, map[string]any{}), http.StatusBadRequest, nil)
 	c.awaitProjected(routes + "/conformance.out")
 	c.expect(c.call(http.MethodGet, routes, nil), http.StatusOK, nil)
 	c.expect(c.call(http.MethodGet, routes+"?limit=500", nil), http.StatusBadRequest, nil)
 	c.expect(c.call(http.MethodGet, routes+"/conformance.out", nil), http.StatusOK, nil)
 	c.expect(c.call(http.MethodGet, routes+"/missing.route", nil), http.StatusNotFound, nil)
-	c.expect(c.call(http.MethodPut, routes+"/conformance.out", ledgerrest.UpdateRouteRequest{Legs: legs}), http.StatusOK, nil)
+	c.expect(c.call(http.MethodPut, routes+"/conformance.out", apitypes.UpdateRouteRequest{Legs: legs}), http.StatusOK, nil)
 	c.expect(c.call(http.MethodPut, routes+"/conformance.out", map[string]any{}), http.StatusBadRequest, nil)
 	c.expect(c.call(http.MethodGet, routes+"/conformance.out/versions/1", nil), http.StatusOK, nil)
 	c.expect(c.call(http.MethodGet, routes+"/conformance.out/versions/first", nil), http.StatusBadRequest, nil)
 
 	fees := routes + "/conformance.out/fees"
 	fee := buildFee("conformance", destination.Id, buildTier("0", "50", 0))
-	c.expect(c.call(http.MethodPut, fees, ledgerrest.PutFeePackageRequest{Fees: []ledgerrest.Fee{fee}}), http.StatusCreated, nil)
+	c.expect(c.call(http.MethodPut, fees, apitypes.PutFeePackageRequest{Fees: []apitypes.Fee{fee}}), http.StatusCreated, nil)
 	c.expect(c.call(http.MethodPut, fees, map[string]any{}), http.StatusBadRequest, nil)
 	c.awaitProjected(fees)
 	c.expect(c.call(http.MethodGet, fees, nil), http.StatusOK, nil)
 	c.expect(c.call(http.MethodGet, routes+"/missing.route/fees", nil), http.StatusNotFound, nil)
 	c.expect(c.call(http.MethodGet, fees+"/versions/1", nil), http.StatusOK, nil)
 	c.expect(c.call(http.MethodGet, fees+"/versions/first", nil), http.StatusBadRequest, nil)
-	accounts := map[string]ledgerrest.Id{"payer": source.Id}
-	c.expect(c.call(http.MethodPost, fees+"/simulation", ledgerrest.SimulateFeesRequest{Amount: "1000", Accounts: &accounts}), http.StatusOK, nil)
+	accounts := apitypes.AccountsByParam{"payer": source.Id}
+	c.expect(c.call(http.MethodPost, fees+"/simulation", apitypes.SimulateFeesRequest{Amount: "1000", Accounts: &accounts}), http.StatusOK, nil)
 	c.expect(c.call(http.MethodPost, fees+"/simulation", map[string]any{}), http.StatusBadRequest, nil)
 	c.expect(c.call(http.MethodDelete, fees, nil), http.StatusOK, nil)
 	c.expect(c.call(http.MethodDelete, routes+"/missing.route/fees", nil), http.StatusNotFound, nil)
@@ -244,20 +244,20 @@ func (c *conformance) checkRoutesAndFees(ledger ledgerrest.Ledger, source, desti
 	c.expect(c.call(http.MethodDelete, routes+"/missing.route", nil), http.StatusNotFound, nil)
 }
 
-func (c *conformance) checkPostingsAndHolds(ledger ledgerrest.Ledger, source, destination ledgerrest.Account, unknown string) (ledgerrest.Transaction, ledgerrest.Hold) {
+func (c *conformance) checkPostingsAndHolds(ledger apitypes.Ledger, source, destination apitypes.Account, unknown string) (apitypes.Transaction, apitypes.Hold) {
 	c.t.Helper()
 	transfer := map[string]any{"ledger_id": ledger.Id, "legs": []map[string]any{
 		{"account_id": source.Id, "direction": "debit", "amount": "1000", "asset": "BRL"},
 		{"account_id": destination.Id, "direction": "credit", "amount": "1000", "asset": "BRL"},
 	}}
-	var transaction ledgerrest.Transaction
+	var transaction apitypes.Transaction
 	c.expect(c.call(http.MethodPost, "/kura/v1/transactions", transfer, withKey()...), http.StatusCreated, &transaction)
 	c.expect(c.call(http.MethodPost, "/kura/v1/transactions", transfer), http.StatusBadRequest, nil)
 	c.expect(c.call(http.MethodPost, "/kura/v1/transactions/"+transaction.Id.String()+"/reversal", map[string]any{}, withKey()...), http.StatusCreated, nil)
 	c.expect(c.call(http.MethodPost, "/kura/v1/transactions/not-a-uuid/reversal", map[string]any{}, withKey()...), http.StatusBadRequest, nil)
 
 	hold := map[string]any{"ledger_id": ledger.Id, "account_id": source.Id, "amount": "300", "asset": "BRL"}
-	var committed, canceled ledgerrest.Hold
+	var committed, canceled apitypes.Hold
 	c.expect(c.call(http.MethodPost, "/kura/v1/holds", hold, withKey()...), http.StatusCreated, &committed)
 	c.expect(c.call(http.MethodPost, "/kura/v1/holds", hold), http.StatusBadRequest, nil)
 	c.expect(c.call(http.MethodPost, "/kura/v1/holds", hold, withKey()...), http.StatusCreated, &canceled)
@@ -269,7 +269,7 @@ func (c *conformance) checkPostingsAndHolds(ledger ledgerrest.Ledger, source, de
 	return transaction, canceled
 }
 
-func (c *conformance) checkQueries(transaction ledgerrest.Transaction, destination ledgerrest.Account, unknown string) {
+func (c *conformance) checkQueries(transaction apitypes.Transaction, destination apitypes.Account, unknown string) {
 	c.t.Helper()
 	path := "/kura/v1/transactions/" + transaction.Id.String()
 	testkit.WaitFor(c.t, "the projection of the transaction", func() bool {
@@ -295,7 +295,7 @@ func (c *conformance) checkQueries(transaction ledgerrest.Transaction, destinati
 	c.expect(c.call(http.MethodGet, statement, nil), http.StatusBadRequest, nil)
 }
 
-func (c *conformance) checkHoldQueries(hold ledgerrest.Hold, account ledgerrest.Account, unknown string) {
+func (c *conformance) checkHoldQueries(hold apitypes.Hold, account apitypes.Account, unknown string) {
 	c.t.Helper()
 	path := "/kura/v1/holds/" + hold.Id.String()
 	testkit.WaitFor(c.t, "the projection of the canceled hold", func() bool {
@@ -307,14 +307,14 @@ func (c *conformance) checkHoldQueries(hold ledgerrest.Hold, account ledgerrest.
 	c.expect(c.call(http.MethodGet, "/kura/v1/holds?status=expired", nil), http.StatusBadRequest, nil)
 }
 
-func (c *conformance) checkScheduledTransactions(ledger ledgerrest.Ledger, source, destination ledgerrest.Account, unknown string) {
+func (c *conformance) checkScheduledTransactions(ledger apitypes.Ledger, source, destination apitypes.Account, unknown string) {
 	c.t.Helper()
-	legs := []ledgerrest.Leg{
+	legs := []apitypes.Leg{
 		{AccountId: source.Id, Direction: "debit", Amount: "100", Asset: "BRL"},
 		{AccountId: destination.Id, Direction: "credit", Amount: "100", Asset: "BRL"},
 	}
-	request := ledgerrest.CreateScheduledTransactionRequest{LedgerId: ledger.Id, ExecuteAt: time.Now().Add(time.Hour), Legs: &legs}
-	var scheduled ledgerrest.ScheduledTransaction
+	request := apitypes.CreateScheduledTransactionRequest{LedgerId: ledger.Id, ExecuteAt: time.Now().Add(time.Hour), Legs: &legs}
+	var scheduled apitypes.ScheduledTransaction
 	c.expect(c.call(http.MethodPost, "/kura/v1/scheduled-transactions", request, withKey()...), http.StatusCreated, &scheduled)
 	c.expect(c.call(http.MethodPost, "/kura/v1/scheduled-transactions", request), http.StatusBadRequest, nil)
 	c.expect(c.call(http.MethodPost, "/kura/v1/scheduled-transactions/"+scheduled.Id.String()+"/cancel", nil), http.StatusOK, &scheduled)
@@ -331,7 +331,7 @@ func (c *conformance) checkScheduledTransactions(ledger ledgerrest.Ledger, sourc
 // checkDailyCloses moves the creation of a new ledger one day back, so that the closing worker closes that day.
 func (c *conformance) checkDailyCloses() {
 	c.t.Helper()
-	var ledger ledgerrest.Ledger
+	var ledger apitypes.Ledger
 	c.expect(c.call(http.MethodPost, "/kura/v1/ledgers", map[string]any{"name": "closes-" + ids.NewV7().String(), "timezone": "America/Sao_Paulo"}), http.StatusCreated, &ledger)
 	tag, err := connect(c.t, shared.adminURL).Exec(context.Background(), `UPDATE tenant_a_catalog.ledgers SET created_at = created_at - interval '1 day' WHERE id = $1`, ledger.Id)
 	if err != nil || tag.RowsAffected() != 1 {
@@ -354,9 +354,11 @@ func (c *conformance) checkDailyCloses() {
 
 func (c *conformance) assertEveryOperationCovered() {
 	c.t.Helper()
-	for _, op := range httpkit.ListOperations() {
-		if !c.covered[op.Method][true] || !c.covered[op.Method][false] {
-			c.t.Errorf("%s (%s) needs a success and an error in this test, got %v", op.Method, op.Pattern, c.covered[op.Method])
+	for path, item := range c.doc.Paths.Map() {
+		for method, op := range item.Operations() {
+			if !c.covered[op.OperationID][true] || !c.covered[op.OperationID][false] {
+				c.t.Errorf("%s (%s %s) needs a success and an error in this test, got %v", op.OperationID, method, path, c.covered[op.OperationID])
+			}
 		}
 	}
 }

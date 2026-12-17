@@ -14,7 +14,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/libs/kumi-core/go/clock"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
@@ -24,7 +25,6 @@ import (
 	"github.com/kumi-blocks/kura/internal/ledger/closing"
 	"github.com/kumi-blocks/kura/internal/ledger/domain"
 	"github.com/kumi-blocks/kura/internal/platform/bootstrap"
-	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
 type dailyCloseAPI struct {
@@ -74,13 +74,13 @@ func newDailyCloseAPI(t *testing.T) *dailyCloseAPI {
 	t.Cleanup(pool.Close)
 	db := postgres.NewDB(pool, postgres.WithSchemaSuffixes("ledger", "catalog", "holders"))
 	logger := slog.New(slog.DiscardHandler)
-	f.router = httpkit.NewRouter(logger, newAuthentication(t, sharedTenants.Resolver, logger), &bootstrap.APIServer{
-		CatalogRoutes:     bootstrap.NewCatalogRoutes(db, logger),
-		TransactionRoutes: bootstrap.NewTransactionRoutes(db, logger),
-		HoldRoutes:        bootstrap.NewHoldRoutes(db, logger),
-		ReversalRoutes:    bootstrap.NewReversalRoutes(db, logger),
-		FeeRoutes:         bootstrap.NewFeeRoutes(db, logger),
-	})
+	f.router = newRouter(t, sharedTenants.Resolver,
+		bootstrap.NewCatalogRoutes(db, activeLicense{}, logger),
+		bootstrap.NewTransactionRoutes(db, logger),
+		bootstrap.NewHoldRoutes(db, logger),
+		bootstrap.NewReversalRoutes(db, logger),
+		bootstrap.NewFeeRoutes(db, logger),
+	)
 	return &dailyCloseAPI{feeAPI: f, db: db}
 }
 
@@ -114,14 +114,14 @@ func (d *dailyCloseAPI) post(path, body string) catalogResponse {
 	return catalogResponse{status: rec.Code, body: rec.Body.Bytes(), headers: rec.Header()}
 }
 
-func (d *dailyCloseAPI) transfer(from, to ledgerrest.Id, amount string, noted bool) ledgerrest.Transaction {
+func (d *dailyCloseAPI) transfer(from, to apitypes.Id, amount string, noted bool) apitypes.Transaction {
 	d.t.Helper()
-	legs := []ledgerrest.Leg{
+	legs := []apitypes.Leg{
 		{AccountId: from, Direction: "debit", Amount: amount, Asset: "BRL"},
 		{AccountId: to, Direction: "credit", Amount: amount, Asset: "BRL"},
 	}
-	var transaction ledgerrest.Transaction
-	d.expect(d.postTransaction(ids.NewV7().String(), ledgerrest.CreateTransactionRequest{LedgerId: d.ledger.Id, Legs: &legs, Noted: &noted}), http.StatusCreated, &transaction)
+	var transaction apitypes.Transaction
+	d.expect(d.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerId: d.ledger.Id, Legs: &legs, Noted: &noted}), http.StatusCreated, &transaction)
 	return transaction
 }
 
@@ -130,7 +130,7 @@ func (d *dailyCloseAPI) runEveryKindOfMovement() {
 	d.t.Helper()
 	payer := d.openPayer("100000")
 	payee := d.openAccount(false)
-	d.expect(d.putFees("pix.out", ledgerrest.PutFeePackageRequest{Fees: []ledgerrest.Fee{buildFee("pix", d.revenue, buildTier("0", "50", 0))}}), http.StatusCreated, nil)
+	d.expect(d.putFees("pix.out", apitypes.PutFeePackageRequest{Fees: []apitypes.Fee{buildFee("pix", d.revenue, buildTier("0", "50", 0))}}), http.StatusCreated, nil)
 	d.pay("1000", payer)
 
 	transfer := d.transfer(payer, payee, "700", false)
@@ -138,7 +138,7 @@ func (d *dailyCloseAPI) runEveryKindOfMovement() {
 	d.transfer(payer, payee, "5", true)
 
 	hold := `{"ledger_id":"` + d.ledger.Id.String() + `","account_id":"` + payer.String() + `","amount":"300","asset":"BRL"}`
-	var committed, canceled ledgerrest.Hold
+	var committed, canceled apitypes.Hold
 	d.expect(d.post("/kura/v1/holds", hold), http.StatusCreated, &committed)
 	d.expect(d.post("/kura/v1/holds", hold), http.StatusCreated, &canceled)
 	capture := `{"legs":[` + buildLegJSON(ids.UUID(payer), "debit", "250") + `,` + buildLegJSON(ids.UUID(payee), "credit", "250") + `]}`
@@ -151,7 +151,7 @@ type storedBalance struct {
 	posted, onHold int64
 }
 
-func (d *dailyCloseAPI) listLedgerBalances(ledger ledgerrest.Id) map[domain.BalanceRef]storedBalance {
+func (d *dailyCloseAPI) listLedgerBalances(ledger apitypes.Id) map[domain.BalanceRef]storedBalance {
 	d.t.Helper()
 	tx := beginScoped(d.t, connect(d.t, shared.appURL), tenantSchemaA, d.tenant.ID.String())
 	rows, err := tx.Query(context.Background(), `SELECT b.account_id, b.asset_code, b.balance_key, b.posted, b.on_hold
@@ -174,7 +174,7 @@ func (d *dailyCloseAPI) listLedgerBalances(ledger ledgerrest.Id) map[domain.Bala
 	return balances
 }
 
-func (d *dailyCloseAPI) countCompletedEvents(ledger ledgerrest.Id, day time.Time) int {
+func (d *dailyCloseAPI) countCompletedEvents(ledger apitypes.Id, day time.Time) int {
 	d.t.Helper()
 	var count int
 	d.queryTenant(&count, `SELECT count(*) FROM outbox WHERE aggregate_id = $1 AND event_type = $2`,
@@ -249,7 +249,7 @@ func TestDailyCloseClosesEveryKindOfMovementBalancedAndCatchesUpInOrder(t *testi
 func (d *dailyCloseAPI) expectClosesServed(reports []closing.Report) {
 	d.t.Helper()
 	closes := "/kura/v1/ledgers/" + d.ledger.Id.String() + "/closes"
-	var list ledgerrest.DailyCloseList
+	var list apitypes.DailyCloseList
 	d.expect(d.send(http.MethodGet, closes+"?limit=2", nil), http.StatusOK, &list)
 	if len(list.Data) != 2 || !list.Page.HasMore || list.Data[0].Day.String() != closing.FormatDay(reports[2].Day) {
 		d.t.Fatalf("first page: %+v", list)
@@ -267,14 +267,14 @@ func (d *dailyCloseAPI) expectClosesServed(reports []closing.Report) {
 func (d *dailyCloseAPI) expectDayServed(closes string, first closing.Report) {
 	d.t.Helper()
 	day := closes + "/" + closing.FormatDay(first.Day)
-	var summary ledgerrest.DailyClose
+	var summary apitypes.DailyClose
 	d.expect(d.send(http.MethodGet, day, nil), http.StatusOK, &summary)
-	if summary.Status != ledgerrest.Balanced || summary.BalancesCount != int64(len(first.Balances)) ||
+	if summary.Status != apitypes.Balanced || summary.BalancesCount != int64(len(first.Balances)) ||
 		summary.TransactionsCount != first.TransactionsCount || summary.Timezone != "UTC" {
 		d.t.Fatalf("summary: %+v", summary)
 	}
 
-	var balances ledgerrest.DailyCloseBalanceList
+	var balances apitypes.DailyCloseBalanceList
 	d.expect(d.send(http.MethodGet, day+"/balances?limit=200", nil), http.StatusOK, &balances)
 	if len(balances.Data) != len(first.Balances) {
 		d.t.Fatalf("served %d balances, closed %d", len(balances.Data), len(first.Balances))
@@ -353,10 +353,10 @@ func TestDailyCloseReportsATamperedOperation(t *testing.T) {
 		t.Fatalf("discrepancies: %+v", discrepancies)
 	}
 
-	var summary ledgerrest.DailyClose
+	var summary apitypes.DailyClose
 	d.expect(d.send(http.MethodGet, "/kura/v1/ledgers/"+d.ledger.Id.String()+"/closes/"+closing.FormatDay(first), nil), http.StatusOK, &summary)
-	if summary.Status != ledgerrest.Unbalanced || len(summary.Discrepancies) != 1 ||
-		summary.Discrepancies[0].Check != ledgerrest.EntriesMatchOperations {
+	if summary.Status != apitypes.Unbalanced || len(summary.Discrepancies) != 1 ||
+		summary.Discrepancies[0].Check != apitypes.EntriesMatchOperations {
 		t.Fatalf("served: %+v", summary)
 	}
 	var stored int

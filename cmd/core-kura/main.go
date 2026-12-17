@@ -12,6 +12,7 @@ import (
 	"text/tabwriter"
 	_ "time/tzdata"
 
+	"github.com/kumi-blocks/libs/kumi-license/go/license"
 	"github.com/kumi-blocks/libs/kumi-runtime/go/config"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
@@ -31,6 +32,7 @@ type migrateConfig struct {
 	AppRole              string `env:"DATABASE_APP_ROLE"`
 	JobsRole             string `env:"DATABASE_JOBS_ROLE"`
 	Tenancy              tenancy.Config
+	License              license.Config
 }
 
 func (c migrateConfig) resolveURL() string {
@@ -58,6 +60,8 @@ func run(ctx context.Context, args []string) error {
 			return runPartitions(ctx, args[1:], os.Stdout)
 		case "reproject":
 			return runReproject(ctx, args[1:])
+		case "openapi":
+			return writeSpec(os.Stdout)
 		}
 	}
 	return bootstrap.Run(ctx, version)
@@ -84,6 +88,11 @@ func runMigrate(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	logger := slog.New(slog.NewJSONHandler(out, nil))
+	if args[0] == "up" {
+		if err = bootstrap.RequireUpgradeLicense(ctx, cfg.License, nil, logger); err != nil {
+			return fmt.Errorf("migrate up refused: %w", err)
+		}
+	}
 	if err = ensureDatabase(ctx, cfg, logger); err != nil {
 		return err
 	}
@@ -131,4 +140,13 @@ func writeStatus(out io.Writer, statuses []migrate.MigrationStatus) error {
 		fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%s\n", s.Schema, s.Version, s.Name, state, appliedAt)
 	}
 	return w.Flush()
+}
+
+func writeSpec(out io.Writer) error {
+	spec, err := bootstrap.ExportSpec()
+	if err != nil {
+		return err
+	}
+	_, err = out.Write(spec)
+	return err
 }
