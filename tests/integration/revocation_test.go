@@ -53,7 +53,7 @@ func TestRevokedSubjectIsRefusedOnceTheReplicaIsReady(t *testing.T) {
 	}
 	t.Cleanup(producer.Close)
 	record := revocation.BuildRecord(revocation.DefaultTopic, ids.NewV7(),
-		revocation.Revocation{TenantID: tenant.ID, Subject: revokedSubject, NotBefore: time.Now()}, revocation.EventType+".v1")
+		revocation.Revocation{TenantID: tenant.ID, Subject: revokedSubject, NotBefore: time.Now()}, revocation.EventType)
 	if err := producer.ProduceSync(ctx, record).FirstErr(); err != nil {
 		t.Fatal(err)
 	}

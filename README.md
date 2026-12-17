@@ -39,7 +39,7 @@ Toda rota `/kura/v1/*` exige `Authorization: Bearer <JWT>` (nas rotas de dinheir
 | `tid` de tenant não configurado | 401 `KUMI-0013` |
 | falta o escopo da rota (ou a rota não tem escopo definido: nega por padrão) | 403 `KUMI-0004` |
 | JWKS nunca obtido (emissor fora do ar) | 503 `KUMI-0015` |
-| token emitido antes de uma revogação do tenant, do `sub` ou do `client_id` (`kagi.access.revoked`) | 401 `KUMI-0002` |
+| token emitido antes de uma revogação do tenant, do `sub` ou do `client_id` (`kagi.access.revoked.v1`) | 401 `KUMI-0002` |
 | escopo de dinheiro (`kura:transactions:write`, `kura:holds:write`) com token que não é DPoP, ou de pessoa sem MFA (ADR 16) | 401 `KUMI-0002`, `WWW-Authenticate: DPoP error="invalid_token"`, `"invalid_dpop_proof"` ou `"insufficient_user_authentication"` |
 | tenant acima da cota (`RATELIMIT_DEFAULT_*`, chave `tid:kura`) | 429 `KUMI-0012` |
 
