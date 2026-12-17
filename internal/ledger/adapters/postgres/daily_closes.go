@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-core/go/money"
-	"github.com/kumi-blocks/libs/kumi-events/go/cloudevent"
 	"github.com/kumi-blocks/libs/kumi-store/go/outbox"
 	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
@@ -19,6 +18,7 @@ import (
 	"github.com/kumi-blocks/kura/internal/ledger/closing"
 	"github.com/kumi-blocks/kura/internal/ledger/contract"
 	"github.com/kumi-blocks/kura/internal/ledger/domain"
+	"github.com/kumi-blocks/kura/internal/platform/eventactor"
 )
 
 const (
@@ -360,7 +360,10 @@ func (c *closeTx) PublishDailyClose(ctx context.Context, r closing.Report) (err 
 	defer func() { endSpan(span, err) }()
 
 	aggregateID := r.LedgerID.String() + ":" + closing.FormatDay(r.Day)
-	headers := cloudevent.BuildTraceHeaders(ctx)
+	headers, err := eventactor.BuildHeaders(ctx)
+	if err != nil {
+		return fmt.Errorf("postgres: build event headers: %w", err)
+	}
 	parts := contract.ToDailyCloseBalanceParts(r, DailyCloseBalancesPerEvent)
 	messages := make([]outbox.Message, 0, len(parts)+1)
 	for _, part := range parts {

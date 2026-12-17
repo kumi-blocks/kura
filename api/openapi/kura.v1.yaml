@@ -3520,6 +3520,7 @@ paths:
       summary: List the balances of an account, one per asset and balance key
       tags:
         - balances
+      x-kumi-audit: sensitive
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
@@ -3840,6 +3841,7 @@ paths:
       summary: Get the balance of an account in one asset and balance key
       tags:
         - balances
+      x-kumi-audit: sensitive
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
@@ -4479,6 +4481,7 @@ paths:
       summary: Get the statement of one balance of an account
       tags:
         - balances
+      x-kumi-audit: sensitive
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
@@ -5470,6 +5473,7 @@ paths:
       summary: List holders
       tags:
         - holders
+      x-kumi-audit: sensitive
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
@@ -5988,6 +5992,7 @@ paths:
       summary: Get a holder
       tags:
         - holders
+      x-kumi-audit: sensitive
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
@@ -6523,6 +6528,7 @@ paths:
       tags:
         - holders
         - accounts
+      x-kumi-audit: sensitive
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002

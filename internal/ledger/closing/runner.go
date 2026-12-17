@@ -7,6 +7,8 @@ import (
 
 	"github.com/kumi-blocks/libs/kumi-core/go/clock"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
+
+	"github.com/kumi-blocks/kura/internal/platform/eventactor"
 )
 
 type Options struct {
@@ -32,7 +34,7 @@ func NewRunner(opts Options) (*Runner, error) {
 
 // CloseTenant closes the due days of every ledger of tenant.
 func (r *Runner) CloseTenant(ctx context.Context, tenant tenancy.Tenant) error {
-	ctx = tenancy.WithTenant(ctx, tenant)
+	ctx = eventactor.WithJob(tenancy.WithTenant(ctx, tenant), eventactor.JobDailyClose)
 	tenantID := tenant.ID.String()
 	out, err := r.close.Execute(ctx)
 	if err != nil {

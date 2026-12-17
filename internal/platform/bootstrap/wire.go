@@ -251,12 +251,17 @@ func addAPI(a *app.App, cfg Config, tenants *tenantregistry.Registry, dbs databa
 	if err != nil {
 		return nil, fmt.Errorf("dpop proofs: %w", err)
 	}
+	accessRecorder, err := addAccessRecorder(a, cfg)
+	if err != nil {
+		return nil, err
+	}
 	rateLimit, closeLimiter, err := NewRateLimit(cfg.RateLimit, a.Logger())
 	if err != nil {
 		return nil, err
 	}
 	router, err := NewAPIRouter(APIRouterConfig{
-		Routes: routes, Verifier: verifier, Proofs: proofs, Resolver: gate, RateLimit: rateLimit, DocsMode: docsMode, Logger: a.Logger(),
+		Routes: routes, Verifier: verifier, Proofs: proofs, Resolver: gate, RateLimit: rateLimit, AccessRecorder: accessRecorder,
+		DocsMode: docsMode, Logger: a.Logger(),
 	})
 	if err != nil {
 		closeLimiter()
@@ -355,6 +360,19 @@ func addRevocationWatcher(a *app.App, cfg Config) (*revocation.Registry, error) 
 	a.AddAPI(watcher)
 	a.AddReadinessCheck("access-revocations", watcher.Ready)
 	return revocations, nil
+}
+
+// addAccessRecorder holds /readyz, with AUDIT_ACCESS_READS=kiroku, until the audit settings of every tenant are read.
+func addAccessRecorder(a *app.App, cfg Config) (auth.AccessRecorder, error) {
+	recorder, watcher, err := NewAccessRecorder(cfg, a.Logger())
+	if err != nil {
+		return nil, err
+	}
+	if watcher != nil {
+		a.AddAPI(watcher)
+		a.AddReadinessCheck("audit-settings", watcher.Ready)
+	}
+	return recorder, nil
 }
 
 // addKeyRotationWatcher refreshes the JWKS as soon as Kagi announces a rotation; without it, a new kid is fetched on first sight.

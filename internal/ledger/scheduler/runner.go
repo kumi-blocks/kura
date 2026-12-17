@@ -10,6 +10,7 @@ import (
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
 	"github.com/kumi-blocks/kura/internal/ledger/command"
+	"github.com/kumi-blocks/kura/internal/platform/eventactor"
 )
 
 type Options struct {
@@ -40,7 +41,7 @@ func NewRunner(opts Options) (*Runner, error) {
 
 // PostTenant posts the due scheduled transactions of tenant, at most one batch per call.
 func (r *Runner) PostTenant(ctx context.Context, tenant tenancy.Tenant) error {
-	ctx = tenancy.WithTenant(ctx, tenant)
+	ctx = eventactor.WithJob(tenancy.WithTenant(ctx, tenant), eventactor.JobScheduler)
 	tenantID := tenant.ID.String()
 	out, err := r.post.Execute(ctx, command.PostDueScheduledTransactionsInput{Limit: r.batch})
 	if len(out.Posted) > 0 {

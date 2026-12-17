@@ -6,12 +6,13 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/kumi-blocks/kura/internal/ledger/contract"
-	"github.com/kumi-blocks/kura/internal/ledger/domain"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
-	"github.com/kumi-blocks/libs/kumi-events/go/cloudevent"
 	"github.com/kumi-blocks/libs/kumi-store/go/outbox"
+
+	"github.com/kumi-blocks/kura/internal/ledger/contract"
+	"github.com/kumi-blocks/kura/internal/ledger/domain"
+	"github.com/kumi-blocks/kura/internal/platform/eventactor"
 )
 
 const (
@@ -180,13 +181,17 @@ func (p *postingTx) publishTransactionEvent(ctx context.Context, eventType strin
 	if err != nil {
 		return fmt.Errorf("postgres: encode event: %w", err)
 	}
+	headers, err := eventactor.BuildHeaders(ctx)
+	if err != nil {
+		return fmt.Errorf("postgres: build event headers: %w", err)
+	}
 	if err := outbox.Write(ctx, p.tx, outbox.Message{
 		AggregateType:    TransactionAggregateType,
 		AggregateID:      t.ID.String(),
 		AggregateVersion: t.Version,
 		EventType:        eventType,
 		Topic:            TransactionTopicV1,
-		Headers:          cloudevent.BuildTraceHeaders(ctx),
+		Headers:          headers,
 		Payload:          payload,
 		CreatedAt:        t.CreatedAt,
 	}); err != nil {

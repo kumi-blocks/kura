@@ -39,7 +39,10 @@ type Operation struct {
 	Errors      []errs.Definition
 	// IdempotencyKey makes the Idempotency-Key header required: without it the answer is KUMI-0007.
 	IdempotencyKey bool
-	license        LicenseGate
+	// Sensitive marks a read of personal or financial data of a holder: the audit trail keeps who read it when the
+	// tenant asks for sensitive reads (x-kumi-audit, ADR 23).
+	Sensitive bool
+	license   LicenseGate
 }
 
 // WithLicense makes op refuse with KUMI-0017 while the license is expired, and documents it: a route cannot block
@@ -51,11 +54,15 @@ func (op Operation) WithLicense(gate LicenseGate) Operation {
 }
 
 // Build is the huma operation: one bearerAuth scope, the CQRS surface the edge routes by (every GET is a query and
-// the rest a write), the declared errors and the documented examples.
+// the rest a write), the audit class, the declared errors and the documented examples.
 func (op Operation) Build(api huma.API) huma.Operation {
 	surface := SurfaceWrite
 	if op.Method == http.MethodGet {
 		surface = SurfaceQuery
+	}
+	extensions := map[string]any{surfaceKey: surface}
+	if op.Sensitive {
+		extensions[auditKey] = auth.AuditSensitive
 	}
 	built := apierr.Declare(huma.Operation{
 		OperationID:   op.ID,
@@ -66,7 +73,7 @@ func (op Operation) Build(api huma.API) huma.Operation {
 		Tags:          op.Tags,
 		DefaultStatus: op.Status,
 		Security:      []map[string][]string{{readSecurityScheme(op.Scope): {string(op.Scope)}}},
-		Extensions:    map[string]any{surfaceKey: surface},
+		Extensions:    extensions,
 	}, op.Errors...)
 	addExamples(&built, op.Status, op.Response)
 	for status, description := range op.Also {

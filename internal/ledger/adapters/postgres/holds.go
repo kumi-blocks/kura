@@ -9,13 +9,14 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/kumi-blocks/kura/internal/ledger/contract"
-	"github.com/kumi-blocks/kura/internal/ledger/domain"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-core/go/money"
-	"github.com/kumi-blocks/libs/kumi-events/go/cloudevent"
 	"github.com/kumi-blocks/libs/kumi-store/go/outbox"
+
+	"github.com/kumi-blocks/kura/internal/ledger/contract"
+	"github.com/kumi-blocks/kura/internal/ledger/domain"
+	"github.com/kumi-blocks/kura/internal/platform/eventactor"
 )
 
 const (
@@ -178,13 +179,17 @@ func (p *postingTx) PublishHoldEvent(ctx context.Context, h domain.Hold) (err er
 	if h.SettledAt != nil {
 		createdAt = *h.SettledAt
 	}
+	headers, err := eventactor.BuildHeaders(ctx)
+	if err != nil {
+		return fmt.Errorf("postgres: build event headers: %w", err)
+	}
 	if err := outbox.Write(ctx, p.tx, outbox.Message{
 		AggregateType:    HoldAggregateType,
 		AggregateID:      h.ID.String(),
 		AggregateVersion: h.Version,
 		EventType:        eventType,
 		Topic:            HoldTopicV1,
-		Headers:          cloudevent.BuildTraceHeaders(ctx),
+		Headers:          headers,
 		Payload:          payload,
 		CreatedAt:        createdAt,
 	}); err != nil {

@@ -45,8 +45,10 @@ type RouterConfig struct {
 	Proofs      *auth.ProofVerifier
 	Resolver    tenancy.Resolver
 	RateLimit   func(http.Handler) http.Handler
-	DocsMode    DocsMode
-	Logger      *slog.Logger
+	// AccessRecorder receives every request with a verified token once answered, for the audit trail.
+	AccessRecorder auth.AccessRecorder
+	DocsMode       DocsMode
+	Logger         *slog.Logger
 }
 
 // authMux puts kumi-auth in front of every route huma registers. It wraps the handler of each pattern, so the
@@ -81,6 +83,9 @@ func NewRouter(cfg RouterConfig) (*http.ServeMux, error) {
 	}
 	if cfg.RateLimit != nil {
 		opts = append(opts, auth.WithRateLimit(cfg.RateLimit))
+	}
+	if cfg.AccessRecorder != nil {
+		opts = append(opts, auth.WithAccessAudit(cfg.AccessRecorder))
 	}
 	mux := http.NewServeMux()
 	cfg.Register(authMux{ServeMux: mux, authenticate: auth.NewMiddleware(cfg.Verifier, policy, cfg.Resolver, cfg.Logger, opts...)})

@@ -21,6 +21,7 @@ const (
 	SurfaceWrite = "write"
 	SurfaceQuery = "query"
 	surfaceKey   = "x-kumi-surface"
+	auditKey     = "x-kumi-audit"
 )
 
 const (
