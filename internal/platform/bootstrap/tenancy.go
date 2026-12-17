@@ -116,6 +116,7 @@ func addProvisioner(a *app.App, cfg Config) error {
 	provisioner, err := provision.New(a.Logger(), provision.Options{
 		DatabaseURL:   cfg.ProvisionerDatabaseURL,
 		AppRole:       cfg.AppRole,
+		JobsRole:      cfg.JobsRole,
 		HorizonMonths: cfg.PartitionHorizonMonths,
 	})
 	if err != nil {

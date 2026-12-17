@@ -29,6 +29,9 @@ var Groups = []string{"holders", "catalog", "ledger", "read"}
 type Options struct {
 	DatabaseURL string
 	AppRole     string
+	// JobsRole is the role of the workers that go through every tenant (holds, scheduler, closing): granted like
+	// AppRole, held by row level security like it, and kept apart from it so that its sessions are told apart.
+	JobsRole    string
 	Source      fs.FS
 	BaseSchemas []string
 	// IncludeProvisioned adds every base the provisioner marked in the database (tenants created by Hashira), so
@@ -96,7 +99,10 @@ func (m *Migrator) Up(ctx context.Context) error {
 		return fmt.Errorf("connect database: %w", err)
 	}
 	defer func() { _ = admin.Close(ctx) }()
-	if err = checkAppRole(ctx, admin, m.opts.AppRole); err != nil {
+	if err = checkScopedRole(ctx, admin, "application", m.opts.AppRole); err != nil {
+		return err
+	}
+	if err = checkScopedRole(ctx, admin, "jobs", m.opts.JobsRole); err != nil {
 		return err
 	}
 	bases, err := m.listBases(ctx, admin)
@@ -112,8 +118,10 @@ func (m *Migrator) Up(ctx context.Context) error {
 			if err := m.upSchema(ctx, schema, group); err != nil {
 				return fmt.Errorf("migrate schema %s: %w", schema, err)
 			}
-			if err := grantAccess(ctx, admin, schema, m.opts.AppRole); err != nil {
-				return fmt.Errorf("grant %s on schema %s: %w", m.opts.AppRole, schema, err)
+			for _, role := range []string{m.opts.AppRole, m.opts.JobsRole} {
+				if err := grantAccess(ctx, admin, schema, role); err != nil {
+					return fmt.Errorf("grant %s on schema %s: %w", role, schema, err)
+				}
 			}
 		}
 	}

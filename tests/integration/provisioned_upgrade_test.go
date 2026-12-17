@@ -104,7 +104,7 @@ func migrateWith(t *testing.T, adminURL string, source fs.FS, opts migrate.Optio
 
 func readVersions(t *testing.T, conn *pgx.Conn, base, group string) []string {
 	t.Helper()
-	return queryStrings(t, conn, `SELECT version_id::text FROM `+migrate.BuildSchemaName(base, group)+`.`+migrate.VersionTable+` WHERE version_id > 0 ORDER BY version_id`)
+	return queryStrings(t, conn, `SELECT version_id::text FROM `+migrate.BuildSchemaName(base, group)+`.`+migrate.VersionTable+` WHERE version_id > 0 ORDER BY version_id::bigint`)
 }
 
 // buildPreviousRelease is the migrations without the newest file of every group that has more than one, as a

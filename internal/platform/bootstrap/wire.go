@@ -52,6 +52,12 @@ func Run(ctx context.Context, version string) error {
 	if err != nil {
 		return err
 	}
+	if sel.usesJobsDB() {
+		if err = dbs.openJobs(ctx, a, cfg); err != nil {
+			dbs.close()
+			return err
+		}
+	}
 	defer dbs.close()
 	closeComponents, err := addComponents(a, cfg, resolver, dbs, sel)
 	if err != nil {
@@ -70,7 +76,11 @@ type selection struct {
 }
 
 func (s selection) usesWriteDB() bool {
-	return (s.api && s.surfaces.Write) || (s.worker && (s.workers.Relay || s.workers.Holds || s.workers.Scheduler || s.workers.Closing))
+	return (s.api && s.surfaces.Write) || (s.worker && s.workers.Relay)
+}
+
+func (s selection) usesJobsDB() bool {
+	return s.worker && (s.workers.Holds || s.workers.Scheduler || s.workers.Closing)
 }
 
 func (s selection) usesReadDB() bool {
@@ -106,7 +116,28 @@ func parseSelectors(cfg Config) (Surfaces, Workers, error) {
 type databases struct {
 	write *postgres.DB
 	read  *postgres.DB
+	jobs  *postgres.DB
 	pools []*pgxpool.Pool
+}
+
+// openJobs opens the pool of the workers that go through every tenant, on a role of its own (ADR 07).
+func (d *databases) openJobs(ctx context.Context, a *app.App, cfg Config) error {
+	if cfg.JobsDatabaseURL == "" {
+		return errors.New("KURA_JOBS_DATABASE_URL is required to run the holds, scheduler and closing workers")
+	}
+	if cfg.JobsDatabaseURL == cfg.Database.URL {
+		return errors.New("KURA_JOBS_DATABASE_URL must use a role of its own, not the one of DATABASE_URL")
+	}
+	jobsCfg := cfg.Database
+	jobsCfg.URL = cfg.JobsDatabaseURL
+	pool, err := postgres.NewPool(ctx, jobsCfg)
+	if err != nil {
+		return err
+	}
+	d.pools = append(d.pools, pool)
+	a.AddReadinessCheck("postgres-jobs", postgres.NewReadinessCheck(pool))
+	d.jobs = postgres.NewDB(pool, postgres.WithSchemaSuffixes("ledger", "catalog", holdersSchemaSuffix))
+	return nil
 }
 
 func (d databases) close() {
@@ -227,17 +258,17 @@ func addDatabaseWorkers(a *app.App, cfg Config, dbs databases, workers Workers) 
 		}
 	}
 	if workers.Holds {
-		if err := addHoldExpiry(a, cfg, dbs.write); err != nil {
+		if err := addHoldExpiry(a, cfg, dbs.jobs); err != nil {
 			return err
 		}
 	}
 	if workers.Scheduler {
-		if err := addScheduler(a, cfg, dbs.write); err != nil {
+		if err := addScheduler(a, cfg, dbs.jobs); err != nil {
 			return err
 		}
 	}
 	if workers.Closing {
-		if err := addDailyCloses(a, cfg, dbs.write); err != nil {
+		if err := addDailyCloses(a, cfg, dbs.jobs); err != nil {
 			return err
 		}
 	}

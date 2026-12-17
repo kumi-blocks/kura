@@ -27,10 +27,10 @@ func TestValidateHoldExpiryConfig(t *testing.T) {
 	}
 }
 
-func TestHoldsWorkerUsesTheWriteDatabase(t *testing.T) {
+func TestHoldsWorkerUsesTheJobsDatabaseOnly(t *testing.T) {
 	sel := selection{worker: true, workers: Workers{Holds: true}}
-	if !sel.usesWriteDB() || sel.usesReadDB() {
-		t.Fatalf("holds worker: write %v read %v, want write only", sel.usesWriteDB(), sel.usesReadDB())
+	if !sel.usesJobsDB() || sel.usesWriteDB() || sel.usesReadDB() {
+		t.Fatalf("holds worker: jobs %v write %v read %v, want jobs only", sel.usesJobsDB(), sel.usesWriteDB(), sel.usesReadDB())
 	}
 }
 

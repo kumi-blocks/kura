@@ -27,7 +27,7 @@ O Squawk não aceita texto depois do nome da regra, e o ignore vale só para a l
 
 1. Adicione `NNNNN_nome.sql` em `catalog/` ou `ledger/`, com o próximo número da pasta e sem nome de tenant. Comece com `-- +goose Up` e os dois `SET LOCAL` de timeout. Bloco `DO $$` vai entre `-- +goose StatementBegin` e `-- +goose StatementEnd`. Não escreva `Down`: o rollback é o binário anterior.
 2. No `ledger/`, para referenciar o catálogo, use o `set_config` de `search_path` da migração inicial.
-3. Tabela nova precisa de `tenant_id`, `ENABLE` e `FORCE ROW LEVEL SECURITY` e política.
+3. Tabela nova precisa de `tenant_id`, `ENABLE` e `FORCE ROW LEVEL SECURITY` e da política `USING (tenant_id = NULLIF(current_setting('kumi.tenant_id', true), '')::uuid)` com o mesmo `WITH CHECK`. Sem o `NULLIF`, uma conexão do pool que já teve tenant dá erro de cast em vez de não ver nada; o teste de integração recusa outra forma.
 4. `make migrate-lint test-integration`
 
 `testdata/` guarda os casos que o `make migrate-lint` confere a cada execução. Não é aplicado.

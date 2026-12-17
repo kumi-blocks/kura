@@ -24,6 +24,7 @@ var _ provisioning.Provisioner = (*Provisioner)(nil)
 type Options struct {
 	DatabaseURL   string
 	AppRole       string
+	JobsRole      string
 	HorizonMonths int
 }
 
@@ -45,6 +46,7 @@ func (p *Provisioner) Provision(ctx context.Context, tenant tenancy.Tenant, _ te
 	migrator, err := migrate.New(p.logger, migrate.Options{
 		DatabaseURL: p.opts.DatabaseURL,
 		AppRole:     p.opts.AppRole,
+		JobsRole:    p.opts.JobsRole,
 		Source:      migrations.FS,
 		BaseSchemas: []string{tenant.Resources.Schema},
 	})
@@ -75,6 +77,7 @@ func (p *Provisioner) UpgradeProvisioned(ctx context.Context) error {
 	migrator, err := migrate.New(p.logger, migrate.Options{
 		DatabaseURL:        p.opts.DatabaseURL,
 		AppRole:            p.opts.AppRole,
+		JobsRole:           p.opts.JobsRole,
 		Source:             migrations.FS,
 		IncludeProvisioned: true,
 	})

@@ -11,6 +11,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 	"github.com/kumi-blocks/kura/internal/platform/migrate"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 )
@@ -80,13 +83,22 @@ func listTableSchemas(t *testing.T, conn *pgx.Conn) []string {
 		WHERE schemaname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1`)
 }
 
+func listTenantSchemas(base string) []string {
+	schemas := make([]string, 0, len(migrate.Groups))
+	for _, group := range migrate.Groups {
+		schemas = append(schemas, migrate.BuildSchemaName(base, group))
+	}
+	return schemas
+}
+
+// listRelations lists every table and partition of the tenant's schemas, the read model included.
 func listRelations(t *testing.T, conn *pgx.Conn, base string) []string {
 	t.Helper()
 	return queryStrings(t, conn, `
 		SELECT c.relnamespace::regnamespace::text || '.' || c.relname FROM pg_class c
-		WHERE c.relnamespace IN ($1::regnamespace, $2::regnamespace, $3::regnamespace)
+		WHERE c.relnamespace::regnamespace::text = ANY($1)
 		  AND c.relkind IN ('r', 'p') AND c.relname <> 'goose_db_version'
-		ORDER BY 1`, migrate.BuildSchemaName(base, "catalog"), migrate.BuildSchemaName(base, "ledger"), migrate.BuildSchemaName(base, "holders"))
+		ORDER BY 1`, listTenantSchemas(base))
 }
 
 func assertMigrated(t *testing.T, conn *pgx.Conn, base string) {
@@ -100,16 +112,26 @@ func assertMigrated(t *testing.T, conn *pgx.Conn, base string) {
 		}
 	}
 	unprotected := queryStrings(t, conn, `
-		SELECT c.relname::text FROM pg_class c
-		WHERE c.relnamespace IN ($1::regnamespace, $2::regnamespace, $3::regnamespace)
+		SELECT c.relnamespace::regnamespace::text || '.' || c.relname FROM pg_class c
+		WHERE c.relnamespace::regnamespace::text = ANY($1)
 		  AND c.relkind IN ('r', 'p') AND c.relname <> 'goose_db_version'
 		  AND NOT (c.relrowsecurity AND c.relforcerowsecurity
-		           AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid))`,
-		migrate.BuildSchemaName(base, "catalog"), migrate.BuildSchemaName(base, "ledger"), migrate.BuildSchemaName(base, "holders"))
+		           AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid))`, listTenantSchemas(base))
 	if len(unprotected) != 0 {
 		t.Errorf("%s has tables without forced RLS: %v", base, unprotected)
 	}
+	openWithoutTenant := queryStrings(t, conn, `
+		SELECT c.relnamespace::regnamespace::text || '.' || c.relname || '.' || p.polname FROM pg_policy p
+		JOIN pg_class c ON c.oid = p.polrelid
+		WHERE c.relnamespace::regnamespace::text = ANY($1)
+		  AND (pg_get_expr(p.polqual, p.polrelid) IS DISTINCT FROM $2
+		       OR pg_get_expr(p.polwithcheck, p.polrelid) IS DISTINCT FROM $2)`, listTenantSchemas(base), scopedPolicy)
+	if len(openWithoutTenant) != 0 {
+		t.Errorf("%s has policies that do not fail closed without kumi.tenant_id: %v", base, openWithoutTenant)
+	}
 }
+
+const scopedPolicy = "(tenant_id = (NULLIF(current_setting('kumi.tenant_id'::text, true), ''::text))::uuid)"
 
 func buildSearchPath(base string) string {
 	return migrate.BuildSchemaName(base, "ledger") + "," + migrate.BuildSchemaName(base, "catalog") + "," + migrate.BuildSchemaName(base, "holders")
@@ -229,8 +251,64 @@ func TestReusedConnectionStaysClosedWithoutTenant(t *testing.T) {
 	if err := first.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	var n int
-	if err := conn.QueryRow(ctx, "SELECT count(*) FROM kura_catalog.ledgers").Scan(&n); err == nil && n != 0 {
-		t.Errorf("%d rows visible after the scoped transaction ended", n)
+	for _, relation := range []string{"kura_catalog.ledgers", "kura_ledger.balances", "kura_read.balances"} {
+		var n int
+		if err := conn.QueryRow(ctx, "SELECT count(*) FROM "+relation).Scan(&n); err != nil || n != 0 {
+			t.Errorf("%s after the scoped transaction ended: %d rows, err %v", relation, n, err)
+		}
+	}
+}
+
+// TestQueryWithoutTenantFilterSeesOnlyItsTenant is the SaaS case: two tenants in the same schema, a query with
+// no WHERE tenant_id, through the store every module uses, with the application and the jobs roles.
+func TestQueryWithoutTenantFilterSeesOnlyItsTenant(t *testing.T) {
+	ctx := context.Background()
+	first := seedTenant(t, shared, tenantSchemaA)
+	second := seedTenant(t, shared, tenantSchemaA)
+	for role, databaseURL := range map[string]string{"app": shared.appURL, "jobs": shared.jobsURL} {
+		t.Run(role, func(t *testing.T) {
+			pool, err := pgxpool.New(ctx, databaseURL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(pool.Close)
+			db := pgstore.NewDB(pool, pgstore.WithSchemaSuffixes("ledger", "catalog", "holders"))
+			for _, tenantID := range []string{first, second} {
+				id, err := ids.Parse(tenantID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				scoped := tenancy.WithTenant(ctx, tenancy.Tenant{ID: id, Resources: tenancy.Resources{Schema: tenantSchemaA}})
+				err = db.InTx(scoped, func(ctx context.Context, tx pgx.Tx) error {
+					for _, table := range []string{"ledgers", "accounts", "balances", "transactions", "entries", "holds", "outbox"} {
+						rows, err := tx.Query(ctx, "SELECT DISTINCT tenant_id::text FROM "+table)
+						if err != nil {
+							return err
+						}
+						seen, err := pgx.CollectRows(rows, pgx.RowTo[string])
+						if err != nil {
+							return err
+						}
+						if !slices.Equal(seen, []string{tenantID}) {
+							t.Errorf("%s as %s: tenants %v", table, tenantID, seen)
+						}
+					}
+					return nil
+				}, pgstore.WithReadOnly())
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func TestJobsRoleSeesNothingWithoutTenant(t *testing.T) {
+	seedTenant(t, shared, tenantSchemaA)
+	tx := beginScoped(t, connect(t, shared.jobsURL), tenantSchemaA, "")
+	for _, relation := range listRelations(t, connect(t, shared.adminURL), tenantSchemaA) {
+		if n := countRows(t, tx, relation); n != 0 {
+			t.Errorf("jobs role sees %d rows of %s without tenant", n, relation)
+		}
 	}
 }

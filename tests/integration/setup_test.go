@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/url"
 	"os"
 	"testing"
 
@@ -25,12 +26,15 @@ const (
 	tenantSchemaB   = "tenant_b"
 	singleSchema    = "kura"
 	appUser         = pgtest.AppRole
+	jobsUser        = "kura_jobs"
+	jobsPassword    = "kura_jobs"
 	topicPartitions = 3
 )
 
 type database struct {
 	adminURL string
 	appURL   string
+	jobsURL  string
 }
 
 var (
@@ -68,6 +72,9 @@ func setUp(ctx context.Context, teardown *testkit.Teardown) error {
 	if err = errors.Join(err, brokerErr); err != nil {
 		return err
 	}
+	if err = postgresServer.Exec(ctx, "CREATE ROLE "+jobsUser+" LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '"+jobsPassword+"'"); err != nil {
+		return err
+	}
 	if sharedTenants, err = tenanttest.NewShared(tenantSchemaA, tenantSchemaB); err != nil {
 		return err
 	}
@@ -91,7 +98,12 @@ func createMigratedDatabase(ctx context.Context, name string, tenants *tenanttes
 	if err = applyMigrations(ctx, db.AdminURL, tenants.ListSchemas()); err != nil {
 		return database{}, err
 	}
-	return database{adminURL: db.AdminURL, appURL: db.AppURL}, nil
+	jobsURL, err := url.Parse(db.AppURL)
+	if err != nil {
+		return database{}, err
+	}
+	jobsURL.User = url.UserPassword(jobsUser, jobsPassword)
+	return database{adminURL: db.AdminURL, appURL: db.AppURL, jobsURL: jobsURL.String()}, nil
 }
 
 func applyMigrations(ctx context.Context, adminURL string, schemas []string) error {
@@ -106,6 +118,7 @@ func newMigrator(adminURL, appRole string, schemas []string) (*migrate.Migrator,
 	return migrate.New(slog.New(slog.DiscardHandler), migrate.Options{
 		DatabaseURL: adminURL,
 		AppRole:     appRole,
+		JobsRole:    jobsUser,
 		Source:      migrations.FS,
 		BaseSchemas: schemas,
 	})

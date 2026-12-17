@@ -24,7 +24,7 @@ func addHoldExpiry(a *app.App, cfg Config, db *pgstore.DB) error {
 	if err := validateHoldExpiryConfig(cfg); err != nil {
 		return err
 	}
-	tenants, err := buildRegistry(cfg, cfg.Database.URL)
+	tenants, err := buildRegistry(cfg, cfg.JobsDatabaseURL)
 	if err != nil {
 		return err
 	}

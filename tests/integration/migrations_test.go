@@ -70,7 +70,7 @@ func TestEachSchemaKeepsItsOwnVersionTable(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("want %s in %v, got %v", migrate.VersionTable, want, got)
 	}
-	versions := queryStrings(t, conn, `SELECT version_id::text FROM tenant_b_ledger.goose_db_version WHERE version_id > 0 ORDER BY 1`)
+	versions := queryStrings(t, conn, `SELECT version_id::text FROM tenant_b_ledger.goose_db_version WHERE version_id > 0 ORDER BY version_id::bigint`)
 	if want := listVersions(t, "ledger"); !slices.Equal(versions, want) {
 		t.Errorf("want ledger versions %v, got %v", want, versions)
 	}
@@ -216,6 +216,36 @@ func TestGrantingARoleThatIgnoresRLSIsRefused(t *testing.T) {
 	}
 	if err := migrator.Up(context.Background()); err == nil || !strings.Contains(err.Error(), "BYPASSRLS") {
 		t.Errorf("want the superuser refused, got %v", err)
+	}
+}
+
+func TestJobsRoleThatIgnoresRLSIsRefused(t *testing.T) {
+	admin := connect(t, shared.adminURL)
+	migrator, err := migrate.New(slog.New(slog.DiscardHandler), migrate.Options{
+		DatabaseURL: shared.adminURL, AppRole: appUser, JobsRole: admin.Config().User, Source: migrations.FS, BaseSchemas: []string{tenantSchemaA},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrator.Up(context.Background()); err == nil || !strings.Contains(err.Error(), "jobs role") {
+		t.Errorf("want the superuser refused as jobs role, got %v", err)
+	}
+}
+
+func TestRoleThatInheritsTheTableOwnerIsRefused(t *testing.T) {
+	ctx := context.Background()
+	admin := connect(t, shared.adminURL)
+	const heir = "kura_owner_heir"
+	if _, err := admin.Exec(ctx, "CREATE ROLE "+heir+" NOSUPERUSER NOBYPASSRLS IN ROLE "+pgx.Identifier{admin.Config().User}.Sanitize()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = admin.Exec(context.Background(), "DROP ROLE "+heir) })
+	migrator, err := newMigrator(shared.adminURL, heir, []string{tenantSchemaA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrator.Up(ctx); err == nil || !strings.Contains(err.Error(), "owns the tables") {
+		t.Errorf("want a role that inherits the owner refused, got %v", err)
 	}
 }
 

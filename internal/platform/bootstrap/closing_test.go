@@ -28,9 +28,9 @@ func TestValidateClosingConfig(t *testing.T) {
 	}
 }
 
-func TestClosingWorkerUsesTheWriteDatabase(t *testing.T) {
+func TestClosingWorkerUsesTheJobsDatabaseOnly(t *testing.T) {
 	sel := selection{worker: true, workers: Workers{Closing: true}}
-	if !sel.usesWriteDB() || sel.usesReadDB() {
-		t.Fatalf("closing worker: write %v read %v, want write only", sel.usesWriteDB(), sel.usesReadDB())
+	if !sel.usesJobsDB() || sel.usesWriteDB() || sel.usesReadDB() {
+		t.Fatalf("closing worker: jobs %v write %v read %v, want jobs only", sel.usesJobsDB(), sel.usesWriteDB(), sel.usesReadDB())
 	}
 }

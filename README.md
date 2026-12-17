@@ -105,7 +105,8 @@ make run
 | `AUTH_JWKS_REFRESH_EVERY` / `AUTH_JWKS_MIN_REFRESH_WAIT` | cache do JWKS (padrão `10m`) e intervalo mínimo entre buscas por `kid` desconhecido (padrão `30s`) |
 | `AUTH_REVOCATION_BROKERS` | brokers do tópico de revogação; vazia = `KAFKA_BROKERS`. Sem nenhum dos dois, a API não sobe |
 | `AUTH_REVOCATION_TOPIC` / `AUTH_REVOCATION_LOOKBACK` | tópico (`kagi.access.v1`) e janela relida na partida (`20m`). O `/readyz` só responde 200 depois de ler o tópico até o fim da janela |
-| `DATABASE_URL` | role da aplicação, sem superuser e sem `BYPASSRLS` |
+| `DATABASE_URL` | role da aplicação, sem superuser, sem `BYPASSRLS` e sem ser (nem herdar) o dono das tabelas |
+| `KURA_JOBS_DATABASE_URL` | workers `holds`, `scheduler` e `closing`: role próprio dos jobs que passam por todos os tenants, obrigatório para eles e diferente do `DATABASE_URL`. Também sem `BYPASSRLS`: cada transação abre no tenant da vez |
 | `READ_DATABASE_URL` | lado de leitura (query-api, projetor, `reproject`); vazia = `DATABASE_URL` |
 | `KAFKA_BROKERS` | obrigatória nos workers `relay` e `projector`, separada por vírgula |
 | `KURA_API_SURFACES` | `write` (padrão), `query` ou `write,query` |
@@ -245,9 +246,12 @@ Modelo no ADR-0005; migrações no ADR-0008. As migrações ficam em [`migration
 | `DATABASE_MIGRATION_URL` | para o `migrate`: substitui `DATABASE_URL` (no perfil `local`, o dono `kumi` no banco `kura_<usuário>`) |
 | `DATABASE_CREATE_IF_MISSING` | `true` cria o banco de `DATABASE_MIGRATION_URL`/`DATABASE_URL` se faltar (só no perfil `local`) |
 | `DATABASE_APP_ROLE` | para o `migrate`: role que recebe os `GRANT` (opcional) |
+| `DATABASE_JOBS_ROLE` | para o `migrate` e o `provisioner`: role de `KURA_JOBS_DATABASE_URL`, que recebe os mesmos `GRANT` (opcional). Superuser, `BYPASSRLS` ou herdeiro do dono é recusado, como no `DATABASE_APP_ROLE` |
 | `TENANCY_MODE` | `shared` (padrão) ou `single` |
 | `TENANCY_TENANTS` / `TENANCY_TENANTS_FILE` | `shared`: `<tenant_id>=<schema>,...` ou arquivo yaml |
 | `TENANCY_TENANT_ID`, `TENANCY_SCHEMA` | `single` |
+
+Isolamento por tenant (ADR `07`): toda tabela e partição com dado de tenant tem `FORCE ROW LEVEL SECURITY` e a política `tenant_id = NULLIF(current_setting('kumi.tenant_id', true), '')::uuid`. A `kumi-store` faz `set_config('kumi.tenant_id', <tid do token>, true)` (o `SET LOCAL`) no início de cada transação; sem ele, a transação não vê nem grava nada, também numa conexão reaproveitada do pool.
 
 Cada tenant tem um nome base e três schemas: `<base>_catalog`, `<base>_ledger` e `<base>_read` (modelo de leitura, gravado só pelo projetor).
 

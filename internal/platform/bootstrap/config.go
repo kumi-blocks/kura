@@ -35,6 +35,11 @@ type Config struct {
 	// ProvisionerDatabaseURL is an admin role that creates tenant schemas, used only by the provisioner worker.
 	ProvisionerDatabaseURL string `env:"KURA_PROVISIONER_DATABASE_URL"`
 	AppRole                string `env:"DATABASE_APP_ROLE" envDefault:"kura_app"`
+	// JobsRole is the role the provisioner grants besides AppRole: the one of KURA_JOBS_DATABASE_URL.
+	JobsRole string `env:"DATABASE_JOBS_ROLE"`
+	// JobsDatabaseURL is the role of the workers that go through every tenant (holds, scheduler, closing). It is
+	// required for them and is never the API's role: RLS holds it to one tenant per transaction like the API.
+	JobsDatabaseURL string `env:"KURA_JOBS_DATABASE_URL"`
 	// HoldExpiryInterval is how often the holds worker looks for pending holds past their deadline in each tenant.
 	HoldExpiryInterval time.Duration `env:"KURA_HOLD_EXPIRY_INTERVAL" envDefault:"5s"`
 	// HoldExpiryBatch caps the holds one tenant expires per tick, so one tenant does not hold the loop.

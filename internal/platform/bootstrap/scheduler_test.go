@@ -20,10 +20,10 @@ func TestValidateSchedulerConfig(t *testing.T) {
 	}
 }
 
-func TestSchedulerWorkerUsesTheWriteDatabase(t *testing.T) {
+func TestSchedulerWorkerUsesTheJobsDatabaseOnly(t *testing.T) {
 	sel := selection{worker: true, workers: Workers{Scheduler: true}}
-	if !sel.usesWriteDB() || sel.usesReadDB() {
-		t.Fatalf("scheduler worker: write %v read %v, want write only", sel.usesWriteDB(), sel.usesReadDB())
+	if !sel.usesJobsDB() || sel.usesWriteDB() || sel.usesReadDB() {
+		t.Fatalf("scheduler worker: jobs %v write %v read %v, want jobs only", sel.usesJobsDB(), sel.usesWriteDB(), sel.usesReadDB())
 	}
 }
 
