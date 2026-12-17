@@ -1715,8 +1715,8 @@ const file_kumi_kura_ledger_v1_ledger_proto_rawDesc = "" +
 	"\n" +
 	"CommitHold\x12&.kumi.kura.ledger.v1.CommitHoldRequest\x1a'.kumi.kura.ledger.v1.CommitHoldResponse\x12]\n" +
 	"\n" +
-	"CancelHold\x12&.kumi.kura.ledger.v1.CancelHoldRequest\x1a'.kumi.kura.ledger.v1.CancelHoldResponseBd\n" +
-	"\"tech.kumi.contracts.kura.ledger.v1P\x01Z<github.com/kumi-blocks/kura/api/gen/go/ledger/v1;ledgerv1b\x06proto3"
+	"CancelHold\x12&.kumi.kura.ledger.v1.CancelHoldRequest\x1a'.kumi.kura.ledger.v1.CancelHoldResponseBa\n" +
+	"\"tech.kumi.contracts.kura.ledger.v1P\x01Z9github.com/kumi-blocks/kura/api/gen/go/ledger/v1;ledgerv1b\x06proto3"
 
 var (
 	file_kumi_kura_ledger_v1_ledger_proto_rawDescOnce sync.Once
