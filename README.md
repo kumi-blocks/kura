@@ -69,6 +69,8 @@ Escrita não implica leitura: peça os dois quando precisar. Rota sem escopo no 
 
 A ordem em cada rota é a do ADR 02: token, escopo, tenant e rate limit (`RATELIMIT_BACKEND` `memory` ou `valkey`, com falha aberta; sem `RATELIMIT_DEFAULT_RPS` nada é limitado).
 
+Trilha de auditoria (ADR 23): todo evento do outbox leva o ator em `ce_actorid`/`ce_actortype` (`user` ou `app` pelo token; `system` com o nome do job nos workers, `kura-hold-expiry`, `kura-scheduler`, `kura-daily-close`). As leituras de titular, saldo e extrato são `x-kumi-audit: sensitive` no contrato, e `TestEveryReadOfHolderDataIsSensitive` reprova leitura com dado de titular sem a marca. `AUDIT_ACCESS_READS` (`off`, o padrão, não registra nada; `sensitive`; `all`; `kiroku`, que lê a política de cada tenant de `kiroku.settings.v1` em `KAFKA_BROKERS` e segura o `/readyz` até lê-la) liga o registro de acesso do middleware.
+
 ### Licença
 
 O processo não sobe sem licença válida para o produto `kura` (`kumi-license`), em todo modo de execução. Licença vencida sobe; aí só a criação de ledger é recusada (`403 KUMI-0017`) e o `migrate up` também recusa. O caminho do dinheiro (lançamentos, holds, estornos, agendamentos), as leituras e o resto do catálogo seguem (ADR 04). O arquivo é relido a cada `LICENSE_CHECK_EVERY` e a métrica é `kumi.license.days_remaining`.

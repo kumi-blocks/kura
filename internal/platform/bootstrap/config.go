@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"time"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/accessaudit"
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
 	"github.com/kumi-blocks/libs/kumi-license/go/license"
@@ -33,6 +34,9 @@ type Config struct {
 	APIDocsMode string `env:"API_DOCS_MODE" envDefault:"protected"`
 	// Revocation is the kagi.access.v1 watcher; its brokers default to KAFKA_BROKERS, and the API does not start without either.
 	Revocation revocation.Config
+	// AccessAudit is where the read policy of the access records comes from (AUDIT_ACCESS_READS, ADR 23); kiroku reads
+	// it from KAFKA_BROKERS.
+	AccessAudit accessaudit.Config
 	// AuthRotationBrokers turns on the kagi.key.v1 watcher that drops the JWKS cache on a key rotation.
 	AuthRotationBrokers []string `env:"AUTH_ROTATION_BROKERS"`
 	// PartitionsDatabaseURL is a role that can create tables in the product's schemas, used only by the partitions worker.

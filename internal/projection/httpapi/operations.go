@@ -226,6 +226,7 @@ var listBalancesOperation = httpkit.Operation{
 	Description: "With `at`, lists the balances as they were at that instant; a balance with no change\nat or before `at` is not listed. The cursor is only valid with the same `at`.",
 	Response:    "One page of balances",
 	Errors:      []errs.Definition{errs.NotFound, errs.InvalidCursor},
+	Sensitive:   true,
 }
 
 type listBalancesInput struct {
@@ -245,6 +246,7 @@ var getBalanceOperation = httpkit.Operation{
 	Description: "`min_version` is compared with the `version` of this (account, asset, balance_key)\nbalance. A balance that was never used answers `404`.\n\nWith `at`, answers the balance as it was at that instant\n(`GET /kura/v1/accounts/{account_id}/balances/BRL?at=2026-12-01T00:00:00Z`). `at` and\n`min_version` can be sent together: the projection must first reach `min_version`\n(otherwise `409` `KUMI-0006`), then the balance at `at` is read, so the `version` in\nthe answer may be lower than `min_version`. A balance with no change at or before `at`\nanswers `404`.",
 	Response:    "The balance",
 	Errors:      []errs.Definition{errs.NotFound, errs.Conflict},
+	Sensitive:   true,
 }
 
 type getBalanceInput struct {
@@ -266,6 +268,7 @@ var getStatementOperation = httpkit.Operation{
 	Description: "Posted entries only, ordered by `version` descending. Holds appear once committed. Entries of `noted` transactions never appear here. A reversal entry carries `reversal_of`; an entry of a reversed transaction carries `reversed_amount`, and `reversed_by` once fully reversed.",
 	Response:    "One page of the statement",
 	Errors:      []errs.Definition{errs.NotFound, errs.Conflict, errs.InvalidCursor},
+	Sensitive:   true,
 }
 
 type getStatementInput struct {
@@ -289,6 +292,7 @@ var listHoldersOperation = httpkit.Operation{
 	Description: "Newest first, filtered by `type` and `status`. Page with `limit` and `page.next_cursor`.",
 	Response:    "One page of holders, newest first",
 	Errors:      []errs.Definition{errs.InvalidCursor},
+	Sensitive:   true,
 }
 
 type listHoldersInput struct {
@@ -308,6 +312,7 @@ var getHolderOperation = httpkit.Operation{
 	Description: "Send the `version` a write returned as `min_version` to read your own write. List its\naccounts with listHolderAccounts.",
 	Response:    "The holder",
 	Errors:      []errs.Definition{errs.NotFound, errs.Conflict},
+	Sensitive:   true,
 }
 
 type getHolderInput struct {
@@ -326,6 +331,7 @@ var listHolderAccountsOperation = httpkit.Operation{
 	Description: "Same as `GET /kura/v1/accounts?holder_id=`, but answers `404` when the holder does not exist.",
 	Response:    "One page of the holder's accounts, newest first",
 	Errors:      []errs.Definition{errs.NotFound, errs.InvalidCursor},
+	Sensitive:   true,
 }
 
 type listHolderAccountsInput struct {

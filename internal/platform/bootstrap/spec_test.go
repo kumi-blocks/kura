@@ -120,6 +120,7 @@ func TestRoutePolicyComesFromTheGeneratedSpec(t *testing.T) {
 type specOperation struct {
 	OperationID string                `yaml:"operationId"`
 	Surface     string                `yaml:"x-kumi-surface"`
+	Audit       string                `yaml:"x-kumi-audit"`
 	Codes       []string              `yaml:"x-kumi-error-codes"`
 	Security    []map[string][]string `yaml:"security"`
 	Responses   map[string]struct {
@@ -207,5 +208,83 @@ func TestEveryDocumentedExampleBelongsToAnOperation(t *testing.T) {
 		if !ops[id] {
 			t.Errorf("examples of %s, which is not an operation", id)
 		}
+	}
+}
+
+const holderRef = "#/components/schemas/Holder"
+
+// collectRefs adds to seen every schema node reaches, following each $ref through the components.
+func collectRefs(node any, schemas map[string]any, seen map[string]bool) {
+	switch v := node.(type) {
+	case map[string]any:
+		for key, child := range v {
+			ref, isRef := child.(string)
+			if key != "$ref" || !isRef {
+				collectRefs(child, schemas, seen)
+				continue
+			}
+			if seen[ref] {
+				continue
+			}
+			seen[ref] = true
+			collectRefs(schemas[strings.TrimPrefix(ref, "#/components/schemas/")], schemas, seen)
+		}
+	case []any:
+		for _, child := range v {
+			collectRefs(child, schemas, seen)
+		}
+	}
+}
+
+func listHolderReads(t *testing.T) []string {
+	t.Helper()
+	var doc struct {
+		Paths      map[string]map[string]map[string]any `yaml:"paths"`
+		Components struct {
+			Schemas map[string]any `yaml:"schemas"`
+		} `yaml:"components"`
+	}
+	if err := yaml.Unmarshal(exportTestSpec(t), &doc); err != nil {
+		t.Fatal(err)
+	}
+	var reads []string
+	for path, item := range doc.Paths {
+		op, ok := item["get"]
+		if !ok {
+			continue
+		}
+		seen := map[string]bool{}
+		collectRefs(op["responses"], doc.Components.Schemas, seen)
+		if seen[holderRef] {
+			reads = append(reads, "get "+path)
+		}
+	}
+	return reads
+}
+
+func TestEveryReadOfHolderDataIsSensitive(t *testing.T) {
+	ops := readOperations(t)
+	reads := listHolderReads(t)
+	if len(reads) == 0 {
+		t.Fatalf("no read answers %s: the check would pass for nothing", holderRef)
+	}
+	for _, key := range reads {
+		if ops[key].Audit != auth.AuditSensitive {
+			t.Errorf("%s answers holder data without x-kumi-audit: %s", key, auth.AuditSensitive)
+		}
+	}
+}
+
+func TestTheSensitiveReadsAreTheHolderBalanceAndStatementReads(t *testing.T) {
+	var sensitive []string
+	for _, op := range readOperations(t) {
+		if op.Audit != "" {
+			sensitive = append(sensitive, op.OperationID)
+		}
+	}
+	slices.Sort(sensitive)
+	want := []string{"getBalance", "getHolder", "getStatement", "listBalances", "listHolderAccounts", "listHolders"}
+	if !slices.Equal(sensitive, want) {
+		t.Errorf("sensitive operations %v, want %v", sensitive, want)
 	}
 }

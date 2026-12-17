@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"github.com/kumi-blocks/libs/kumi-auth/go/accessaudit"
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-ratelimit/go/ratelimit"
@@ -55,13 +56,14 @@ func ListQueryRoutes(readDB *pgstore.DB, logger *slog.Logger) []httpkit.Registra
 }
 
 type APIRouterConfig struct {
-	Routes    []httpkit.Registrar
-	Verifier  *auth.Verifier
-	Proofs    *auth.ProofVerifier
-	Resolver  tenancy.Resolver
-	RateLimit func(http.Handler) http.Handler
-	DocsMode  httpkit.DocsMode
-	Logger    *slog.Logger
+	Routes         []httpkit.Registrar
+	Verifier       *auth.Verifier
+	Proofs         *auth.ProofVerifier
+	Resolver       tenancy.Resolver
+	RateLimit      func(http.Handler) http.Handler
+	AccessRecorder auth.AccessRecorder
+	DocsMode       httpkit.DocsMode
+	Logger         *slog.Logger
 }
 
 // NewAPIRouter serves the routes of this process's surfaces under the route policy of the whole generated spec.
@@ -71,18 +73,19 @@ func NewAPIRouter(cfg APIRouterConfig) (*http.ServeMux, error) {
 		return nil, fmt.Errorf("export the OpenAPI document: %w", err)
 	}
 	return httpkit.NewRouter(httpkit.RouterConfig{
-		Spec:        spec,
-		Register:    func(mux humago.Mux) { httpkit.NewAPI(mux, cfg.Routes...) },
-		Prefix:      httpkit.RoutePrefix,
-		Scheme:      httpkit.SecurityScheme,
-		MoneyScheme: httpkit.DPoPScheme,
-		Title:       httpkit.Title,
-		Verifier:    cfg.Verifier,
-		Proofs:      cfg.Proofs,
-		Resolver:    cfg.Resolver,
-		RateLimit:   cfg.RateLimit,
-		DocsMode:    cfg.DocsMode,
-		Logger:      cfg.Logger,
+		Spec:           spec,
+		Register:       func(mux humago.Mux) { httpkit.NewAPI(mux, cfg.Routes...) },
+		Prefix:         httpkit.RoutePrefix,
+		Scheme:         httpkit.SecurityScheme,
+		MoneyScheme:    httpkit.DPoPScheme,
+		Title:          httpkit.Title,
+		Verifier:       cfg.Verifier,
+		Proofs:         cfg.Proofs,
+		Resolver:       cfg.Resolver,
+		RateLimit:      cfg.RateLimit,
+		DocsMode:       cfg.DocsMode,
+		Logger:         cfg.Logger,
+		AccessRecorder: cfg.AccessRecorder,
 	})
 }
 
@@ -98,4 +101,22 @@ func NewRateLimit(cfg ratelimit.Config, logger *slog.Logger) (func(http.Handler)
 	}
 	logger.Info("rate limiting requests", "backend", string(cfg.Backend), "default_rps", cfg.DefaultRPS, "default_burst", cfg.DefaultBurst)
 	return ratelimit.NewMiddleware(limiter, cfg.Product, ratelimit.NewStaticPolicy(cfg.DefaultPolicy()), logger), closeLimiter, nil
+}
+
+// NewAccessRecorder records the denials and, by the policy of AUDIT_ACCESS_READS, the reads of the API (ADR 23). With
+// kiroku the policy of each tenant comes from the returned watcher, which the app runs and waits for. With off there is
+// no recorder: a Kura without Kiroku records nothing.
+func NewAccessRecorder(cfg Config, logger *slog.Logger) (auth.AccessRecorder, *accessaudit.Watcher, error) {
+	if cfg.AccessAudit.AccessReads == accessaudit.ModeOff || cfg.AccessAudit.AccessReads == "" {
+		return nil, nil, nil
+	}
+	source, watcher, err := accessaudit.NewSource(cfg.AccessAudit, cfg.KafkaBrokers, logger)
+	if err != nil {
+		return nil, nil, fmt.Errorf("access audit: %w", err)
+	}
+	recorder, err := accessaudit.NewRecorder(accessaudit.RecorderConfig{Product: productName, Source: source, Logger: logger})
+	if err != nil {
+		return nil, nil, fmt.Errorf("access audit: %w", err)
+	}
+	return recorder, watcher, nil
 }
