@@ -24,7 +24,7 @@ import (
 
 const (
 	serviceName   = "core-kura"
-	eventSource   = "kumi/core-kura"
+	eventSource   = "/kura"
 	relayInterval = time.Second
 )
 
