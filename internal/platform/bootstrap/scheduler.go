@@ -20,12 +20,8 @@ const (
 	schedulerSupervisorName = "scheduled-postings"
 )
 
-func addScheduler(a *app.App, cfg Config, db *pgstore.DB) error {
+func addScheduler(a *app.App, cfg Config, tenants tenantLister, db *pgstore.DB) error {
 	if err := validateSchedulerConfig(cfg); err != nil {
-		return err
-	}
-	tenants, err := buildRegistry(cfg, cfg.JobsDatabaseURL)
-	if err != nil {
 		return err
 	}
 	worker, err := NewSchedulerWorker(db, tenants, SchedulerOptions{

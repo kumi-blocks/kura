@@ -15,6 +15,7 @@ import (
 	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
+	"github.com/kumi-blocks/kura/internal/platform/migrate"
 	projectionkafka "github.com/kumi-blocks/kura/internal/projection/adapters/kafka"
 	projectionpg "github.com/kumi-blocks/kura/internal/projection/adapters/postgres"
 	"github.com/kumi-blocks/kura/internal/projection/httpapi"
@@ -91,14 +92,10 @@ func Reproject(ctx context.Context, args []string, out io.Writer) error {
 	if len(cfg.KafkaBrokers) == 0 {
 		return errors.New("KAFKA_BROKERS is required to reproject")
 	}
-	resolver, err := buildResolver(cfg, slog.New(slog.NewJSONHandler(out, nil)))
-	if err != nil {
+	if err = migrate.ValidateSchema(cfg.Schema); err != nil {
 		return err
 	}
-	tenant, err := resolver.Resolve(ctx, tenantID)
-	if err != nil {
-		return err
-	}
+	tenant := tenancy.Tenant{ID: tenantID}
 	readCfg := cfg.Database
 	if cfg.ReadDatabaseURL != "" {
 		readCfg.URL = cfg.ReadDatabaseURL
@@ -109,7 +106,7 @@ func Reproject(ctx context.Context, args []string, out io.Writer) error {
 	}
 	defer pool.Close()
 	logger := slog.New(slog.NewJSONHandler(out, nil))
-	store := projectionpg.NewStore(pgstore.NewDB(pool, pgstore.WithSchemaSuffixes(readSchemaSuffix)))
+	store := projectionpg.NewStore(pgstore.NewDB(pool, pgstore.WithSchema(cfg.Schema, readSchemaSuffix)))
 	p, err := projector.New(store, clock.System(), logger)
 	if err != nil {
 		return err

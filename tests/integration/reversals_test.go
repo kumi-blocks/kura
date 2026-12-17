@@ -39,7 +39,7 @@ func (h *holdAPI) transfer(from, to ids.UUID, amount string) apitypes.Transactio
 
 func (h *holdAPI) readReversalPayload(aggregateID string) apitypes.Transaction {
 	h.t.Helper()
-	tx := beginScoped(h.t, connect(h.t, shared.appURL), tenantSchemaB, h.tenant.ID.String())
+	tx := beginScoped(h.t, connect(h.t, shared.appURL), productSchema, h.tenant.ID.String())
 	var payload []byte
 	err := tx.QueryRow(context.Background(), `SELECT payload FROM outbox WHERE aggregate_id = $1 AND event_type = $2`, aggregateID, ledgerpg.TransactionReversedV1).
 		Scan(&payload)

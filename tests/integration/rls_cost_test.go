@@ -19,7 +19,7 @@ const (
 	costTransactions = 100_000
 	costBalances     = 2_000
 	costRuns         = 300
-	costSchema       = tenantSchemaA
+	costSchema       = productSchema
 )
 
 const costSeed = `
@@ -108,7 +108,7 @@ func TestMeasureRLSCost(t *testing.T) {
 		t.Skip("set KURA_RLS_COST=1 to measure the cost of row level security")
 	}
 	ctx := context.Background()
-	db, err := createMigratedDatabase(ctx, "kura_rls_cost", sharedTenants)
+	db, err := createMigratedDatabase(ctx, "kura_rls_cost", costSchema)
 	if err != nil {
 		t.Fatal(err)
 	}

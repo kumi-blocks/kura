@@ -64,8 +64,9 @@ func startKura(t *testing.T) string {
 		"KURA_CLOSING_DELAY":     "0s",
 		"DATABASE_URL":           shared.appURL,
 		"KURA_JOBS_DATABASE_URL": shared.jobsURL,
-		"TENANCY_MODE":           string(sharedTenancy.Mode),
-		"TENANCY_TENANTS":        sharedTenancy.Tenants,
+		"DATABASE_SCHEMA":        productSchema,
+		"TENANCY_FEED":           "file",
+		"TENANCY_FEED_FILE":      writeTenantsFile(t),
 		"KAFKA_BROKERS":          strings.Join(broker.Seeds, ","),
 		"HTTP_ADDR":              addr,
 		"ADMIN_ADDR":             "127.0.0.1:0",
@@ -99,7 +100,7 @@ func startKura(t *testing.T) string {
 
 func newKuraClient(t *testing.T, baseURL string) *kuraClient {
 	t.Helper()
-	return &kuraClient{t: t, baseURL: baseURL, tenant: sharedTenants.FindTenant(t, tenantSchemaA)}
+	return &kuraClient{t: t, baseURL: baseURL, tenant: tenantA}
 }
 
 func (c *kuraClient) send(method, path string, body any) kuraResponse {

@@ -59,20 +59,20 @@ type catalogOutboxRow struct {
 
 func newCatalogAPI(t *testing.T) *catalogAPI {
 	t.Helper()
-	resolver := sharedTenants.Resolver
-	tenant := sharedTenants.FindTenant(t, tenantSchemaA)
+	resolver := sharedGate
+	tenant := tenantA
 	pool, err := pgxpool.New(context.Background(), shared.appURL)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	db := postgres.NewDB(pool, postgres.WithSchemaSuffixes("ledger", "catalog", "holders"))
+	db := postgres.NewDB(pool, postgres.WithSchema(productSchema, "ledger", "catalog", "holders"))
 	logger := slog.New(slog.DiscardHandler)
 	router := newRouter(t, resolver,
 		bootstrap.NewCatalogRoutes(db, activeLicense{}, logger),
 		bootstrap.NewHolderRoutes(db, logger),
 	)
-	readDB := postgres.NewDB(pool, postgres.WithSchemaSuffixes("read"))
+	readDB := postgres.NewDB(pool, postgres.WithSchema(productSchema, "read"))
 	queryRouter := newRouter(t, resolver, bootstrap.NewQueryRoutes(readDB, logger))
 	p, err := projector.New(projectionpg.NewStore(readDB), clock.System(), logger)
 	if err != nil {
@@ -186,7 +186,7 @@ func (a *catalogAPI) ensureAsset(code string) {
 func (a *catalogAPI) execTenant(sql string, args ...any) {
 	a.t.Helper()
 	ctx := context.Background()
-	tx := beginScoped(a.t, connect(a.t, shared.appURL), tenantSchemaA, a.tenant.ID.String())
+	tx := beginScoped(a.t, connect(a.t, shared.appURL), productSchema, a.tenant.ID.String())
 	if _, err := tx.Exec(ctx, sql, args...); err != nil {
 		a.t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func (a *catalogAPI) execTenant(sql string, args ...any) {
 func (a *catalogAPI) listOutbox(aggregateID string) []catalogOutboxRow {
 	a.t.Helper()
 	ctx := context.Background()
-	tx := beginScoped(a.t, connect(a.t, shared.appURL), tenantSchemaA, a.tenant.ID.String())
+	tx := beginScoped(a.t, connect(a.t, shared.appURL), productSchema, a.tenant.ID.String())
 	rows, err := tx.Query(ctx, "SELECT event_type, topic, aggregate_version, payload FROM outbox WHERE aggregate_id = $1 ORDER BY aggregate_version, created_at", aggregateID)
 	if err != nil {
 		a.t.Fatal(err)

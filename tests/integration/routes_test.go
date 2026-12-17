@@ -41,9 +41,9 @@ func newRouteAPIWithLicense(t *testing.T, gate httpkit.LicenseGate) *routeAPI {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	db := postgres.NewDB(pool, postgres.WithSchemaSuffixes("ledger", "catalog"))
+	db := postgres.NewDB(pool, postgres.WithSchema(productSchema, "ledger", "catalog"))
 	logger := slog.New(slog.DiscardHandler)
-	api.router = newRouter(t, sharedTenants.Resolver,
+	api.router = newRouter(t, sharedGate,
 		bootstrap.NewCatalogRoutes(db, gate, logger),
 		bootstrap.NewTransactionRoutes(db, logger),
 	)
@@ -77,7 +77,7 @@ func (a *routeAPI) postTransaction(key string, body apitypes.CreateTransactionRe
 
 func (a *routeAPI) queryTenant(dst any, sql string, args ...any) {
 	a.t.Helper()
-	tx := beginScoped(a.t, connect(a.t, shared.appURL), tenantSchemaA, a.tenant.ID.String())
+	tx := beginScoped(a.t, connect(a.t, shared.appURL), productSchema, a.tenant.ID.String())
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	if err := tx.QueryRow(context.Background(), sql, args...).Scan(dst); err != nil {
 		a.t.Fatal(err)

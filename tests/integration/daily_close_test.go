@@ -72,9 +72,9 @@ func newDailyCloseAPI(t *testing.T) *dailyCloseAPI {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	db := postgres.NewDB(pool, postgres.WithSchemaSuffixes("ledger", "catalog", "holders"))
+	db := postgres.NewDB(pool, postgres.WithSchema(productSchema, "ledger", "catalog", "holders"))
 	logger := slog.New(slog.DiscardHandler)
-	f.router = newRouter(t, sharedTenants.Resolver,
+	f.router = newRouter(t, sharedGate,
 		bootstrap.NewCatalogRoutes(db, activeLicense{}, logger),
 		bootstrap.NewTransactionRoutes(db, logger),
 		bootstrap.NewHoldRoutes(db, logger),
@@ -153,7 +153,7 @@ type storedBalance struct {
 
 func (d *dailyCloseAPI) listLedgerBalances(ledger apitypes.Id) map[domain.BalanceRef]storedBalance {
 	d.t.Helper()
-	tx := beginScoped(d.t, connect(d.t, shared.appURL), tenantSchemaA, d.tenant.ID.String())
+	tx := beginScoped(d.t, connect(d.t, shared.appURL), productSchema, d.tenant.ID.String())
 	rows, err := tx.Query(context.Background(), `SELECT b.account_id, b.asset_code, b.balance_key, b.posted, b.on_hold
 		FROM balances b JOIN accounts a ON a.id = b.account_id WHERE a.ledger_id = $1 AND b.version > 0`, ledger)
 	if err != nil {
@@ -335,7 +335,7 @@ func TestDailyCloseReportsATamperedOperation(t *testing.T) {
 	d := newDailyCloseAPI(t)
 	transfer := d.transfer(d.funding, d.settlement, "100", false)
 	admin := connect(t, shared.adminURL)
-	tag, err := admin.Exec(context.Background(), `UPDATE tenant_a_ledger.operations SET posted_after = posted_after + 1
+	tag, err := admin.Exec(context.Background(), `UPDATE kura_ledger.operations SET posted_after = posted_after + 1
 		WHERE transaction_id = $1 AND account_id = $2`, transfer.Id, d.settlement)
 	if err != nil || tag.RowsAffected() != 1 {
 		t.Fatalf("tamper: %v, %d rows", err, tag.RowsAffected())

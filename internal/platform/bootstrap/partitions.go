@@ -20,25 +20,17 @@ func addPartitionMaintainer(a *app.App, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	tenants, err := buildRegistry(cfg, cfg.PartitionsDatabaseURL)
+	maintainer, err := partition.New(a.Logger(), partition.Options{
+		DatabaseURL:   cfg.PartitionsDatabaseURL,
+		Schema:        cfg.Schema,
+		HorizonMonths: cfg.PartitionHorizonMonths,
+		Recorder:      recorder,
+	})
 	if err != nil {
 		return err
 	}
 	ensure := func(ctx context.Context) error {
-		listed, err := tenants.ListTenants(ctx)
-		if err != nil || len(listed) == 0 {
-			return err
-		}
-		maintainer, err := partition.New(a.Logger(), partition.Options{
-			DatabaseURL:   cfg.PartitionsDatabaseURL,
-			Tenants:       listed,
-			HorizonMonths: cfg.PartitionHorizonMonths,
-			Recorder:      recorder,
-		})
-		if err != nil {
-			return err
-		}
-		_, err = maintainer.Ensure(ctx)
+		_, err := maintainer.Ensure(ctx)
 		return err
 	}
 	a.AddWorker(&immediateLoop{

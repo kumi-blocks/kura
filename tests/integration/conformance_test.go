@@ -333,7 +333,7 @@ func (c *conformance) checkDailyCloses() {
 	c.t.Helper()
 	var ledger apitypes.Ledger
 	c.expect(c.call(http.MethodPost, "/kura/v1/ledgers", map[string]any{"name": "closes-" + ids.NewV7().String(), "timezone": "America/Sao_Paulo"}), http.StatusCreated, &ledger)
-	tag, err := connect(c.t, shared.adminURL).Exec(context.Background(), `UPDATE tenant_a_catalog.ledgers SET created_at = created_at - interval '1 day' WHERE id = $1`, ledger.Id)
+	tag, err := connect(c.t, shared.adminURL).Exec(context.Background(), `UPDATE kura_catalog.ledgers SET created_at = created_at - interval '1 day' WHERE id = $1`, ledger.Id)
 	if err != nil || tag.RowsAffected() != 1 {
 		c.t.Fatalf("backdate the ledger: %v", err)
 	}

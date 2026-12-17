@@ -22,7 +22,7 @@ var tracer = otel.Tracer(instrumentationName)
 
 type txKey struct{}
 
-// Store reads and writes the read model, in the <base>_read schema of each tenant.
+// Store reads and writes the read model, in the product's <base>_read schema, one tenant per transaction.
 type Store struct {
 	db *pgstore.DB
 }

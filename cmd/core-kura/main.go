@@ -14,7 +14,6 @@ import (
 
 	"github.com/kumi-blocks/libs/kumi-license/go/license"
 	"github.com/kumi-blocks/libs/kumi-runtime/go/config"
-	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
 	"github.com/kumi-blocks/kura/internal/platform/bootstrap"
 	"github.com/kumi-blocks/kura/internal/platform/migrate"
@@ -31,7 +30,7 @@ type migrateConfig struct {
 	CreateDatabase       bool   `env:"DATABASE_CREATE_IF_MISSING"`
 	AppRole              string `env:"DATABASE_APP_ROLE"`
 	JobsRole             string `env:"DATABASE_JOBS_ROLE"`
-	Tenancy              tenancy.Config
+	Schema               string `env:"DATABASE_SCHEMA" envDefault:"kura"`
 	License              license.Config
 }
 
@@ -83,8 +82,7 @@ func runMigrate(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("parse migrate config: %w", err)
 	}
-	bases, err := migrate.ListBaseSchemas(cfg.Tenancy)
-	if err != nil {
+	if err = migrate.ValidateSchema(cfg.Schema); err != nil {
 		return err
 	}
 	logger := slog.New(slog.NewJSONHandler(out, nil))
@@ -97,13 +95,12 @@ func runMigrate(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	migrator, err := migrate.New(logger, migrate.Options{
-		DatabaseURL:        cfg.resolveURL(),
-		AppRole:            cfg.AppRole,
-		JobsRole:           cfg.JobsRole,
-		Source:             migrations.FS,
-		GoMigrations:       migrations.Go,
-		BaseSchemas:        bases,
-		IncludeProvisioned: true,
+		DatabaseURL:  cfg.resolveURL(),
+		AppRole:      cfg.AppRole,
+		JobsRole:     cfg.JobsRole,
+		Source:       migrations.FS,
+		GoMigrations: migrations.Go,
+		Schema:       cfg.Schema,
 	})
 	if err != nil {
 		return err

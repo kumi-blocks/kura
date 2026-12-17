@@ -21,12 +21,8 @@ const (
 	dailyCloseSupervisorName = "daily-closes"
 )
 
-func addDailyCloses(a *app.App, cfg Config, db *pgstore.DB) error {
+func addDailyCloses(a *app.App, cfg Config, tenants tenantLister, db *pgstore.DB) error {
 	if err := validateClosingConfig(cfg); err != nil {
-		return err
-	}
-	tenants, err := buildRegistry(cfg, cfg.JobsDatabaseURL)
-	if err != nil {
 		return err
 	}
 	worker, err := NewDailyCloseWorker(db, tenants, DailyCloseOptions{

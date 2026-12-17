@@ -29,14 +29,14 @@ func TestRunMigrateNeedsDatabaseURL(t *testing.T) {
 func TestWriteStatus(t *testing.T) {
 	var out bytes.Buffer
 	err := writeStatus(&out, []migrate.MigrationStatus{
-		{Schema: "tenant_a_catalog", Version: 1, Name: "00001_catalog.sql", Applied: true, AppliedAt: time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)},
-		{Schema: "tenant_a_ledger", Version: 2, Name: "00002_outbox.sql"},
+		{Schema: "kura_catalog", Version: 1, Name: "00001_catalog.sql", Applied: true, AppliedAt: time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)},
+		{Schema: "kura_ledger", Version: 2, Name: "00002_outbox.sql"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := out.String()
-	for _, want := range []string{"SCHEMA", "tenant_a_catalog  1", "applied  2026-12-13T10:00:00Z", "tenant_a_ledger   2", "pending  -"} {
+	for _, want := range []string{"SCHEMA", "kura_catalog  1", "applied  2026-12-13T10:00:00Z", "kura_ledger   2", "pending  -"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("want %q in\n%s", want, got)
 		}
@@ -61,8 +61,8 @@ func TestRunPartitionsNeedsDatabaseURL(t *testing.T) {
 func TestWritePartitions(t *testing.T) {
 	var out bytes.Buffer
 	err := writePartitions(&out, []partition.Result{
-		{Schema: "tenant_a_ledger", Table: "entries", HorizonMonths: 6, Created: []string{"entries_y2028m05", "entries_y2028m06"}},
-		{Schema: "tenant_a_ledger", Table: "operations", HorizonMonths: 1, DefaultRows: 3, Blocked: []string{"operations_y2028m01"}},
+		{Schema: "kura_ledger", Table: "entries", HorizonMonths: 6, Created: []string{"entries_y2028m05", "entries_y2028m06"}},
+		{Schema: "kura_ledger", Table: "operations", HorizonMonths: 1, DefaultRows: 3, Blocked: []string{"operations_y2028m01"}},
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -232,7 +232,7 @@ func TestCloseTenantRecordsUnbalancedLagAndSuccessInTheTenant(t *testing.T) {
 	store := newFakeStore(paulista)
 	store.activity[startsAt] = cleanDay()
 	runner, reader := newRunner(t, store)
-	tenant := tenancy.Tenant{ID: ids.NewV7(), Resources: tenancy.Resources{Schema: "acme"}}
+	tenant := tenancy.Tenant{ID: ids.NewV7()}
 
 	if err := runner.CloseTenant(context.Background(), tenant); err != nil {
 		t.Fatal(err)
@@ -252,7 +252,7 @@ func TestCloseTenantDoesNotRecordSuccessWhenALedgerFails(t *testing.T) {
 	store.readErr = errors.New("database down")
 	runner, reader := newRunner(t, store)
 
-	if err := runner.CloseTenant(context.Background(), tenancy.Tenant{ID: ids.NewV7(), Resources: tenancy.Resources{Schema: "acme"}}); err != nil {
+	if err := runner.CloseTenant(context.Background(), tenancy.Tenant{ID: ids.NewV7()}); err != nil {
 		t.Fatal(err)
 	}
 	got := readMetrics(t, reader)

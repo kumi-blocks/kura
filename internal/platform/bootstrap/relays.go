@@ -15,15 +15,16 @@ import (
 
 const relaySupervisorName = "outbox-relays"
 
+// tenantLister is the tenant registry: every tenant in any status, until its tombstone (ADR 21 section 3).
 type tenantLister interface {
-	ListTenants(ctx context.Context) ([]tenancy.Tenant, error)
+	ListTenants() []tenancy.Tenant
 }
 
 // tenantLoop builds the work one tenant's polling loop runs on every tick.
 type tenantLoop func(tenant tenancy.Tenant) (func(context.Context) error, error)
 
 // tenantSupervisor runs one polling loop per tenant and starts a loop for every tenant that shows up in the
-// registry later, so a tenant provisioned at runtime is served without a restart.
+// registry later, so a tenant created at runtime is served without a restart.
 type tenantSupervisor struct {
 	name     string
 	loopName string
@@ -72,14 +73,7 @@ func (s *tenantSupervisor) Run(ctx context.Context) error {
 }
 
 func (s *tenantSupervisor) startNewTenants(ctx context.Context, wg *sync.WaitGroup) {
-	tenants, err := s.tenants.ListTenants(ctx)
-	if err != nil {
-		if ctx.Err() == nil {
-			s.logger.WarnContext(ctx, "list tenants failed", "error", err)
-		}
-		return
-	}
-	for _, tenant := range tenants {
+	for _, tenant := range s.tenants.ListTenants() {
 		if s.running[tenant.ID] {
 			continue
 		}
@@ -89,12 +83,12 @@ func (s *tenantSupervisor) startNewTenants(ctx context.Context, wg *sync.WaitGro
 			continue
 		}
 		s.running[tenant.ID] = true
-		loop := app.NewPollingLoop(s.loopName+"-"+tenant.Resources.Schema, s.interval, s.logger, fn)
+		loop := app.NewPollingLoop(s.loopName+"-"+tenant.ID.String(), s.interval, s.logger, fn)
 		wg.Go(func() {
 			if err := loop.Run(ctx); err != nil {
 				s.logger.ErrorContext(ctx, "tenant loop stopped", "tenant_id", tenant.ID.String(), "error", err)
 			}
 		})
-		s.logger.InfoContext(ctx, "tenant loop started", "tenant_id", tenant.ID.String(), "db_schema", tenant.Resources.Schema)
+		s.logger.InfoContext(ctx, "tenant loop started", "tenant_id", tenant.ID.String())
 	}
 }

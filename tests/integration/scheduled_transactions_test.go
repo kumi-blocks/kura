@@ -41,7 +41,7 @@ func newScheduledAPI(t *testing.T) *scheduledAPI {
 	t.Helper()
 	api := newRouteAPI(t)
 	logger := slog.New(slog.DiscardHandler)
-	api.router = newRouter(t, sharedTenants.Resolver,
+	api.router = newRouter(t, sharedGate,
 		bootstrap.NewCatalogRoutes(api.db, activeLicense{}, logger),
 		bootstrap.NewTransactionRoutes(api.db, logger),
 		bootstrap.NewScheduledTransactionRoutes(api.db, logger),
@@ -63,7 +63,7 @@ func newScheduledPoster(t *testing.T) *command.PostDueScheduledTransactions {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	return command.NewPostDueScheduledTransactions(bootstrap.NewPostingStore(postgres.NewDB(pool, postgres.WithSchemaSuffixes("ledger", "catalog"))), clock.System())
+	return command.NewPostDueScheduledTransactions(bootstrap.NewPostingStore(postgres.NewDB(pool, postgres.WithSchema(productSchema, "ledger", "catalog"))), clock.System())
 }
 
 func (s *scheduledAPI) sendWithKey(path, key string, body any) catalogResponse {
@@ -119,7 +119,7 @@ func (s *scheduledAPI) runDue(poster *command.PostDueScheduledTransactions) comm
 
 func (s *scheduledAPI) readPosted(account apitypes.Id) (posted, version int64) {
 	s.t.Helper()
-	tx := beginScoped(s.t, connect(s.t, shared.appURL), tenantSchemaA, s.tenant.ID.String())
+	tx := beginScoped(s.t, connect(s.t, shared.appURL), productSchema, s.tenant.ID.String())
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	err := tx.QueryRow(context.Background(), `SELECT posted, version FROM balances WHERE account_id = $1 AND asset_code = 'BRL' AND balance_key = 'default'`, account).
 		Scan(&posted, &version)

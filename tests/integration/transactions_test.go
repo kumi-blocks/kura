@@ -37,14 +37,14 @@ type transactionAPI struct {
 
 func newTransactionAPI(t *testing.T) *transactionAPI {
 	t.Helper()
-	resolver := sharedTenants.Resolver
-	tenant := sharedTenants.FindTenant(t, tenantSchemaB)
+	resolver := sharedGate
+	tenant := tenantB
 	pool, err := pgxpool.New(context.Background(), shared.appURL)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	db := postgres.NewDB(pool, postgres.WithSchemaSuffixes("ledger", "catalog"))
+	db := postgres.NewDB(pool, postgres.WithSchema(productSchema, "ledger", "catalog"))
 	logger := slog.New(slog.DiscardHandler)
 	create := command.NewCreateTransaction(bootstrap.NewPostingStore(db), clock.System())
 	router := newRouter(t, resolver, httpapi.NewTransactionRoutes(logger, create, nil))
@@ -57,7 +57,7 @@ func newTransactionAPI(t *testing.T) *transactionAPI {
 func (a *transactionAPI) exec(sql string, args ...any) {
 	a.t.Helper()
 	ctx := context.Background()
-	tx := beginScoped(a.t, connect(a.t, shared.appURL), tenantSchemaB, a.tenant.ID.String())
+	tx := beginScoped(a.t, connect(a.t, shared.appURL), productSchema, a.tenant.ID.String())
 	if _, err := tx.Exec(ctx, sql, args...); err != nil {
 		a.t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func (a *transactionAPI) expectProblem(rec *httptest.ResponseRecorder, code errs
 
 func (a *transactionAPI) countOutbox(aggregateID string) (count int, eventType, topic string) {
 	a.t.Helper()
-	tx := beginScoped(a.t, connect(a.t, shared.appURL), tenantSchemaB, a.tenant.ID.String())
+	tx := beginScoped(a.t, connect(a.t, shared.appURL), productSchema, a.tenant.ID.String())
 	err := tx.QueryRow(context.Background(),
 		`SELECT count(*), coalesce(min(event_type), ''), coalesce(min(topic), '') FROM outbox WHERE aggregate_id = $1`, aggregateID).
 		Scan(&count, &eventType, &topic)

@@ -13,7 +13,6 @@ import (
 	"text/tabwriter"
 
 	"github.com/kumi-blocks/libs/kumi-runtime/go/config"
-	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
 	"github.com/kumi-blocks/kura/internal/platform/partition"
 )
@@ -23,7 +22,7 @@ const partitionsUsage = "usage: core-kura partitions ensure"
 type partitionsConfig struct {
 	DatabaseURL   string `env:"DATABASE_URL,notEmpty"`
 	HorizonMonths int    `env:"KURA_PARTITION_HORIZON_MONTHS" envDefault:"6"`
-	Tenancy       tenancy.Config
+	Schema        string `env:"DATABASE_SCHEMA" envDefault:"kura"`
 }
 
 func runPartitions(ctx context.Context, args []string, out io.Writer) error {
@@ -36,13 +35,9 @@ func runPartitions(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("parse partitions config: %w", err)
 	}
-	resolver, err := tenancy.NewStaticResolver(cfg.Tenancy)
-	if err != nil {
-		return err
-	}
 	maintainer, err := partition.New(slog.New(slog.NewJSONHandler(os.Stderr, nil)), partition.Options{
 		DatabaseURL:   cfg.DatabaseURL,
-		Tenants:       resolver.ListTenants(),
+		Schema:        cfg.Schema,
 		HorizonMonths: cfg.HorizonMonths,
 	})
 	if err != nil {

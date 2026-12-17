@@ -24,8 +24,9 @@ func startWorker(t *testing.T) {
 	for key, value := range map[string]string{
 		"RUN_MODE":             "worker",
 		"DATABASE_URL":         shared.appURL,
-		"TENANCY_MODE":         string(sharedTenancy.Mode),
-		"TENANCY_TENANTS":      sharedTenancy.Tenants,
+		"DATABASE_SCHEMA":      productSchema,
+		"TENANCY_FEED":         "file",
+		"TENANCY_FEED_FILE":    writeTenantsFile(t),
 		"KAFKA_BROKERS":        strings.Join(broker.Seeds, ","),
 		"ADMIN_ADDR":           "127.0.0.1:0",
 		"OTEL_SDK_DISABLED":    "true",
@@ -59,7 +60,7 @@ func writeEvent(t *testing.T, db *postgres.DB, tenant tenancy.Tenant) string {
 		})
 	})
 	if err != nil {
-		t.Fatalf("write outbox of %s: %v", tenant.Resources.Schema, err)
+		t.Fatalf("write outbox of %s: %v", tenant.ID, err)
 	}
 	return aggregateID
 }
@@ -70,10 +71,10 @@ func TestWorkerRelaysTheOutboxOfEveryTenant(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	db := postgres.NewDB(pool, postgres.WithSchemaSuffixes("ledger", "catalog"))
+	db := postgres.NewDB(pool, postgres.WithSchema(productSchema, "ledger", "catalog"))
 
 	want := map[string]kafkatest.CloudEvent{}
-	for _, tenant := range sharedTenants.ListTenants() {
+	for _, tenant := range sharedTenants.Tenants {
 		event := kafkatest.CloudEvent{Type: "kura.account.created.v1", TenantID: tenant.ID.String(), AggregateID: writeEvent(t, db, tenant)}
 		want[event.TenantID+":"+event.AggregateID] = event
 	}

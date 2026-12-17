@@ -5,17 +5,24 @@ package integration
 import (
 	"context"
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/kumi-blocks/kura/internal/platform/migrate"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
+
+	"github.com/kumi-blocks/kura/internal/apitypes"
+	"github.com/kumi-blocks/kura/internal/platform/migrate"
+	projectionpg "github.com/kumi-blocks/kura/internal/projection/adapters/postgres"
+	"github.com/kumi-blocks/kura/internal/projection/domain"
 )
 
 const codeInsufficientPrivilege = "42501"
@@ -83,7 +90,7 @@ func listTableSchemas(t *testing.T, conn *pgx.Conn) []string {
 		WHERE schemaname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1`)
 }
 
-func listTenantSchemas(base string) []string {
+func listProductSchemas(base string) []string {
 	schemas := make([]string, 0, len(migrate.Groups))
 	for _, group := range migrate.Groups {
 		schemas = append(schemas, migrate.BuildSchemaName(base, group))
@@ -91,14 +98,24 @@ func listTenantSchemas(base string) []string {
 	return schemas
 }
 
-// listRelations lists every table and partition of the tenant's schemas, the read model included.
+// listRelations lists every table and partition of the product's schemas, the read model included.
 func listRelations(t *testing.T, conn *pgx.Conn, base string) []string {
 	t.Helper()
 	return queryStrings(t, conn, `
 		SELECT c.relnamespace::regnamespace::text || '.' || c.relname FROM pg_class c
 		WHERE c.relnamespace::regnamespace::text = ANY($1)
 		  AND c.relkind IN ('r', 'p') AND c.relname <> 'goose_db_version'
-		ORDER BY 1`, listTenantSchemas(base))
+		ORDER BY 1`, listProductSchemas(base))
+}
+
+// listTenantRelations lists every table and partition of the product's schemas that has a tenant_id column.
+func listTenantRelations(t *testing.T, conn *pgx.Conn, base string) []string {
+	t.Helper()
+	return queryStrings(t, conn, `
+		SELECT c.relnamespace::regnamespace::text || '.' || c.relname FROM pg_class c
+		WHERE c.relnamespace::regnamespace::text = ANY($1) AND c.relkind IN ('r', 'p')
+		  AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped)
+		ORDER BY 1`, listProductSchemas(base))
 }
 
 func assertMigrated(t *testing.T, conn *pgx.Conn, base string) {
@@ -116,7 +133,7 @@ func assertMigrated(t *testing.T, conn *pgx.Conn, base string) {
 		WHERE c.relnamespace::regnamespace::text = ANY($1)
 		  AND c.relkind IN ('r', 'p') AND c.relname <> 'goose_db_version'
 		  AND NOT (c.relrowsecurity AND c.relforcerowsecurity
-		           AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid))`, listTenantSchemas(base))
+		           AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid))`, listProductSchemas(base))
 	if len(unprotected) != 0 {
 		t.Errorf("%s has tables without forced RLS: %v", base, unprotected)
 	}
@@ -125,7 +142,7 @@ func assertMigrated(t *testing.T, conn *pgx.Conn, base string) {
 		JOIN pg_class c ON c.oid = p.polrelid
 		WHERE c.relnamespace::regnamespace::text = ANY($1)
 		  AND (pg_get_expr(p.polqual, p.polrelid) IS DISTINCT FROM $2
-		       OR pg_get_expr(p.polwithcheck, p.polrelid) IS DISTINCT FROM $2)`, listTenantSchemas(base), scopedPolicy)
+		       OR pg_get_expr(p.polwithcheck, p.polrelid) IS DISTINCT FROM $2)`, listProductSchemas(base), scopedPolicy)
 	if len(openWithoutTenant) != 0 {
 		t.Errorf("%s has policies that do not fail closed without kumi.tenant_id: %v", base, openWithoutTenant)
 	}
@@ -156,13 +173,13 @@ func beginScoped(t *testing.T, conn *pgx.Conn, base, tenantID string) pgx.Tx {
 	return tx
 }
 
-func seedTenant(t *testing.T, db database, schema string) string {
+func seedTenant(t *testing.T) string {
 	t.Helper()
 	ctx := context.Background()
 	tenantID := ids.NewV7().String()
-	tx := beginScoped(t, connect(t, db.appURL), schema, tenantID)
+	tx := beginScoped(t, connect(t, shared.appURL), productSchema, tenantID)
 	if _, err := tx.Exec(ctx, buildSeed(tenantID)); err != nil {
-		t.Fatalf("seed %s: %v", schema, err)
+		t.Fatalf("seed %s: %v", tenantID, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
@@ -187,13 +204,44 @@ func assertDenied(t *testing.T, err error) {
 	}
 }
 
+// seedReadModel gives the tenant a row in the read model, written by the store the projector uses.
+func seedReadModel(t *testing.T, tenantID string) {
+	t.Helper()
+	id, err := ids.Parse(tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := pgxpool.New(context.Background(), shared.appURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	store := projectionpg.NewStore(pgstore.NewDB(pool, pgstore.WithSchema(productSchema, "read")))
+	ref := domain.BalanceRef{AccountID: ids.NewV7(), Asset: "BRL", BalanceKey: "default"}
+	ctx := tenancy.WithTenant(context.Background(), tenancy.Tenant{ID: id})
+	if err := store.ApplyBalanceChanges(ctx, []domain.BalanceChange{buildPostingChange(ref, 1, 100, time.Now().UTC())}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTenantReadingAResourceOfAnotherThroughTheAPIGetsNotFound(t *testing.T) {
+	owner, intruder := newTenantAPI(t, tenantA), newTenantAPI(t, tenantB)
+	ledger := owner.createLedger(ids.NewV7().String())
+	account := owner.createAccount(apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@isolated", Name: "Isolated"})
+	for _, path := range []string{"/kura/v1/ledgers/" + ledger.Id.String(), "/kura/v1/accounts/" + account.Id.String()} {
+		owner.expect(owner.send(http.MethodGet, path, nil), http.StatusOK, nil)
+		intruder.expectProblem(intruder.send(http.MethodGet, path, nil), http.StatusNotFound, errs.NotFound)
+	}
+	rename := "Stolen"
+	intruder.expectProblem(intruder.send(http.MethodPatch, "/kura/v1/accounts/"+account.Id.String(), apitypes.UpdateAccountRequest{Name: &rename}), http.StatusNotFound, errs.NotFound)
+}
+
 func TestTenantCannotReachRowsOfAnother(t *testing.T) {
 	ctx := context.Background()
-	owner := seedTenant(t, shared, tenantSchemaA)
-	intruder := seedTenant(t, shared, tenantSchemaB)
-	relations := listRelations(t, connect(t, shared.adminURL), tenantSchemaA)
+	owner := seedTenant(t)
+	intruder := seedTenant(t)
 
-	ownerTx := beginScoped(t, connect(t, shared.appURL), tenantSchemaA, owner)
+	ownerTx := beginScoped(t, connect(t, shared.appURL), productSchema, owner)
 	for _, names := range groupTables {
 		for _, table := range names {
 			if countRows(t, ownerTx, table) == 0 {
@@ -202,14 +250,9 @@ func TestTenantCannotReachRowsOfAnother(t *testing.T) {
 		}
 	}
 
-	intruderTx := beginScoped(t, connect(t, shared.appURL), tenantSchemaA, intruder)
-	for _, relation := range relations {
-		if n := countRows(t, intruderTx, relation); n != 0 {
-			t.Errorf("intruder sees %d rows in %s", n, relation)
-		}
-	}
-	for _, statement := range []string{"UPDATE balances SET posted = 999", "DELETE FROM outbox"} {
-		tag, err := intruderTx.Exec(ctx, statement)
+	intruderTx := beginScoped(t, connect(t, shared.appURL), productSchema, intruder)
+	for _, statement := range []string{"UPDATE balances SET posted = 999 WHERE tenant_id = $1", "DELETE FROM outbox WHERE tenant_id = $1"} {
+		tag, err := intruderTx.Exec(ctx, statement, owner)
 		if err != nil || tag.RowsAffected() != 0 {
 			t.Errorf("%s: affected %d rows, err %v", statement, tag.RowsAffected(), err)
 		}
@@ -218,53 +261,17 @@ func TestTenantCannotReachRowsOfAnother(t *testing.T) {
 	assertDenied(t, err)
 }
 
-func TestNothingIsVisibleOrWritableWithoutTenant(t *testing.T) {
-	cases := map[string]struct {
-		db     database
-		schema string
-	}{
-		"shared": {shared, tenantSchemaA},
-		"single": {single, singleSchema},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			tenantID := seedTenant(t, tc.db, tc.schema)
-			relations := listRelations(t, connect(t, tc.db.adminURL), tc.schema)
-
-			tx := beginScoped(t, connect(t, tc.db.appURL), tc.schema, "")
-			for _, relation := range relations {
-				if n := countRows(t, tx, relation); n != 0 {
-					t.Errorf("%d rows of %s visible without tenant", n, relation)
-				}
-			}
-			_, err := tx.Exec(context.Background(), "INSERT INTO ledgers (id, tenant_id, name) VALUES ($1, $2, 'x')", ids.NewV7().String(), tenantID)
-			assertDenied(t, err)
-		})
-	}
-}
-
-func TestReusedConnectionStaysClosedWithoutTenant(t *testing.T) {
-	ctx := context.Background()
-	tenantID := seedTenant(t, single, singleSchema)
-	conn := connect(t, single.appURL)
-	first := beginScoped(t, conn, singleSchema, tenantID)
-	if err := first.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	for _, relation := range []string{"kura_catalog.ledgers", "kura_ledger.balances", "kura_read.balances"} {
-		var n int
-		if err := conn.QueryRow(ctx, "SELECT count(*) FROM "+relation).Scan(&n); err != nil || n != 0 {
-			t.Errorf("%s after the scoped transaction ended: %d rows, err %v", relation, n, err)
-		}
-	}
-}
-
-// TestQueryWithoutTenantFilterSeesOnlyItsTenant is the SaaS case: two tenants in the same schema, a query with
-// no WHERE tenant_id, through the store every module uses, with the application and the jobs roles.
+// TestQueryWithoutTenantFilterSeesOnlyItsTenant is the SaaS case: every tenant in the same tables, a query with no
+// WHERE tenant_id on every table and partition with tenant_id, through the store every module uses, with the
+// application and the jobs roles.
 func TestQueryWithoutTenantFilterSeesOnlyItsTenant(t *testing.T) {
 	ctx := context.Background()
-	first := seedTenant(t, shared, tenantSchemaA)
-	second := seedTenant(t, shared, tenantSchemaA)
+	owner := seedTenant(t)
+	seedReadModel(t, owner)
+	intruder := seedTenant(t)
+	seedReadModel(t, intruder)
+	relations := listTenantRelations(t, connect(t, shared.adminURL), productSchema)
+	seeded := []string{"kura_catalog.ledgers", "kura_catalog.accounts", "kura_holders.holders", "kura_ledger.balances", "kura_ledger.transactions", "kura_ledger.entries", "kura_ledger.holds", "kura_ledger.outbox", "kura_read.balances"}
 	for role, databaseURL := range map[string]string{"app": shared.appURL, "jobs": shared.jobsURL} {
 		t.Run(role, func(t *testing.T) {
 			pool, err := pgxpool.New(ctx, databaseURL)
@@ -272,25 +279,27 @@ func TestQueryWithoutTenantFilterSeesOnlyItsTenant(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(pool.Close)
-			db := pgstore.NewDB(pool, pgstore.WithSchemaSuffixes("ledger", "catalog", "holders"))
-			for _, tenantID := range []string{first, second} {
+			db := pgstore.NewDB(pool, pgstore.WithSchema(productSchema, "ledger", "catalog", "holders"))
+			for _, tenantID := range []string{owner, intruder} {
 				id, err := ids.Parse(tenantID)
 				if err != nil {
 					t.Fatal(err)
 				}
-				scoped := tenancy.WithTenant(ctx, tenancy.Tenant{ID: id, Resources: tenancy.Resources{Schema: tenantSchemaA}})
-				err = db.InTx(scoped, func(ctx context.Context, tx pgx.Tx) error {
-					for _, table := range []string{"ledgers", "accounts", "balances", "transactions", "entries", "holds", "outbox"} {
-						rows, err := tx.Query(ctx, "SELECT DISTINCT tenant_id::text FROM "+table)
-						if err != nil {
-							return err
+				err = db.InTx(tenancy.WithTenant(ctx, tenancy.Tenant{ID: id}), func(ctx context.Context, tx pgx.Tx) error {
+					for _, relation := range relations {
+						rows, queryErr := tx.Query(ctx, "SELECT DISTINCT tenant_id::text FROM "+relation)
+						if queryErr != nil {
+							return queryErr
 						}
-						seen, err := pgx.CollectRows(rows, pgx.RowTo[string])
-						if err != nil {
-							return err
+						seen, collectErr := pgx.CollectRows(rows, pgx.RowTo[string])
+						if collectErr != nil {
+							return collectErr
 						}
-						if !slices.Equal(seen, []string{tenantID}) {
-							t.Errorf("%s as %s: tenants %v", table, tenantID, seen)
+						if slices.ContainsFunc(seen, func(other string) bool { return other != tenantID }) {
+							t.Errorf("%s as %s: tenants %v", relation, tenantID, seen)
+						}
+						if slices.Contains(seeded, relation) && !slices.Equal(seen, []string{tenantID}) {
+							t.Errorf("%s as %s: tenants %v, want its own rows", relation, tenantID, seen)
 						}
 					}
 					return nil
@@ -303,12 +312,70 @@ func TestQueryWithoutTenantFilterSeesOnlyItsTenant(t *testing.T) {
 	}
 }
 
+func assertNothingVisibleOrWritable(t *testing.T, tx pgx.Tx, relations []string, tenantID string) {
+	t.Helper()
+	for _, relation := range relations {
+		if n := countRows(t, tx, relation); n != 0 {
+			t.Errorf("%d rows of %s visible without tenant", n, relation)
+		}
+	}
+	_, err := tx.Exec(context.Background(), "INSERT INTO ledgers (id, tenant_id, name) VALUES ($1, $2, 'x')", ids.NewV7().String(), tenantID)
+	assertDenied(t, err)
+}
+
+func TestNothingIsVisibleOrWritableWithoutTenant(t *testing.T) {
+	tenantID := seedTenant(t)
+	seedReadModel(t, tenantID)
+	relations := listRelations(t, connect(t, shared.adminURL), productSchema)
+	assertNothingVisibleOrWritable(t, beginScoped(t, connect(t, shared.appURL), productSchema, ""), relations, tenantID)
+}
+
+func TestReusedConnectionStaysClosedWithoutTenant(t *testing.T) {
+	ctx := context.Background()
+	tenantID := seedTenant(t)
+	relations := listRelations(t, connect(t, shared.adminURL), productSchema)
+	conn := connect(t, shared.appURL)
+	first := beginScoped(t, conn, productSchema, tenantID)
+	if countRows(t, first, "ledgers") == 0 {
+		t.Fatal("the scoped transaction sees no ledger of its tenant")
+	}
+	if err := first.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, relation := range relations {
+		var n int
+		if err := conn.QueryRow(ctx, "SELECT count(*) FROM "+relation).Scan(&n); err != nil || n != 0 {
+			t.Errorf("%s after the scoped transaction ended: %d rows, err %v", relation, n, err)
+		}
+	}
+	assertNothingVisibleOrWritable(t, beginScoped(t, conn, productSchema, ""), relations, tenantID)
+}
+
 func TestJobsRoleSeesNothingWithoutTenant(t *testing.T) {
-	seedTenant(t, shared, tenantSchemaA)
-	tx := beginScoped(t, connect(t, shared.jobsURL), tenantSchemaA, "")
-	for _, relation := range listRelations(t, connect(t, shared.adminURL), tenantSchemaA) {
+	seedTenant(t)
+	tx := beginScoped(t, connect(t, shared.jobsURL), productSchema, "")
+	for _, relation := range listRelations(t, connect(t, shared.adminURL), productSchema) {
 		if n := countRows(t, tx, relation); n != 0 {
 			t.Errorf("jobs role sees %d rows of %s without tenant", n, relation)
 		}
+	}
+}
+
+func TestEveryTableWithTenantForcesTheFailClosedPolicy(t *testing.T) {
+	conn := connect(t, shared.adminURL)
+	relations := listTenantRelations(t, conn, productSchema)
+	if len(relations) == 0 {
+		t.Fatal("no table with tenant_id")
+	}
+	wrong := queryStrings(t, conn, `
+		SELECT c.oid::regclass::text FROM pg_class c
+		WHERE c.oid::regclass::text = ANY($1)
+		  AND NOT (c.relrowsecurity AND c.relforcerowsecurity
+		           AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid)
+		           AND NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid
+		                           AND (pg_get_expr(p.polqual, p.polrelid) IS DISTINCT FROM $2
+		                                OR pg_get_expr(p.polwithcheck, p.polrelid) IS DISTINCT FROM $2)))`, relations, scopedPolicy)
+	if len(wrong) != 0 {
+		t.Errorf("tables with tenant_id without FORCE ROW LEVEL SECURITY and the NULLIF policy: %v", wrong)
 	}
 }

@@ -33,7 +33,7 @@ func NewMetricRecorder(provider metric.MeterProvider) (*MetricRecorder, error) {
 		return nil, err
 	}
 	defaultRows, err := meter.Int64Gauge(defaultRowsMetricName,
-		metric.WithDescription("Rows of the configured tenants in the DEFAULT partition; any row blocks creating the partition of its month."))
+		metric.WithDescription("Rows of every tenant in the DEFAULT partition, as of its last ANALYZE; any row blocks creating the partition of its month."))
 	if err != nil {
 		return nil, err
 	}
