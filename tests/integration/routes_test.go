@@ -12,7 +12,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
@@ -24,10 +25,15 @@ import (
 
 type routeAPI struct {
 	*catalogAPI
-	ledger ledgerrest.Ledger
+	ledger apitypes.Ledger
 }
 
 func newRouteAPI(t *testing.T) *routeAPI {
+	t.Helper()
+	return newRouteAPIWithLicense(t, activeLicense{})
+}
+
+func newRouteAPIWithLicense(t *testing.T, gate httpkit.LicenseGate) *routeAPI {
 	t.Helper()
 	api := newCatalogAPI(t)
 	pool, err := pgxpool.New(context.Background(), shared.appURL)
@@ -37,25 +43,25 @@ func newRouteAPI(t *testing.T) *routeAPI {
 	t.Cleanup(pool.Close)
 	db := postgres.NewDB(pool, postgres.WithSchemaSuffixes("ledger", "catalog"))
 	logger := slog.New(slog.DiscardHandler)
-	api.router = httpkit.NewRouter(logger, newAuthentication(t, sharedTenants.Resolver, logger), &bootstrap.APIServer{
-		CatalogRoutes:     bootstrap.NewCatalogRoutes(db, logger),
-		TransactionRoutes: bootstrap.NewTransactionRoutes(db, logger),
-	})
+	api.router = newRouter(t, sharedTenants.Resolver,
+		bootstrap.NewCatalogRoutes(db, gate, logger),
+		bootstrap.NewTransactionRoutes(db, logger),
+	)
 	api.ensureAsset("BRL")
 	return &routeAPI{catalogAPI: api, ledger: api.createLedger("routes-" + ids.NewV7().String())}
 }
 
-func (a *routeAPI) openAccount(allowOverdraft bool) ledgerrest.Id {
+func (a *routeAPI) openAccount(allowOverdraft bool) apitypes.Id {
 	a.t.Helper()
 	alias := "@" + ids.NewV7().String()
-	return a.createAccount(ledgerrest.CreateAccountRequest{LedgerId: a.ledger.Id, Alias: alias, Name: alias, AllowOverdraft: &allowOverdraft}).Id
+	return a.createAccount(apitypes.CreateAccountRequest{LedgerId: a.ledger.Id, Alias: alias, Name: alias, AllowOverdraft: &allowOverdraft}).Id
 }
 
 func (a *routeAPI) routesPath(suffix string) string {
 	return "/kura/v1/ledgers/" + a.ledger.Id.String() + "/routes" + suffix
 }
 
-func (a *routeAPI) postTransaction(key string, body ledgerrest.CreateTransactionRequest) catalogResponse {
+func (a *routeAPI) postTransaction(key string, body apitypes.CreateTransactionRequest) catalogResponse {
 	a.t.Helper()
 	raw, err := json.Marshal(body)
 	if err != nil {
@@ -82,49 +88,49 @@ func ptr[T any](value T) *T {
 	return &value
 }
 
-func paramLeg(name string, direction ledgerrest.Direction, amount ledgerrest.RouteAmount) ledgerrest.RouteLeg {
-	return ledgerrest.RouteLeg{Name: name, AccountParam: &name, Direction: direction, Asset: "BRL", Amount: amount}
+func paramLeg(name string, direction apitypes.Direction, amount apitypes.RouteAmount) apitypes.RouteLeg {
+	return apitypes.RouteLeg{Name: name, AccountParam: &name, Direction: direction, Asset: "BRL", Amount: amount}
 }
 
-func fixedLeg(name string, account ledgerrest.Id, amount ledgerrest.RouteAmount) ledgerrest.RouteLeg {
-	return ledgerrest.RouteLeg{Name: name, AccountId: &account, Direction: "credit", Asset: "BRL", Amount: amount}
+func fixedLeg(name string, account apitypes.Id, amount apitypes.RouteAmount) apitypes.RouteLeg {
+	return apitypes.RouteLeg{Name: name, AccountId: &account, Direction: "credit", Asset: "BRL", Amount: amount}
 }
 
-var callAmount = ledgerrest.RouteAmount{Source: ledgerrest.RouteAmountSourceAmount}
+var callAmount = apitypes.RouteAmount{Source: apitypes.RouteAmountSourceAmount}
 
-func shareOf(basisPoints int32) ledgerrest.RouteAmount {
-	return ledgerrest.RouteAmount{Source: ledgerrest.RouteAmountSourceShare, BasisPoints: &basisPoints}
+func shareOf(basisPoints int32) apitypes.RouteAmount {
+	return apitypes.RouteAmount{Source: apitypes.RouteAmountSourceShare, BasisPoints: &basisPoints}
 }
 
-func fixedAmount(value string) ledgerrest.RouteAmount {
-	return ledgerrest.RouteAmount{Source: ledgerrest.RouteAmountSourceFixed, Value: &value}
+func fixedAmount(value string) apitypes.RouteAmount {
+	return apitypes.RouteAmount{Source: apitypes.RouteAmountSourceFixed, Value: &value}
 }
 
 func TestRoutesAreVersionedDeactivatedAndPublished(t *testing.T) {
 	api := newRouteAPI(t)
 	bank := api.openAccount(false)
-	legs := []ledgerrest.RouteLeg{paramLeg("payer", "debit", callAmount), fixedLeg("bank", bank, callAmount)}
+	legs := []apitypes.RouteLeg{paramLeg("payer", "debit", callAmount), fixedLeg("bank", bank, callAmount)}
 
-	var created ledgerrest.Route
-	api.expect(api.send(http.MethodPost, api.routesPath(""), ledgerrest.CreateRouteRequest{Code: "pix.out", Legs: legs}), http.StatusCreated, &created)
-	if created.Version != 1 || created.Status != ledgerrest.RouteStatusActive || len(created.Legs) != 2 || *created.Legs[0].BalanceKey != "default" {
+	var created apitypes.Route
+	api.expect(api.send(http.MethodPost, api.routesPath(""), apitypes.CreateRouteRequest{Code: "pix.out", Legs: legs}), http.StatusCreated, &created)
+	if created.Version != 1 || created.Status != apitypes.RouteStatusActive || len(created.Legs) != 2 || *created.Legs[0].BalanceKey != "default" {
 		t.Fatalf("created = %+v", created)
 	}
-	api.expectProblem(api.send(http.MethodPost, api.routesPath(""), ledgerrest.CreateRouteRequest{Code: "pix.out", Legs: legs}), http.StatusConflict, errs.Conflict)
+	api.expectProblem(api.send(http.MethodPost, api.routesPath(""), apitypes.CreateRouteRequest{Code: "pix.out", Legs: legs}), http.StatusConflict, errs.Conflict)
 
 	description := "second"
-	var updated ledgerrest.Route
-	api.expect(api.send(http.MethodPut, api.routesPath("/pix.out"), ledgerrest.UpdateRouteRequest{Description: &description, Legs: legs}), http.StatusOK, &updated)
+	var updated apitypes.Route
+	api.expect(api.send(http.MethodPut, api.routesPath("/pix.out"), apitypes.UpdateRouteRequest{Description: &description, Legs: legs}), http.StatusOK, &updated)
 	if updated.Version != 2 || updated.Id == created.Id || *updated.Description != "second" {
 		t.Fatalf("updated = %+v", updated)
 	}
 
 	api.assertRouteVersions()
 
-	var inactive, again ledgerrest.Route
+	var inactive, again apitypes.Route
 	api.expect(api.send(http.MethodDelete, api.routesPath("/pix.out"), nil), http.StatusOK, &inactive)
 	api.expect(api.send(http.MethodDelete, api.routesPath("/pix.out"), nil), http.StatusOK, &again)
-	if inactive.Version != 3 || inactive.Status != ledgerrest.RouteStatusInactive || again.Id != inactive.Id {
+	if inactive.Version != 3 || inactive.Status != apitypes.RouteStatusInactive || again.Id != inactive.Id {
 		t.Fatalf("inactive = %+v, again = %+v", inactive, again)
 	}
 
@@ -133,7 +139,7 @@ func TestRoutesAreVersionedDeactivatedAndPublished(t *testing.T) {
 
 func (a *routeAPI) assertRouteVersions() {
 	a.t.Helper()
-	var latest, first ledgerrest.Route
+	var latest, first apitypes.Route
 	a.expect(a.send(http.MethodGet, a.routesPath("/pix.out"), nil), http.StatusOK, &latest)
 	a.expect(a.send(http.MethodGet, a.routesPath("/pix.out/versions/1"), nil), http.StatusOK, &first)
 	if latest.Version != 2 || first.Version != 1 || first.Description != nil {
@@ -158,13 +164,13 @@ func (a *routeAPI) assertRouteEvents(code string, wantTypes ...string) {
 
 func TestRoutesAreListedAtTheirLatestVersion(t *testing.T) {
 	api := newRouteAPI(t)
-	legs := []ledgerrest.RouteLeg{paramLeg("payer", "debit", callAmount), paramLeg("payee", "credit", callAmount)}
+	legs := []apitypes.RouteLeg{paramLeg("payer", "debit", callAmount), paramLeg("payee", "credit", callAmount)}
 	for _, code := range []string{"b.route", "a.route", "c.route"} {
-		api.expect(api.send(http.MethodPost, api.routesPath(""), ledgerrest.CreateRouteRequest{Code: code, Legs: legs}), http.StatusCreated, nil)
+		api.expect(api.send(http.MethodPost, api.routesPath(""), apitypes.CreateRouteRequest{Code: code, Legs: legs}), http.StatusCreated, nil)
 	}
-	api.expect(api.send(http.MethodPut, api.routesPath("/b.route"), ledgerrest.UpdateRouteRequest{Legs: legs}), http.StatusOK, nil)
+	api.expect(api.send(http.MethodPut, api.routesPath("/b.route"), apitypes.UpdateRouteRequest{Legs: legs}), http.StatusOK, nil)
 
-	var first, second ledgerrest.RouteList
+	var first, second apitypes.RouteList
 	api.expect(api.send(http.MethodGet, api.routesPath("?limit=2"), nil), http.StatusOK, &first)
 	if len(first.Data) != 2 || first.Data[0].Code != "a.route" || first.Data[1].Code != "b.route" || first.Data[1].Version != 2 || !first.Page.HasMore {
 		t.Fatalf("first page = %+v", first)
@@ -178,7 +184,7 @@ func TestRoutesAreListedAtTheirLatestVersion(t *testing.T) {
 func TestRoutesRefuseInvalidTemplates(t *testing.T) {
 	api := newRouteAPI(t)
 	bank := api.openAccount(false)
-	unknownAccount := ledgerrest.Id(ids.NewV7())
+	unknownAccount := apitypes.Id(ids.NewV7())
 	api.ensureAsset("PTS")
 	usd := paramLeg("payee", "credit", callAmount)
 	usd.Asset = "ZZZ"
@@ -187,17 +193,17 @@ func TestRoutesRefuseInvalidTemplates(t *testing.T) {
 	cases := []struct {
 		name   string
 		path   string
-		legs   []ledgerrest.RouteLeg
+		legs   []apitypes.RouteLeg
 		status int
 		code   errs.Definition
 	}{
-		{"unbalanced shares", api.routesPath(""), []ledgerrest.RouteLeg{paramLeg("payer", "debit", callAmount), paramLeg("payee", "credit", shareOf(9000))}, http.StatusUnprocessableEntity, catalogapi.ErrUnbalancedRoute},
-		{"unbalanced fixed", api.routesPath(""), []ledgerrest.RouteLeg{paramLeg("payer", "debit", fixedAmount("10")), fixedLeg("bank", bank, fixedAmount("11"))}, http.StatusUnprocessableEntity, catalogapi.ErrUnbalancedRoute},
-		{"balanced only across assets", api.routesPath(""), []ledgerrest.RouteLeg{paramLeg("payer", "debit", callAmount), points}, http.StatusUnprocessableEntity, catalogapi.ErrUnbalancedRoute},
-		{"unknown account", api.routesPath(""), []ledgerrest.RouteLeg{paramLeg("payer", "debit", callAmount), fixedLeg("bank", unknownAccount, callAmount)}, http.StatusUnprocessableEntity, catalogapi.ErrUnknownAccount},
-		{"unknown asset", api.routesPath(""), []ledgerrest.RouteLeg{func() ledgerrest.RouteLeg { l := paramLeg("payer", "debit", callAmount); l.Asset = "ZZZ"; return l }(), usd}, http.StatusUnprocessableEntity, catalogapi.ErrUnknownAsset},
-		{"unknown ledger", "/kura/v1/ledgers/" + ids.NewV7().String() + "/routes", []ledgerrest.RouteLeg{paramLeg("payer", "debit", callAmount), paramLeg("payee", "credit", callAmount)}, http.StatusUnprocessableEntity, catalogapi.ErrUnknownLedger},
-		{"account and parameter", api.routesPath(""), []ledgerrest.RouteLeg{paramLeg("payer", "debit", callAmount), func() ledgerrest.RouteLeg {
+		{"unbalanced shares", api.routesPath(""), []apitypes.RouteLeg{paramLeg("payer", "debit", callAmount), paramLeg("payee", "credit", shareOf(9000))}, http.StatusUnprocessableEntity, catalogapi.ErrUnbalancedRoute},
+		{"unbalanced fixed", api.routesPath(""), []apitypes.RouteLeg{paramLeg("payer", "debit", fixedAmount("10")), fixedLeg("bank", bank, fixedAmount("11"))}, http.StatusUnprocessableEntity, catalogapi.ErrUnbalancedRoute},
+		{"balanced only across assets", api.routesPath(""), []apitypes.RouteLeg{paramLeg("payer", "debit", callAmount), points}, http.StatusUnprocessableEntity, catalogapi.ErrUnbalancedRoute},
+		{"unknown account", api.routesPath(""), []apitypes.RouteLeg{paramLeg("payer", "debit", callAmount), fixedLeg("bank", unknownAccount, callAmount)}, http.StatusUnprocessableEntity, catalogapi.ErrUnknownAccount},
+		{"unknown asset", api.routesPath(""), []apitypes.RouteLeg{func() apitypes.RouteLeg { l := paramLeg("payer", "debit", callAmount); l.Asset = "ZZZ"; return l }(), usd}, http.StatusUnprocessableEntity, catalogapi.ErrUnknownAsset},
+		{"unknown ledger", "/kura/v1/ledgers/" + ids.NewV7().String() + "/routes", []apitypes.RouteLeg{paramLeg("payer", "debit", callAmount), paramLeg("payee", "credit", callAmount)}, http.StatusUnprocessableEntity, catalogapi.ErrUnknownLedger},
+		{"account and parameter", api.routesPath(""), []apitypes.RouteLeg{paramLeg("payer", "debit", callAmount), func() apitypes.RouteLeg {
 			l := fixedLeg("bank", bank, callAmount)
 			p := "bank"
 			l.AccountParam = &p
@@ -206,10 +212,10 @@ func TestRoutesRefuseInvalidTemplates(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(_ *testing.T) {
-			api.expectProblem(api.send(http.MethodPost, tc.path, ledgerrest.CreateRouteRequest{Code: "bad.route", Legs: tc.legs}), tc.status, tc.code)
+			api.expectProblem(api.send(http.MethodPost, tc.path, apitypes.CreateRouteRequest{Code: "bad.route", Legs: tc.legs}), tc.status, tc.code)
 		})
 	}
-	api.expectProblem(api.send(http.MethodPut, api.routesPath("/missing"), ledgerrest.UpdateRouteRequest{Legs: []ledgerrest.RouteLeg{paramLeg("payer", "debit", callAmount), paramLeg("payee", "credit", callAmount)}}), http.StatusNotFound, errs.NotFound)
+	api.expectProblem(api.send(http.MethodPut, api.routesPath("/missing"), apitypes.UpdateRouteRequest{Legs: []apitypes.RouteLeg{paramLeg("payer", "debit", callAmount), paramLeg("payee", "credit", callAmount)}}), http.StatusNotFound, errs.NotFound)
 	api.expectProblem(api.send(http.MethodDelete, api.routesPath("/missing"), nil), http.StatusNotFound, errs.NotFound)
 	api.expectProblem(api.send(http.MethodGet, api.routesPath("/Bad%20Code"), nil), http.StatusBadRequest, errs.ValidationFailed)
 }
@@ -217,7 +223,7 @@ func TestRoutesRefuseInvalidTemplates(t *testing.T) {
 func TestPostingByRouteEqualsTheManualPosting(t *testing.T) {
 	api := newRouteAPI(t)
 	fee := api.openAccount(false)
-	legs := []ledgerrest.RouteLeg{
+	legs := []apitypes.RouteLeg{
 		paramLeg("payer", "debit", callAmount),
 		paramLeg("merchant", "credit", shareOf(9750)),
 		fixedLeg("fee", fee, shareOf(250)),
@@ -225,30 +231,30 @@ func TestPostingByRouteEqualsTheManualPosting(t *testing.T) {
 		paramLeg("merchant_fixed", "credit", fixedAmount("30")),
 	}
 	legs[3].AccountParam, legs[4].AccountParam = ptr("payer"), ptr("merchant")
-	api.expect(api.send(http.MethodPost, api.routesPath(""), ledgerrest.CreateRouteRequest{Code: "card.sale", Legs: legs}), http.StatusCreated, nil)
+	api.expect(api.send(http.MethodPost, api.routesPath(""), apitypes.CreateRouteRequest{Code: "card.sale", Legs: legs}), http.StatusCreated, nil)
 
 	payerA, merchantA := api.openAccount(true), api.openAccount(false)
 	payerB, merchantB := api.openAccount(true), api.openAccount(false)
 	amount := "12345"
-	var byRoute ledgerrest.Transaction
-	api.expect(api.postTransaction(ids.NewV7().String(), ledgerrest.CreateTransactionRequest{
+	var byRoute apitypes.Transaction
+	api.expect(api.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{
 		LedgerId: api.ledger.Id, RouteCode: ptr("card.sale"), Amount: &amount,
-		Accounts: &map[string]ledgerrest.Id{"payer": payerA, "merchant": merchantA},
+		Accounts: &apitypes.AccountsByParam{"payer": payerA, "merchant": merchantA},
 	}), http.StatusCreated, &byRoute)
-	manualLegs := []ledgerrest.Leg{
+	manualLegs := []apitypes.Leg{
 		{AccountId: payerB, Direction: "debit", Amount: "12345", Asset: "BRL"},
 		{AccountId: merchantB, Direction: "credit", Amount: "12036", Asset: "BRL"},
 		{AccountId: fee, Direction: "credit", Amount: "309", Asset: "BRL"},
 		{AccountId: payerB, Direction: "debit", Amount: "30", Asset: "BRL"},
 		{AccountId: merchantB, Direction: "credit", Amount: "30", Asset: "BRL"},
 	}
-	var manual ledgerrest.Transaction
-	api.expect(api.postTransaction(ids.NewV7().String(), ledgerrest.CreateTransactionRequest{LedgerId: api.ledger.Id, Legs: &manualLegs}), http.StatusCreated, &manual)
+	var manual apitypes.Transaction
+	api.expect(api.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerId: api.ledger.Id, Legs: &manualLegs}), http.StatusCreated, &manual)
 
 	if byRoute.RouteCode == nil || *byRoute.RouteCode != "card.sale" || byRoute.RouteVersion == nil || *byRoute.RouteVersion != 1 || manual.RouteVersion != nil {
 		t.Fatalf("route fields: %v %v", byRoute.RouteCode, byRoute.RouteVersion)
 	}
-	compareTwinEntries(t, byRoute, manual, map[ledgerrest.Id]ledgerrest.Id{payerA: payerB, merchantA: merchantB, fee: fee}, fee)
+	compareTwinEntries(t, byRoute, manual, map[apitypes.Id]apitypes.Id{payerA: payerB, merchantA: merchantB, fee: fee}, fee)
 	var stored int64
 	api.queryTenant(&stored, `SELECT route_version FROM transactions WHERE id = $1`, byRoute.Id)
 	if stored != 1 {
@@ -256,7 +262,7 @@ func TestPostingByRouteEqualsTheManualPosting(t *testing.T) {
 	}
 }
 
-func compareTwinEntries(t *testing.T, byRoute, manual ledgerrest.Transaction, twin map[ledgerrest.Id]ledgerrest.Id, shared ledgerrest.Id) {
+func compareTwinEntries(t *testing.T, byRoute, manual apitypes.Transaction, twin map[apitypes.Id]apitypes.Id, shared apitypes.Id) {
 	t.Helper()
 	if len(byRoute.Entries) != len(manual.Entries) {
 		t.Fatalf("entries %d vs %d", len(byRoute.Entries), len(manual.Entries))
@@ -275,23 +281,23 @@ func TestPostingByRouteFollowsVersionsAndRefusals(t *testing.T) {
 	api := newRouteAPI(t)
 	oldBank, newBank := api.openAccount(false), api.openAccount(false)
 	payer := api.openAccount(true)
-	api.expect(api.send(http.MethodPost, api.routesPath(""), ledgerrest.CreateRouteRequest{Code: "pix.out", Legs: []ledgerrest.RouteLeg{paramLeg("payer", "debit", callAmount), fixedLeg("bank", oldBank, callAmount)}}), http.StatusCreated, nil)
-	api.expect(api.send(http.MethodPut, api.routesPath("/pix.out"), ledgerrest.UpdateRouteRequest{Legs: []ledgerrest.RouteLeg{paramLeg("payer", "debit", callAmount), fixedLeg("bank", newBank, callAmount)}}), http.StatusOK, nil)
+	api.expect(api.send(http.MethodPost, api.routesPath(""), apitypes.CreateRouteRequest{Code: "pix.out", Legs: []apitypes.RouteLeg{paramLeg("payer", "debit", callAmount), fixedLeg("bank", oldBank, callAmount)}}), http.StatusCreated, nil)
+	api.expect(api.send(http.MethodPut, api.routesPath("/pix.out"), apitypes.UpdateRouteRequest{Legs: []apitypes.RouteLeg{paramLeg("payer", "debit", callAmount), fixedLeg("bank", newBank, callAmount)}}), http.StatusOK, nil)
 
-	call := func(version *int64, accounts map[string]ledgerrest.Id, code string) catalogResponse {
+	call := func(version *int64, accounts apitypes.AccountsByParam, code string) catalogResponse {
 		amount := "100"
-		return api.postTransaction(ids.NewV7().String(), ledgerrest.CreateTransactionRequest{LedgerId: api.ledger.Id, RouteCode: &code, RouteVersion: version, Amount: &amount, Accounts: &accounts})
+		return api.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerId: api.ledger.Id, RouteCode: &code, RouteVersion: version, Amount: &amount, Accounts: &accounts})
 	}
-	payerOnly := map[string]ledgerrest.Id{"payer": payer}
-	var latest, pinned ledgerrest.Transaction
+	payerOnly := apitypes.AccountsByParam{"payer": payer}
+	var latest, pinned apitypes.Transaction
 	api.expect(call(nil, payerOnly, "pix.out"), http.StatusCreated, &latest)
 	api.expect(call(ptr(int64(1)), payerOnly, "pix.out"), http.StatusCreated, &pinned)
 	if *latest.RouteVersion != 2 || latest.Entries[1].AccountId != newBank || *pinned.RouteVersion != 1 || pinned.Entries[1].AccountId != oldBank {
 		t.Fatalf("latest v%d %s, pinned v%d %s", *latest.RouteVersion, latest.Entries[1].AccountId, *pinned.RouteVersion, pinned.Entries[1].AccountId)
 	}
 
-	api.expectProblem(call(nil, map[string]ledgerrest.Id{}, "pix.out"), http.StatusUnprocessableEntity, catalogapi.ErrRouteMismatch)
-	api.expectProblem(call(nil, map[string]ledgerrest.Id{"payer": payer, "other": payer}, "pix.out"), http.StatusUnprocessableEntity, catalogapi.ErrRouteMismatch)
+	api.expectProblem(call(nil, apitypes.AccountsByParam{}, "pix.out"), http.StatusUnprocessableEntity, catalogapi.ErrRouteMismatch)
+	api.expectProblem(call(nil, apitypes.AccountsByParam{"payer": payer, "other": payer}, "pix.out"), http.StatusUnprocessableEntity, catalogapi.ErrRouteMismatch)
 	api.expectProblem(call(nil, payerOnly, "missing"), http.StatusUnprocessableEntity, catalogapi.ErrUnknownRoute)
 	api.expectProblem(call(ptr(int64(7)), payerOnly, "pix.out"), http.StatusUnprocessableEntity, catalogapi.ErrUnknownRoute)
 	api.expect(api.send(http.MethodDelete, api.routesPath("/pix.out"), nil), http.StatusOK, nil)

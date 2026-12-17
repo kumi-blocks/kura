@@ -1,81 +1,47 @@
 package httpapi
 
 import (
-	"net/http"
+	"context"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
-
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/kura/internal/holders/command"
 	"github.com/kumi-blocks/kura/internal/holders/contract"
 	"github.com/kumi-blocks/kura/internal/holders/domain"
 	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
-func (h *HolderRoutes) createHolder(w http.ResponseWriter, r *http.Request) error {
-	if err := httpkit.CheckIdempotencyKey(r); err != nil {
-		return err
+func (h *HolderRoutes) createHolder(ctx context.Context, in *createHolderInput) (*holderOutput, error) {
+	document, err := domain.ParseDocument(string(in.Body.Document), domain.HolderType(in.Body.Type))
+	if err != nil {
+		var problems httpkit.FieldErrors
+		problems.Add("body.document", err.Error())
+		return nil, problems.ToError()
 	}
-	var body ledgerrest.CreateHolderRequest
-	if err := httpkit.DecodeBody(w, r, &body, "document", "type", "name"); err != nil {
-		return err
-	}
-	var problems httpkit.FieldErrors
-	var document domain.Document
-	if body.Type.Valid() {
-		parsed, err := domain.ParseDocument(body.Document, domain.HolderType(body.Type))
-		if err != nil {
-			problems.Add("document", err.Error())
-		}
-		document = parsed
-	} else {
-		problems.Add("type", "must be individual or company")
-	}
-	problems.CheckLength("name", body.Name, 1, maxNameLength)
-	problems.CheckMetadata(body.Metadata)
-	if err := problems.ToError(); err != nil {
-		return err
-	}
-	holder, err := h.useCases.CreateHolder.Execute(r.Context(), command.CreateHolderInput{
-		Document: document, Type: domain.HolderType(body.Type), Name: body.Name, Metadata: httpkit.ReadMetadata(body.Metadata),
+	holder, err := h.useCases.CreateHolder.Execute(ctx, command.CreateHolderInput{
+		Document: document, Type: domain.HolderType(in.Body.Type), Name: in.Body.Name, Metadata: readMetadata(in.Body.Metadata),
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return h.respond(r.Context(), w, http.StatusCreated, contract.ToHolder(holder))
+	return &holderOutput{Body: contract.ToHolder(holder)}, nil
 }
 
-func (h *HolderRoutes) updateHolder(w http.ResponseWriter, r *http.Request) error {
-	id, err := httpkit.ReadPathID(r, "holder_id")
-	if err != nil {
-		return err
-	}
-	if err = httpkit.CheckIdempotencyKey(r); err != nil {
-		return err
-	}
-	var body ledgerrest.UpdateHolderRequest
-	if err = httpkit.DecodeBody(w, r, &body); err != nil {
-		return err
-	}
-	var problems httpkit.FieldErrors
-	if body.Name == nil && body.Status == nil && body.Metadata == nil {
-		problems.Add("", "at least one of name, status or metadata is required")
-	}
-	problems.CheckOptionalLength("name", body.Name, 1, maxNameLength)
-	if body.Status != nil && !body.Status.Valid() {
-		problems.Add("status", "must be active or inactive")
-	}
-	problems.CheckMetadata(body.Metadata)
-	if err = problems.ToError(); err != nil {
-		return err
-	}
-	changes := domain.HolderChanges{Name: body.Name, Metadata: httpkit.ReadMetadata(body.Metadata)}
-	if body.Status != nil {
-		status := domain.HolderStatus(*body.Status)
+func (h *HolderRoutes) updateHolder(ctx context.Context, in *updateHolderInput) (*holderOutput, error) {
+	changes := domain.HolderChanges{Name: in.Body.Name, Metadata: readMetadata(in.Body.Metadata)}
+	if in.Body.Status != nil {
+		status := domain.HolderStatus(*in.Body.Status)
 		changes.Status = &status
 	}
-	holder, err := h.useCases.UpdateHolder.Execute(r.Context(), command.UpdateHolderInput{HolderID: id, Changes: changes})
+	holder, err := h.useCases.UpdateHolder.Execute(ctx, command.UpdateHolderInput{HolderID: in.HolderID, Changes: changes})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return h.respond(r.Context(), w, http.StatusOK, contract.ToHolder(holder))
+	return &holderOutput{Body: contract.ToHolder(holder)}, nil
+}
+
+func readMetadata(metadata *apitypes.Metadata) map[string]string {
+	if metadata == nil {
+		return nil
+	}
+	return *metadata
 }

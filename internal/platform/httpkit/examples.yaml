@@ -1,0 +1,1273 @@
+createLedger:
+  request:
+    main:
+      value:
+        name: Main ledger
+  responses:
+    '201':
+      main:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          name: Main ledger
+          version: 1
+          created_at: '2026-12-13T18:55:54.079Z'
+listLedgers:
+  responses:
+    '200':
+      page:
+        value:
+          data:
+          - id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+            name: Main ledger
+            version: 1
+            created_at: '2026-12-13T18:55:54.079Z'
+          page:
+            has_more: false
+getLedger:
+  responses:
+    '200':
+      main:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          name: Main ledger
+          version: 1
+          created_at: '2026-12-13T18:55:54.079Z'
+createRoute:
+  request:
+    pix_out:
+      value:
+        code: pix.out
+        description: Pix sent by a customer
+        legs:
+        - name: payer
+          account_param: payer
+          direction: debit
+          asset: BRL
+          amount:
+            source: amount
+        - name: settlement
+          account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+          direction: credit
+          asset: BRL
+          amount:
+            source: amount
+    cashback:
+      value:
+        code: cashback.credit
+        legs:
+        - name: funding
+          account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d06
+          direction: debit
+          asset: PTS
+          amount:
+            source: amount
+        - name: customer
+          account_param: customer
+          direction: credit
+          asset: PTS
+          amount:
+            source: share
+            basis_points: 9000
+        - name: partner
+          account_param: partner
+          direction: credit
+          asset: PTS
+          amount:
+            source: share
+            basis_points: 1000
+  responses:
+    '201':
+      pix_out:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0c
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          code: pix.out
+          version: 1
+          status: active
+          description: Pix sent by a customer
+          legs:
+          - name: payer
+            account_param: payer
+            direction: debit
+            asset: BRL
+            balance_key: default
+            amount:
+              source: amount
+          - name: settlement
+            account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+            direction: credit
+            asset: BRL
+            balance_key: default
+            amount:
+              source: amount
+          created_at: '2026-12-14T09:00:00.000Z'
+listRoutes:
+  responses:
+    '200':
+      empty:
+        value:
+          data: []
+          page:
+            has_more: false
+getRoute:
+  responses:
+    '200':
+      pix_out:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0c
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          code: pix.out
+          version: 1
+          status: active
+          description: Pix sent by a customer
+          legs:
+          - name: payer
+            account_param: payer
+            direction: debit
+            asset: BRL
+            balance_key: default
+            amount:
+              source: amount
+          - name: settlement
+            account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+            direction: credit
+            asset: BRL
+            balance_key: default
+            amount:
+              source: amount
+          created_at: '2026-12-14T09:00:00.000Z'
+updateRoute:
+  request:
+    pix_out:
+      value:
+        description: Pix sent by a customer
+        legs:
+        - name: payer
+          account_param: payer
+          direction: debit
+          asset: BRL
+          amount:
+            source: amount
+        - name: settlement
+          account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+          direction: credit
+          asset: BRL
+          amount:
+            source: amount
+  responses:
+    '200':
+      pix_out:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0c
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          code: pix.out
+          version: 1
+          status: active
+          description: Pix sent by a customer
+          legs:
+          - name: payer
+            account_param: payer
+            direction: debit
+            asset: BRL
+            balance_key: default
+            amount:
+              source: amount
+          - name: settlement
+            account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+            direction: credit
+            asset: BRL
+            balance_key: default
+            amount:
+              source: amount
+          created_at: '2026-12-14T09:00:00.000Z'
+deactivateRoute:
+  responses:
+    '200':
+      inactive:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0d
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          code: pix.out
+          version: 2
+          status: inactive
+          legs:
+          - name: payer
+            account_param: payer
+            direction: debit
+            asset: BRL
+            balance_key: default
+            amount:
+              source: amount
+          - name: settlement
+            account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+            direction: credit
+            asset: BRL
+            balance_key: default
+            amount:
+              source: amount
+          created_at: '2026-12-14T10:00:00.000Z'
+getRouteVersion:
+  responses:
+    '200':
+      pix_out:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0c
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          code: pix.out
+          version: 1
+          status: active
+          description: Pix sent by a customer
+          legs:
+          - name: payer
+            account_param: payer
+            direction: debit
+            asset: BRL
+            balance_key: default
+            amount:
+              source: amount
+          - name: settlement
+            account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+            direction: credit
+            asset: BRL
+            balance_key: default
+            amount:
+              source: amount
+          created_at: '2026-12-14T09:00:00.000Z'
+getFeePackage:
+  responses:
+    '200':
+      pix_out:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d10
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          route_code: pix.out
+          version: 1
+          status: active
+          description: Pix fee
+          fees:
+          - name: pix_fee
+            asset: BRL
+            debit:
+              account_param: payer
+              balance_key: default
+            credit:
+              account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d08
+              balance_key: default
+            tiers:
+            - from_amount: '0'
+              fixed: '50'
+              basis_points: 0
+            - from_amount: '100000'
+              fixed: '0'
+              basis_points: 100
+            minimum: '100'
+            maximum: '1000'
+          exemptions:
+            account_ids: []
+            holder_ids: []
+            free_per_month: 3
+          created_at: '2026-12-14T11:00:00.000Z'
+putFeePackage:
+  request:
+    pix_out:
+      value:
+        description: Pix fee
+        fees:
+        - name: pix_fee
+          asset: BRL
+          debit:
+            account_param: payer
+          credit:
+            account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d08
+          tiers:
+          - from_amount: '0'
+            fixed: '50'
+          - from_amount: '100000'
+            basis_points: 100
+          minimum: '100'
+          maximum: '1000'
+        exemptions:
+          free_per_month: 3
+  responses:
+    '200':
+      pix_out:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d10
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          route_code: pix.out
+          version: 1
+          status: active
+          description: Pix fee
+          fees:
+          - name: pix_fee
+            asset: BRL
+            debit:
+              account_param: payer
+              balance_key: default
+            credit:
+              account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d08
+              balance_key: default
+            tiers:
+            - from_amount: '0'
+              fixed: '50'
+              basis_points: 0
+            - from_amount: '100000'
+              fixed: '0'
+              basis_points: 100
+            minimum: '100'
+            maximum: '1000'
+          exemptions:
+            account_ids: []
+            holder_ids: []
+            free_per_month: 3
+          created_at: '2026-12-14T11:00:00.000Z'
+    '201':
+      pix_out:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d10
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          route_code: pix.out
+          version: 1
+          status: active
+          description: Pix fee
+          fees:
+          - name: pix_fee
+            asset: BRL
+            debit:
+              account_param: payer
+              balance_key: default
+            credit:
+              account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d08
+              balance_key: default
+            tiers:
+            - from_amount: '0'
+              fixed: '50'
+              basis_points: 0
+            - from_amount: '100000'
+              fixed: '0'
+              basis_points: 100
+            minimum: '100'
+            maximum: '1000'
+          exemptions:
+            account_ids: []
+            holder_ids: []
+            free_per_month: 3
+          created_at: '2026-12-14T11:00:00.000Z'
+deactivateFeePackage:
+  responses:
+    '200':
+      pix_out:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d10
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          route_code: pix.out
+          version: 1
+          status: active
+          description: Pix fee
+          fees:
+          - name: pix_fee
+            asset: BRL
+            debit:
+              account_param: payer
+              balance_key: default
+            credit:
+              account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d08
+              balance_key: default
+            tiers:
+            - from_amount: '0'
+              fixed: '50'
+              basis_points: 0
+            - from_amount: '100000'
+              fixed: '0'
+              basis_points: 100
+            minimum: '100'
+            maximum: '1000'
+          exemptions:
+            account_ids: []
+            holder_ids: []
+            free_per_month: 3
+          created_at: '2026-12-14T11:00:00.000Z'
+getFeePackageVersion:
+  responses:
+    '200':
+      pix_out:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d10
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          route_code: pix.out
+          version: 1
+          status: active
+          description: Pix fee
+          fees:
+          - name: pix_fee
+            asset: BRL
+            debit:
+              account_param: payer
+              balance_key: default
+            credit:
+              account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d08
+              balance_key: default
+            tiers:
+            - from_amount: '0'
+              fixed: '50'
+              basis_points: 0
+            - from_amount: '100000'
+              fixed: '0'
+              basis_points: 100
+            minimum: '100'
+            maximum: '1000'
+          exemptions:
+            account_ids: []
+            holder_ids: []
+            free_per_month: 3
+          created_at: '2026-12-14T11:00:00.000Z'
+simulateFees:
+  request:
+    pix_out:
+      value:
+        amount: '50000'
+        accounts:
+          payer: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+  responses:
+    '200':
+      pix_out:
+        value:
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          route_code: pix.out
+          route_version: 1
+          fee_version: 1
+          amount: '50000'
+          legs:
+          - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+            kind: principal
+            direction: debit
+            amount: '50000'
+            asset: BRL
+            balance_key: default
+          - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+            kind: principal
+            direction: credit
+            amount: '50000'
+            asset: BRL
+            balance_key: default
+          - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+            kind: fee
+            direction: debit
+            amount: '100'
+            asset: BRL
+            balance_key: default
+          - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d08
+            kind: fee
+            direction: credit
+            amount: '100'
+            asset: BRL
+            balance_key: default
+createAsset:
+  request:
+    brl:
+      value:
+        code: BRL
+        name: Brazilian real
+        scale: 2
+    points:
+      value:
+        code: PTS
+        name: Loyalty points
+        scale: 0
+  responses:
+    '201':
+      brl:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d02
+          code: BRL
+          name: Brazilian real
+          scale: 2
+          version: 1
+          created_at: '2026-12-13T18:55:54.079Z'
+listAssets:
+  responses:
+    '200':
+      page:
+        value:
+          data:
+          - id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d02
+            code: BRL
+            name: Brazilian real
+            scale: 2
+            version: 1
+            created_at: '2026-12-13T18:55:54.079Z'
+          page:
+            has_more: false
+getAsset:
+  responses:
+    '200':
+      brl:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d02
+          code: BRL
+          name: Brazilian real
+          scale: 2
+          version: 1
+          created_at: '2026-12-13T18:55:54.079Z'
+createAccount:
+  request:
+    customer:
+      value:
+        ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+        external_id: customer-42
+        alias: '@customer-42'
+        name: Customer 42
+    settlement:
+      value:
+        ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+        external_id: settlement
+        alias: '@settlement'
+        name: Settlement
+        normal_side: debit
+        allow_overdraft: true
+  responses:
+    '201':
+      customer:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          external_id: customer-42
+          alias: '@customer-42'
+          name: Customer 42
+          normal_side: credit
+          status: active
+          allow_overdraft: false
+          version: 1
+          created_at: '2026-12-13T18:55:54.079Z'
+listAccounts:
+  responses:
+    '200':
+      page:
+        value:
+          data:
+          - id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+            ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+            external_id: customer-42
+            alias: '@customer-42'
+            name: Customer 42
+            normal_side: credit
+            status: active
+            allow_overdraft: false
+            version: 1
+            created_at: '2026-12-13T18:55:54.079Z'
+          page:
+            has_more: true
+            next_cursor: eyJ2IjoxLCJrIjoiMDE5MzdlMWEifQ
+getAccount:
+  responses:
+    '200':
+      customer:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          external_id: customer-42
+          alias: '@customer-42'
+          name: Customer 42
+          normal_side: credit
+          status: active
+          allow_overdraft: false
+          version: 1
+          created_at: '2026-12-13T18:55:54.079Z'
+updateAccount:
+  request:
+    block:
+      value:
+        status: blocked
+    close:
+      value:
+        status: closed
+    link_holder:
+      value:
+        holder_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0a
+  responses:
+    '200':
+      blocked:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          external_id: customer-42
+          alias: '@customer-42'
+          name: Customer 42
+          normal_side: credit
+          status: blocked
+          allow_overdraft: false
+          version: 2
+          created_at: '2026-12-13T18:55:54.079Z'
+listBalances:
+  responses:
+    '200':
+      page:
+        value:
+          data:
+          - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+            asset: BRL
+            balance_key: default
+            posted: '150000'
+            on_hold: '20000'
+            available: '130000'
+            version: 7
+            updated_at: '2026-12-13T18:55:54.079Z'
+          page:
+            has_more: false
+      at_instant:
+        summary: '?at=2026-12-01T00:00:00Z: balances as they were at that instant'
+        value:
+          data:
+          - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+            asset: BRL
+            balance_key: default
+            posted: '90000'
+            on_hold: '0'
+            available: '90000'
+            version: 4
+            updated_at: '2026-11-30T21:14:02.512Z'
+          page:
+            has_more: false
+getBalance:
+  responses:
+    '200':
+      brl:
+        value:
+          account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+          asset: BRL
+          balance_key: default
+          posted: '150000'
+          on_hold: '20000'
+          available: '130000'
+          version: 7
+          updated_at: '2026-12-13T18:55:54.079Z'
+      brl_at_instant:
+        summary: '?at=2026-12-01T00:00:00Z: last change at or before that instant'
+        value:
+          account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+          asset: BRL
+          balance_key: default
+          posted: '90000'
+          on_hold: '0'
+          available: '90000'
+          version: 4
+          updated_at: '2026-11-30T21:14:02.512Z'
+setOverdraftLimit:
+  request:
+    limit:
+      value:
+        overdraft_limit: '50000'
+  responses:
+    '200':
+      limited:
+        value:
+          account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+          asset: BRL
+          balance_key: default
+          posted: '150000'
+          on_hold: '20000'
+          available: '130000'
+          overdraft_limit: '50000'
+          version: 7
+          updated_at: '2026-12-13T18:55:54.079Z'
+getStatement:
+  responses:
+    '200':
+      page:
+        value:
+          data:
+          - entry_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d06
+            transaction_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d05
+            kind: principal
+            direction: debit
+            amount: '50000'
+            asset: BRL
+            balance_key: default
+            balance_before: '200150'
+            balance_after: '150150'
+            version: 5
+            description: Pix out
+            created_at: '2026-12-13T18:55:54.079Z'
+          - entry_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d07
+            transaction_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d05
+            kind: fee
+            direction: debit
+            amount: '150'
+            asset: BRL
+            balance_key: default
+            balance_before: '150150'
+            balance_after: '150000'
+            version: 6
+            description: Pix out
+            created_at: '2026-12-13T18:55:54.079Z'
+          page:
+            has_more: false
+createHolder:
+  request:
+    individual:
+      value:
+        document: 529.982.247-25
+        type: individual
+        name: Maria Silva
+    company:
+      value:
+        document: 11.222.333/0001-81
+        type: company
+        name: Acme Ltda
+  responses:
+    '201':
+      individual:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0a
+          document: '52998224725'
+          type: individual
+          name: Maria Silva
+          status: active
+          version: 1
+          created_at: '2026-12-13T18:55:54.079Z'
+listHolders:
+  responses:
+    '200':
+      page:
+        value:
+          data:
+          - id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0a
+            document: '52998224725'
+            type: individual
+            name: Maria Silva
+            status: active
+            version: 1
+            created_at: '2026-12-13T18:55:54.079Z'
+          page:
+            has_more: false
+getHolder:
+  responses:
+    '200':
+      individual:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0a
+          document: '52998224725'
+          type: individual
+          name: Maria Silva
+          status: active
+          version: 1
+          created_at: '2026-12-13T18:55:54.079Z'
+updateHolder:
+  request:
+    deactivate:
+      value:
+        status: inactive
+  responses:
+    '200':
+      inactive:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0a
+          document: '52998224725'
+          type: individual
+          name: Maria Silva
+          status: inactive
+          version: 2
+          created_at: '2026-12-13T18:55:54.079Z'
+listHolderAccounts:
+  responses:
+    '200':
+      page:
+        value:
+          data:
+          - id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+            ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+            holder_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0a
+            alias: '@customer-42'
+            name: Customer 42
+            normal_side: credit
+            status: active
+            allow_overdraft: false
+            version: 1
+            created_at: '2026-12-13T18:55:54.079Z'
+          page:
+            has_more: false
+createTransaction:
+  request:
+    transfer:
+      value:
+        ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+        external_id: order-981
+        description: Transfer
+        legs:
+        - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+          direction: debit
+          amount: '50000'
+          asset: BRL
+        - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+          direction: credit
+          amount: '50000'
+          asset: BRL
+    with_route:
+      value:
+        ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+        route_code: pix.out
+        description: Pix out
+        amount: '50000'
+        accounts:
+          payer: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+  responses:
+    '201':
+      transfer:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d05
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          type: posting
+          external_id: order-981
+          description: Transfer
+          entries:
+          - id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d06
+            account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+            kind: principal
+            direction: debit
+            amount: '50000'
+            asset: BRL
+            balance_key: default
+            balance_before: '200000'
+            balance_after: '150000'
+            version: 6
+          - id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d07
+            account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+            kind: principal
+            direction: credit
+            amount: '50000'
+            asset: BRL
+            balance_key: default
+            balance_before: '0'
+            balance_after: '50000'
+            version: 1
+          version: 1
+          created_at: '2026-12-13T18:55:54.079Z'
+      with_route:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0d
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          type: posting
+          description: Pix out
+          route_code: pix.out
+          route_version: 1
+          entries:
+          - id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0e
+            account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+            kind: principal
+            direction: debit
+            amount: '50000'
+            asset: BRL
+            balance_key: default
+            balance_before: '200000'
+            balance_after: '150000'
+            version: 6
+          - id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0f
+            account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+            kind: principal
+            direction: credit
+            amount: '50000'
+            asset: BRL
+            balance_key: default
+            balance_before: '0'
+            balance_after: '50000'
+            version: 1
+          version: 1
+          created_at: '2026-12-14T09:05:00.000Z'
+listTransactions:
+  responses:
+    '200':
+      empty:
+        value:
+          data: []
+          page:
+            has_more: false
+getTransaction:
+  responses:
+    '200':
+      transfer:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d05
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          type: posting
+          external_id: order-981
+          description: Transfer
+          entries:
+          - id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d06
+            account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+            kind: principal
+            direction: debit
+            amount: '50000'
+            asset: BRL
+            balance_key: default
+            balance_before: '200000'
+            balance_after: '150000'
+            version: 6
+          - id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d07
+            account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+            kind: principal
+            direction: credit
+            amount: '50000'
+            asset: BRL
+            balance_key: default
+            balance_before: '0'
+            balance_after: '50000'
+            version: 1
+          version: 1
+          created_at: '2026-12-13T18:55:54.079Z'
+reverseTransaction:
+  request:
+    refund:
+      value:
+        description: Customer refund
+    partial_refund:
+      value:
+        description: Partial refund
+        legs:
+        - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+          direction: debit
+          amount: '20000'
+          asset: BRL
+        - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+          direction: credit
+          amount: '20000'
+          asset: BRL
+  responses:
+    '201':
+      refund:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d08
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          type: reversal
+          reversal_of: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d05
+          description: Customer refund
+          entries:
+          - id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d09
+            account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+            kind: principal
+            direction: credit
+            amount: '50000'
+            asset: BRL
+            balance_key: default
+            balance_before: '150000'
+            balance_after: '200000'
+            version: 8
+          - id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0a
+            account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+            kind: principal
+            direction: debit
+            amount: '50000'
+            asset: BRL
+            balance_key: default
+            balance_before: '50000'
+            balance_after: '0'
+            version: 2
+          version: 1
+          created_at: '2026-12-13T19:10:00.000Z'
+createHold:
+  request:
+    card_authorization:
+      value:
+        ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+        account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+        amount: '20000'
+        asset: BRL
+        external_id: auth-77
+        expires_at: '2026-12-20T18:55:54.079Z'
+  responses:
+    '201':
+      pending:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0b
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+          amount: '20000'
+          asset: BRL
+          balance_key: default
+          committed_amount: '0'
+          status: pending
+          external_id: auth-77
+          version: 1
+          balance_version: 8
+          created_at: '2026-12-13T18:55:54.079Z'
+listHolds:
+  responses:
+    '200':
+      empty:
+        value:
+          data: []
+          page:
+            has_more: false
+getHold:
+  responses:
+    '200':
+      pending:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0b
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+          amount: '20000'
+          asset: BRL
+          balance_key: default
+          committed_amount: '0'
+          status: pending
+          external_id: auth-77
+          version: 1
+          balance_version: 8
+          created_at: '2026-12-13T18:55:54.079Z'
+commitHold:
+  request:
+    partial:
+      value:
+        description: Card capture
+        legs:
+        - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+          direction: debit
+          amount: '18000'
+          asset: BRL
+        - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+          direction: credit
+          amount: '18000'
+          asset: BRL
+    by_route:
+      value:
+        description: Pix settlement
+        route_code: pix.out
+        amount: '18000'
+        accounts:
+          settlement: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+  responses:
+    '200':
+      partial:
+        value:
+          hold:
+            id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0b
+            ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+            account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+            amount: '20000'
+            asset: BRL
+            balance_key: default
+            committed_amount: '18000'
+            status: committed
+            external_id: auth-77
+            transaction_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0c
+            version: 2
+            balance_version: 9
+            created_at: '2026-12-13T18:55:54.079Z'
+            settled_at: '2026-12-13T19:00:00.000Z'
+          transaction:
+            id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0c
+            ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+            type: hold_commit
+            hold_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0b
+            description: Card capture
+            entries:
+            - id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0d
+              account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+              kind: principal
+              direction: debit
+              amount: '18000'
+              asset: BRL
+              balance_key: default
+              balance_before: '150000'
+              balance_after: '132000'
+              version: 9
+            - id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0e
+              account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+              kind: principal
+              direction: credit
+              amount: '18000'
+              asset: BRL
+              balance_key: default
+              balance_before: '50000'
+              balance_after: '68000'
+              version: 2
+            version: 1
+            created_at: '2026-12-13T19:00:00.000Z'
+cancelHold:
+  responses:
+    '200':
+      canceled:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d0b
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+          amount: '20000'
+          asset: BRL
+          balance_key: default
+          committed_amount: '0'
+          status: canceled
+          external_id: auth-77
+          version: 2
+          balance_version: 9
+          created_at: '2026-12-13T18:55:54.079Z'
+          settled_at: '2026-12-13T19:00:00.000Z'
+createScheduledTransaction:
+  request:
+    rent:
+      value:
+        ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+        external_id: rent-2027-01
+        description: Rent January
+        execute_at: '2027-01-05T12:00:00.000Z'
+        legs:
+        - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+          direction: debit
+          amount: '250000'
+          asset: BRL
+        - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+          direction: credit
+          amount: '250000'
+          asset: BRL
+  responses:
+    '201':
+      scheduled:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d20
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          status: scheduled
+          execute_at: '2027-01-05T12:00:00.000Z'
+          external_id: rent-2027-01
+          description: Rent January
+          legs:
+          - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+            direction: debit
+            amount: '250000'
+            asset: BRL
+            balance_key: default
+          - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+            direction: credit
+            amount: '250000'
+            asset: BRL
+            balance_key: default
+          version: 1
+          created_at: '2026-12-15T18:55:54.079Z'
+listScheduledTransactions:
+  responses:
+    '200':
+      empty:
+        value:
+          data: []
+          page:
+            has_more: false
+getScheduledTransaction:
+  responses:
+    '200':
+      scheduled:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d20
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          status: scheduled
+          execute_at: '2027-01-05T12:00:00.000Z'
+          external_id: rent-2027-01
+          description: Rent January
+          legs:
+          - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+            direction: debit
+            amount: '250000'
+            asset: BRL
+            balance_key: default
+          - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+            direction: credit
+            amount: '250000'
+            asset: BRL
+            balance_key: default
+          version: 1
+          created_at: '2026-12-15T18:55:54.079Z'
+      failed:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d20
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          status: failed
+          execute_at: '2027-01-05T12:00:00.000Z'
+          external_id: rent-2027-01
+          legs:
+          - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+            direction: debit
+            amount: '250000'
+            asset: BRL
+            balance_key: default
+          - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+            direction: credit
+            amount: '250000'
+            asset: BRL
+            balance_key: default
+          failure:
+            code: KURA-0001
+            detail: BRL default balance has 120000 available and the transaction takes 250000.
+          executed_at: '2027-01-05T12:00:01.204Z'
+          version: 2
+          created_at: '2026-12-15T18:55:54.079Z'
+cancelScheduledTransaction:
+  responses:
+    '200':
+      canceled:
+        value:
+          id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d20
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          status: canceled
+          execute_at: '2027-01-05T12:00:00.000Z'
+          legs:
+          - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+            direction: debit
+            amount: '250000'
+            asset: BRL
+            balance_key: default
+          - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d04
+            direction: credit
+            amount: '250000'
+            asset: BRL
+            balance_key: default
+          canceled_at: '2026-12-20T10:00:00.000Z'
+          version: 2
+          created_at: '2026-12-15T18:55:54.079Z'
+listDailyCloses:
+  responses:
+    '200':
+      empty:
+        value:
+          data: []
+          page:
+            has_more: false
+getDailyClose:
+  responses:
+    '200':
+      balanced:
+        value:
+          ledger_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d01
+          day: '2026-12-14'
+          timezone: America/Sao_Paulo
+          starts_at: '2026-12-14T03:00:00.000Z'
+          ends_at: '2026-12-15T03:00:00.000Z'
+          status: balanced
+          transactions_count: 2
+          operations_count: 5
+          balances_count: 3
+          assets:
+          - asset: BRL
+            debits: '50150'
+            credits: '50150'
+            noted_debits: '0'
+            noted_credits: '0'
+            entries_count: 4
+          discrepancies: []
+          closed_at: '2026-12-15T03:05:12.310Z'
+listDailyCloseBalances:
+  responses:
+    '200':
+      page:
+        value:
+          data:
+          - account_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d03
+            asset: BRL
+            balance_key: default
+            opening_posted: '200000'
+            opening_on_hold: '0'
+            closing_posted: '150000'
+            closing_on_hold: '20000'
+            debits: '50000'
+            credits: '0'
+            first_version: 5
+            last_version: 7
+            operations_count: 3
+          page:
+            has_more: false

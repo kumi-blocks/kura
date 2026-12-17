@@ -1,0 +1,30 @@
+name: openapi
+
+# The contract is generated from the code (huma, ADR 10 and 12). On the PRs to develop and main it only checks lint,
+# oasdiff and the drift of api/openapi/kura.v1.yaml; when the release PR is merged into main it opens the docs PR.
+on:
+  pull_request:
+    branches: [develop, main]
+    types: [opened, synchronize, reopened, closed]
+    paths: ['api/openapi/**', 'internal/*/httpapi/**', 'internal/apitypes/**', 'internal/platform/httpkit/**', 'internal/errcodes/**', 'go.mod', '.github/workflows/openapi.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  openapi:
+    if: github.event.action != 'closed' || (github.event.pull_request.merged && github.base_ref == 'main')
+    uses: kumi-blocks/tools/.github/workflows/openapi-publish.yml@main
+    with:
+      service: kura
+      title: Ledger
+      route-prefix: /kura
+      language: go
+      export-command: go run ./cmd/core-kura openapi
+      contract: api/openapi/kura.v1.yaml
+      allow-breaking: false
+    secrets:
+      KUMI_CI_APP_ID: ${{ secrets.KUMI_CI_APP_ID }}
+      KUMI_CI_APP_PRIVATE_KEY: ${{ secrets.KUMI_CI_APP_PRIVATE_KEY }}
+      KUMI_RELEASE_APP_ID: ${{ secrets.KUMI_RELEASE_APP_ID }}
+      KUMI_RELEASE_APP_PRIVATE_KEY: ${{ secrets.KUMI_RELEASE_APP_PRIVATE_KEY }}

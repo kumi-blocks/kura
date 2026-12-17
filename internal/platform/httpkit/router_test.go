@@ -1,100 +1,182 @@
-package httpkit
+package httpkit_test
 
 import (
+	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
-	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-openapi/go/apierr"
+	"github.com/kumi-blocks/libs/kumi-ratelimit/go/ratelimit"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 	"github.com/kumi-blocks/libs/kumi-testkit/go/authtest"
+
+	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
-var tenantID = ids.NewV7()
+const (
+	tenantA    = "01990000-0000-7000-8000-00000000000a"
+	tenantB    = "01990000-0000-7000-8000-00000000000b"
+	readScope  = "kura:things:read"
+	thingsPath = "/kura/v1/things"
+)
 
-func newTestRouter(t *testing.T) http.Handler {
-	t.Helper()
-	return NewRouter(slog.New(slog.DiscardHandler), newTestAuthentication(t), NotServed{})
+type thingsOutput struct {
+	Body struct {
+		Status string `json:"status"`
+	}
 }
 
-func newTestAuthentication(t *testing.T) func(http.Handler) http.Handler {
+func newConfig() huma.Config {
+	config := huma.DefaultConfig("Things", "1.0.0")
+	config.DocsPath, config.OpenAPIPath, config.SchemasPath, config.CreateHooks = "", "", "", nil
+	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{"bearerAuth": {Type: "http", Scheme: "bearer"}}
+	return config
+}
+
+func registerThings(mux humago.Mux) huma.API {
+	api := humago.New(mux, newConfig())
+	apierr.Install(api, nil)
+	huma.Register(api, huma.Operation{
+		OperationID: "listThings", Method: http.MethodGet, Path: thingsPath,
+		Security: []map[string][]string{{"bearerAuth": {readScope}}},
+	}, func(context.Context, *struct{}) (*thingsOutput, error) {
+		out := &thingsOutput{}
+		out.Body.Status = "ok"
+		return out, nil
+	})
+	return api
+}
+
+func newRouter(t *testing.T, mode httpkit.DocsMode, rateLimit func(http.Handler) http.Handler) http.Handler {
 	t.Helper()
-	resolver, err := tenancy.NewStaticResolver(tenancy.Config{Mode: tenancy.ModeSingle, TenantID: tenantID.String(), Schema: "kura"})
+	spec, err := registerThings(http.NewServeMux()).OpenAPI().YAML()
 	if err != nil {
 		t.Fatal(err)
 	}
-	logger := slog.New(slog.DiscardHandler)
-	authenticate, err := NewAuthentication(authtest.NewVerifier(), resolver, logger)
+	resolver, err := tenancy.NewStaticResolver(tenancy.Config{Mode: tenancy.ModeShared, Tenants: tenantA + "=tenant_a," + tenantB + "=tenant_b"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return authenticate
+	router, err := httpkit.NewRouter(httpkit.RouterConfig{
+		Spec:      spec,
+		Register:  func(mux humago.Mux) { registerThings(mux) },
+		Prefix:    "/kura/v1",
+		Scheme:    "bearerAuth",
+		Title:     "Things",
+		Verifier:  authtest.NewVerifier(),
+		Resolver:  resolver,
+		RateLimit: rateLimit,
+		DocsMode:  mode,
+		Logger:    slog.New(slog.DiscardHandler),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return router
 }
 
-func serve(t *testing.T, router http.Handler, method, path, authorization string) (int, errs.Problem) {
+func send(t *testing.T, h http.Handler, path, tenant string, scopes ...string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(method, path, nil)
-	if authorization != "" {
-		req.Header.Set("Authorization", authorization)
-	}
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	var problem errs.Problem
-	if rec.Header().Get("Content-Type") == errs.ProblemContentType {
-		if err := json.Unmarshal(rec.Body.Bytes(), &problem); err != nil {
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	if tenant != "" {
+		tid, err := ids.Parse(tenant)
+		if err != nil {
 			t.Fatal(err)
 		}
+		authtest.SetToken(req, tid, scopes...)
 	}
-	return rec.Code, problem
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
 }
 
-func TestPingNeedsNoToken(t *testing.T) {
-	if status, _ := serve(t, newTestRouter(t), http.MethodGet, "/kura/v1/ping", ""); status != http.StatusOK {
-		t.Fatalf("status = %d", status)
+func readCode(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	body, _ := io.ReadAll(rec.Body)
+	var problem struct {
+		Code string `json:"code"`
 	}
+	_ = json.Unmarshal(body, &problem)
+	return problem.Code
 }
 
-func TestProtectedRoutesRejectRequestsWithoutAValidToken(t *testing.T) {
-	cases := map[string]string{
-		"no token":       "",
-		"not a bearer":   "Basic abc",
-		"not a jwt":      "Bearer abc",
-		"unsigned":       "Bearer e30.eyJ0aWQiOiIwMTk5MDAwMC0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMGEifQ.unsigned",
-		"other issuer":   "Bearer " + authtest.NewIssuer().SignToken(authtest.Token{TenantID: tenantID}),
-		"no tid":         "Bearer " + authtest.Default().SignToken(authtest.Token{}),
-		"wrong audience": "Bearer " + authtest.Default().SignToken(authtest.Token{TenantID: tenantID, Audience: "other"}),
-	}
-	router := newTestRouter(t)
-	for name, authorization := range cases {
-		t.Run(name, func(t *testing.T) {
-			status, problem := serve(t, router, http.MethodGet, "/kura/v1/transactions", authorization)
-			if status != http.StatusUnauthorized || problem.Code != errs.Unauthenticated.Code {
-				t.Errorf("got %d %s", status, problem.Code)
-			}
-		})
-	}
-}
+func TestTheRateLimitAnswers429PerTenantAfterTheScope(t *testing.T) {
+	limiter := ratelimit.NewMemoryLimiter(10)
+	policy := ratelimit.NewStaticPolicy(ratelimit.Policy{Plan: "default", RequestsPerSecond: 1, Burst: 1})
+	router := newRouter(t, httpkit.DocsOff, ratelimit.NewMiddleware(limiter, "kura", policy, slog.New(slog.DiscardHandler)))
 
-func TestUnknownTenantIsNotResolved(t *testing.T) {
-	status, problem := serve(t, newTestRouter(t), http.MethodGet, "/kura/v1/transactions", "Bearer "+authtest.BuildToken(ids.NewV7()))
-	if status != http.StatusUnauthorized || problem.Code != errs.TenantNotResolved.Code {
-		t.Fatalf("got %d %s", status, problem.Code)
+	if rec := send(t, router, thingsPath, tenantA, "other:scope:read"); rec.Code != http.StatusForbidden {
+		t.Fatalf("wrong scope: %d", rec.Code)
 	}
-}
-
-func TestKnownTenantReachesTheUnknownRoute(t *testing.T) {
-	status, problem := serve(t, newTestRouter(t), http.MethodGet, "/kura/v1/transactions", "Bearer "+authtest.BuildToken(tenantID))
-	if status != http.StatusNotFound || problem.Code != errs.NotFound.Code {
-		t.Fatalf("got %d %s", status, problem.Code)
+	first := send(t, router, thingsPath, tenantA, readScope)
+	if first.Code != http.StatusOK || first.Header().Get("RateLimit-Policy") == "" {
+		t.Fatalf("first: %d %v", first.Code, first.Header())
+	}
+	denied := send(t, router, thingsPath, tenantA, readScope)
+	if denied.Code != http.StatusTooManyRequests || readCode(t, denied) != "KUMI-0012" || denied.Header().Get("Retry-After") == "" {
+		t.Fatalf("second: %d %v", denied.Code, denied.Header())
+	}
+	if other := send(t, router, thingsPath, tenantB, readScope); other.Code != http.StatusOK {
+		t.Fatalf("another tenant shares the bucket: %d", other.Code)
 	}
 }
 
-func TestUnknownRouteOutsideV1ReturnsProblemJSON(t *testing.T) {
-	status, problem := serve(t, newTestRouter(t), http.MethodGet, "/nope", "")
-	if status != http.StatusNotFound || problem.Code != errs.NotFound.Code || problem.Instance != "/nope" {
-		t.Fatalf("got %d %+v", status, problem)
+func TestWithoutARateLimitEveryRequestPasses(t *testing.T) {
+	router := newRouter(t, httpkit.DocsOff, nil)
+	for range 5 {
+		if rec := send(t, router, thingsPath, tenantA, readScope); rec.Code != http.StatusOK {
+			t.Fatalf("status %d", rec.Code)
+		}
+	}
+}
+
+func TestTheDocsPageFollowsTheMode(t *testing.T) {
+	protected := newRouter(t, httpkit.DocsProtected, nil)
+	if rec := send(t, protected, "/kura/v1/docs/", ""); rec.Code != http.StatusUnauthorized || readCode(t, rec) != "KUMI-0002" {
+		t.Errorf("protected without token: %d", rec.Code)
+	}
+	if rec := send(t, protected, "/kura/v1/docs/openapi.yaml", tenantA, "any:scope:read"); rec.Code != http.StatusOK {
+		t.Errorf("protected with token: %d", rec.Code)
+	}
+
+	public := newRouter(t, httpkit.DocsPublic, nil)
+	if rec := send(t, public, "/kura/v1/docs/", ""); rec.Code != http.StatusOK {
+		t.Errorf("public: %d", rec.Code)
+	}
+
+	off := newRouter(t, httpkit.DocsOff, nil)
+	if rec := send(t, off, "/kura/v1/docs/", tenantA, readScope); rec.Code != http.StatusNotFound {
+		t.Errorf("off: %d", rec.Code)
+	}
+}
+
+func TestUnknownRoutesAskForATokenBeforeTheNotFound(t *testing.T) {
+	router := newRouter(t, httpkit.DocsOff, nil)
+	if rec := send(t, router, "/kura/v1/nothing", ""); rec.Code != http.StatusUnauthorized {
+		t.Errorf("without token: %d", rec.Code)
+	}
+	if rec := send(t, router, "/kura/v1/nothing", tenantA, readScope); rec.Code != http.StatusNotFound || readCode(t, rec) != "KUMI-0005" {
+		t.Errorf("with token: %d", rec.Code)
+	}
+	if rec := send(t, router, "/elsewhere", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("outside the prefix: %d", rec.Code)
+	}
+}
+
+func TestParseDocsModeRefusesUnknownModes(t *testing.T) {
+	for _, mode := range []string{"protected", "public", "off"} {
+		if _, err := httpkit.ParseDocsMode(mode); err != nil {
+			t.Errorf("%s: %v", mode, err)
+		}
+	}
+	if _, err := httpkit.ParseDocsMode("open"); err == nil {
+		t.Error("accepted open")
 	}
 }

@@ -1,24 +1,19 @@
 package domain
 
 import (
-	"github.com/kumi-blocks/kura/api/gen/go/errcodes"
-	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/kura/internal/errcodes"
 )
 
 var (
-	ErrInsufficientFunds              = define(errcodes.InsufficientFunds)
-	ErrHoldAlreadySettled             = define(errcodes.HoldAlreadySettled)
-	ErrUnbalancedTransaction          = define(errcodes.UnbalancedTransaction)
-	ErrAssetMismatch                  = define(errcodes.AssetMismatch)
-	ErrTransactionAlreadyReversed     = define(errcodes.TransactionAlreadyReversed)
-	ErrTransactionNotReversible       = define(errcodes.TransactionNotReversible)
-	ErrCommitExceedsHold              = define(errcodes.CommitExceedsHold)
-	ErrAmountOverflow                 = define(errcodes.AmountOverflow)
-	ErrReversalExceedsOriginal        = define(errcodes.ReversalExceedsOriginal)
-	ErrRouteDoesNotConsumeHold        = define(errcodes.RouteDoesNotConsumeHold)
-	ErrScheduledTransactionNotPending = define(errcodes.ScheduledTransactionNotPending)
+	ErrInsufficientFunds              = errcodes.InsufficientFunds
+	ErrHoldAlreadySettled             = errcodes.HoldAlreadySettled
+	ErrUnbalancedTransaction          = errcodes.UnbalancedTransaction
+	ErrAssetMismatch                  = errcodes.AssetMismatch
+	ErrTransactionAlreadyReversed     = errcodes.TransactionAlreadyReversed
+	ErrTransactionNotReversible       = errcodes.TransactionNotReversible
+	ErrCommitExceedsHold              = errcodes.CommitExceedsHold
+	ErrAmountOverflow                 = errcodes.AmountOverflow
+	ErrReversalExceedsOriginal        = errcodes.ReversalExceedsOriginal
+	ErrRouteDoesNotConsumeHold        = errcodes.RouteDoesNotConsumeHold
+	ErrScheduledTransactionNotPending = errcodes.ScheduledTransactionNotPending
 )
-
-func define(d errcodes.Definition) errs.Definition {
-	return errs.Define(d.Code, d.Name, d.Status, d.GRPCCode, d.Title)
-}

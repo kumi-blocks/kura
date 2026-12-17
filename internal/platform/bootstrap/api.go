@@ -1,26 +1,98 @@
 package bootstrap
 
 import (
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"sync"
 
-	cataloghttp "github.com/kumi-blocks/kura/internal/catalog/httpapi"
-	feeshttp "github.com/kumi-blocks/kura/internal/fees/httpapi"
-	holdershttp "github.com/kumi-blocks/kura/internal/holders/httpapi"
-	ledgerhttp "github.com/kumi-blocks/kura/internal/ledger/httpapi"
-	projectionhttp "github.com/kumi-blocks/kura/internal/projection/httpapi"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-ratelimit/go/ratelimit"
+	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
+
+	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
-// APIServer implements every operation of the Kura contract with the handlers of the modules. A nil handler is not
-// served: each surface wires only its own modules (KURA_API_SURFACES).
-type APIServer struct {
-	*ledgerhttp.TransactionRoutes
-	*ledgerhttp.HoldRoutes
-	*ledgerhttp.ReversalRoutes
-	*ledgerhttp.ScheduledTransactionRoutes
-	*cataloghttp.CatalogRoutes
-	*holdershttp.HolderRoutes
-	*feeshttp.FeeRoutes
-	*projectionhttp.QueryRoutes
+const productName = "kura"
+
+var readSpec = sync.OnceValues(func() ([]byte, error) {
+	logger := slog.New(slog.DiscardHandler)
+	routes := append(ListWriteRoutes(nil, exportOnly{}, logger), ListQueryRoutes(nil, logger)...)
+	return httpkit.NewAPI(http.NewServeMux(), routes...).OpenAPI().YAML()
+})
+
+// ExportSpec is the OpenAPI document of every operation of both surfaces: the published contract, the drift gate and
+// the route policy of each process read it.
+func ExportSpec() ([]byte, error) {
+	return readSpec()
 }
 
-var _ ledgerrest.ServerInterface = (*APIServer)(nil)
+type exportOnly struct{}
+
+func (exportOnly) RequireActive(context.Context) error {
+	return errs.New(errs.Internal, "the export API serves no request")
+}
+
+// ListWriteRoutes are the modules of the write surface; license refuses the administrative creations (ADR 04).
+func ListWriteRoutes(db *pgstore.DB, license httpkit.LicenseGate, logger *slog.Logger) []httpkit.Registrar {
+	return []httpkit.Registrar{
+		NewTransactionRoutes(db, logger),
+		NewHoldRoutes(db, logger),
+		NewReversalRoutes(db, logger),
+		NewScheduledTransactionRoutes(db, logger),
+		NewCatalogRoutes(db, license, logger),
+		NewHolderRoutes(db, logger),
+		NewFeeRoutes(db, logger),
+	}
+}
+
+func ListQueryRoutes(readDB *pgstore.DB, logger *slog.Logger) []httpkit.Registrar {
+	return []httpkit.Registrar{NewQueryRoutes(readDB, logger)}
+}
+
+type APIRouterConfig struct {
+	Routes    []httpkit.Registrar
+	Verifier  *auth.Verifier
+	Resolver  tenancy.Resolver
+	RateLimit func(http.Handler) http.Handler
+	DocsMode  httpkit.DocsMode
+	Logger    *slog.Logger
+}
+
+// NewAPIRouter serves the routes of this process's surfaces under the route policy of the whole generated spec.
+func NewAPIRouter(cfg APIRouterConfig) (*http.ServeMux, error) {
+	spec, err := ExportSpec()
+	if err != nil {
+		return nil, fmt.Errorf("export the OpenAPI document: %w", err)
+	}
+	return httpkit.NewRouter(httpkit.RouterConfig{
+		Spec:      spec,
+		Register:  func(mux humago.Mux) { httpkit.NewAPI(mux, cfg.Routes...) },
+		Prefix:    httpkit.RoutePrefix,
+		Scheme:    httpkit.SecurityScheme,
+		Title:     httpkit.Title,
+		Verifier:  cfg.Verifier,
+		Resolver:  cfg.Resolver,
+		RateLimit: cfg.RateLimit,
+		DocsMode:  cfg.DocsMode,
+		Logger:    cfg.Logger,
+	})
+}
+
+// NewRateLimit is step 4 of the request chain (ADR 02): one bucket per tid:kura, every tenant at RATELIMIT_DEFAULT_*
+// until the tenant record carries a rate; without a default rate nothing is limited.
+func NewRateLimit(cfg ratelimit.Config, logger *slog.Logger) (func(http.Handler) http.Handler, func(), error) {
+	if cfg.Product == "" {
+		cfg.Product = productName
+	}
+	limiter, closeLimiter, err := ratelimit.NewLimiterFromConfig(cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	logger.Info("rate limiting requests", "backend", string(cfg.Backend), "default_rps", cfg.DefaultRPS, "default_burst", cfg.DefaultBurst)
+	return ratelimit.NewMiddleware(limiter, cfg.Product, ratelimit.NewStaticPolicy(cfg.DefaultPolicy()), logger), closeLimiter, nil
+}

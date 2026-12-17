@@ -165,9 +165,10 @@ func startKuraOnHashira(t *testing.T, f *fakeHashira, overrides map[string]strin
 		t.Setenv(key, value)
 	}
 	authtest.SetAuthEnv(t)
+	verifier := setLicenseEnv(t, time.Now().Add(24*time.Hour))
 	ctx, cancel := context.WithCancel(context.Background())
 	stopped := make(chan error, 1)
-	go func() { stopped <- bootstrap.Run(ctx, "test") }()
+	go func() { stopped <- bootstrap.Run(ctx, "test", bootstrap.WithLicenseVerifier(verifier)) }()
 	t.Cleanup(func() {
 		cancel()
 		if err := <-stopped; err != nil {
@@ -176,12 +177,12 @@ func startKuraOnHashira(t *testing.T, f *fakeHashira, overrides map[string]strin
 	})
 	baseURL := "http://" + addr
 	testkit.WaitFor(t, "the http api", func() bool {
-		resp, err := http.Get(baseURL + "/kura/v1/ping")
+		resp, err := http.Get(baseURL + "/")
 		if err != nil {
 			return false
 		}
 		_ = resp.Body.Close()
-		return resp.StatusCode == http.StatusOK
+		return resp.StatusCode == http.StatusNotFound
 	})
 	return baseURL
 }

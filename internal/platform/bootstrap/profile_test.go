@@ -39,9 +39,13 @@ func TestLocalProfileTargetsTheDevEnvironmentWithIsolation(t *testing.T) {
 	isolateProfile(t, config.ProfileLocal)
 	t.Setenv("KUMI_DEV_HOST", "devbox")
 	t.Setenv(config.DevUserVar, "ana")
+	t.Setenv("KUMI_LICENSE_DIR", "/licenses")
 	cfg, err := config.Load[Config]()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if cfg.License.File != "/licenses/license.jwt" {
+		t.Errorf("LICENSE_FILE = %q", cfg.License.File)
 	}
 	if want := "postgres://kura_app:kura_app@devbox:5432/kura_ana?sslmode=disable"; cfg.Database.URL != want {
 		t.Errorf("DATABASE_URL = %q, want %q", cfg.Database.URL, want)

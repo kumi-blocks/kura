@@ -13,10 +13,10 @@ import (
 	"sync"
 	"testing"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
-	"github.com/kumi-blocks/libs/kumi-testkit/go"
+	testkit "github.com/kumi-blocks/libs/kumi-testkit/go"
 
 	"github.com/kumi-blocks/kura/internal/catalog/catalogapi"
 	ledgerpg "github.com/kumi-blocks/kura/internal/ledger/adapters/postgres"
@@ -28,16 +28,16 @@ func (h *holdAPI) reverse(transactionID fmt.Stringer, key, body string) *httptes
 	return h.send("/kura/v1/transactions/"+transactionID.String()+"/reversal", key, body)
 }
 
-func (h *holdAPI) transfer(from, to ids.UUID, amount string) ledgerrest.Transaction {
+func (h *holdAPI) transfer(from, to ids.UUID, amount string) apitypes.Transaction {
 	h.t.Helper()
 	rec := h.post(ids.NewV7().String(), buildLegJSON(from, "debit", amount), buildLegJSON(to, "credit", amount))
 	if rec.Code != http.StatusCreated {
 		h.t.Fatalf("transfer: %d %s", rec.Code, rec.Body.String())
 	}
-	return decodeBody[ledgerrest.Transaction](h.t, rec)
+	return decodeBody[apitypes.Transaction](h.t, rec)
 }
 
-func (h *holdAPI) readReversalPayload(aggregateID string) ledgerrest.Transaction {
+func (h *holdAPI) readReversalPayload(aggregateID string) apitypes.Transaction {
 	h.t.Helper()
 	tx := beginScoped(h.t, connect(h.t, shared.appURL), tenantSchemaB, h.tenant.ID.String())
 	var payload []byte
@@ -46,7 +46,7 @@ func (h *holdAPI) readReversalPayload(aggregateID string) ledgerrest.Transaction
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	var out ledgerrest.Transaction
+	var out apitypes.Transaction
 	if err := json.Unmarshal(payload, &out); err != nil {
 		h.t.Fatal(err)
 	}
@@ -62,8 +62,8 @@ func TestReversalMirrorsTheOriginalAndLinksBoth(t *testing.T) {
 	if first.Code != http.StatusCreated {
 		t.Fatalf("reverse: %d %s", first.Code, first.Body.String())
 	}
-	reversal := decodeBody[ledgerrest.Transaction](t, first)
-	if reversal.Type != ledgerrest.Reversal || reversal.ReversalOf == nil || *reversal.ReversalOf != original.Id || reversal.Version != 1 {
+	reversal := decodeBody[apitypes.Transaction](t, first)
+	if reversal.Type != apitypes.Reversal || reversal.ReversalOf == nil || *reversal.ReversalOf != original.Id || reversal.Version != 1 {
 		t.Fatalf("unexpected reversal: %+v", reversal)
 	}
 	assertMirroredEntries(t, original, reversal)
@@ -86,7 +86,7 @@ func TestReversalMirrorsTheOriginalAndLinksBoth(t *testing.T) {
 	h.expectReversalEvents(original, reversal)
 }
 
-func assertMirroredEntries(t *testing.T, original, reversal ledgerrest.Transaction) {
+func assertMirroredEntries(t *testing.T, original, reversal apitypes.Transaction) {
 	t.Helper()
 	if len(reversal.Entries) != len(original.Entries) {
 		t.Fatalf("reversal has %d entries, original %d", len(reversal.Entries), len(original.Entries))
@@ -99,7 +99,7 @@ func assertMirroredEntries(t *testing.T, original, reversal ledgerrest.Transacti
 	}
 }
 
-func (h *holdAPI) expectReversalEvents(original, reversal ledgerrest.Transaction) {
+func (h *holdAPI) expectReversalEvents(original, reversal apitypes.Transaction) {
 	h.t.Helper()
 	expectEvents(h.t, h.listOutbox(reversal.Id.String()), ledgerpg.TransactionCreatedV1+" "+ledgerpg.TransactionTopicV1+" v1")
 	expectEvents(h.t, h.listOutbox(original.Id.String()),
@@ -136,7 +136,7 @@ func TestReversalOfACommittedHold(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("commit: %d %s", rec.Code, rec.Body.String())
 	}
-	committed := decodeBody[ledgerrest.CommitHoldResult](t, rec)
+	committed := decodeBody[apitypes.CommitHoldResult](t, rec)
 
 	reversal := h.reverse(committed.Transaction.Id, ids.NewV7().String(), `{}`)
 	if reversal.Code != http.StatusCreated {
@@ -183,7 +183,7 @@ func TestProjectionShowsTheReversalLink(t *testing.T) {
 	source, destination := client.createAccounts(asset)
 	original := client.transfer(source.LedgerId, source, destination, asset, "700")
 
-	var partial, reversal ledgerrest.Transaction
+	var partial, reversal apitypes.Transaction
 	client.expect(client.send(http.MethodPost, "/kura/v1/transactions/"+original.Id.String()+"/reversal", map[string]any{
 		"legs": []map[string]any{
 			{"account_id": source.Id, "direction": "debit", "amount": "200", "asset": asset},
@@ -193,7 +193,7 @@ func TestProjectionShowsTheReversalLink(t *testing.T) {
 	client.expect(client.send(http.MethodPost, "/kura/v1/transactions/"+original.Id.String()+"/reversal", map[string]any{"description": "refund"}), http.StatusCreated, &reversal)
 	statementPath := "/kura/v1/accounts/" + destination.Id.String() + "/statement?asset=" + asset
 	testkit.WaitFor(t, "the projection of the reversal", func() bool {
-		var got ledgerrest.Transaction
+		var got apitypes.Transaction
 		response := client.send(http.MethodGet, "/kura/v1/transactions/"+original.Id.String()+"?min_version=1", nil)
 		if response.status != http.StatusOK || json.Unmarshal(response.body, &got) != nil {
 			return false
@@ -202,20 +202,20 @@ func TestProjectionShowsTheReversalLink(t *testing.T) {
 	})
 
 	assertStatementLinks(t, client.readStatement(destination.Id, url.Values{"asset": {asset}}), original, partial, reversal)
-	var balance ledgerrest.Balance
+	var balance apitypes.Balance
 	client.expect(client.send(http.MethodGet, "/kura/v1/accounts/"+destination.Id.String()+"/balances/"+asset+"?min_version=3", nil), http.StatusOK, &balance)
 	if balance.Posted != "0" || balance.Version != 3 {
 		t.Errorf("destination balance = %+v, want 0 at version 3", balance)
 	}
 
-	var got ledgerrest.Transaction
+	var got apitypes.Transaction
 	client.expect(client.send(http.MethodGet, "/kura/v1/transactions/"+original.Id.String(), nil), http.StatusOK, &got)
 	if got.Version != 3 || got.ReversedBy == nil || *got.ReversedBy != reversal.Id || got.Reversals == nil || len(*got.Reversals) != 2 {
 		t.Errorf("original transaction = %+v", got)
 	}
 }
 
-func assertStatementLinks(t *testing.T, statement ledgerrest.StatementList, original, partial, reversal ledgerrest.Transaction) {
+func assertStatementLinks(t *testing.T, statement apitypes.StatementList, original, partial, reversal apitypes.Transaction) {
 	t.Helper()
 	if len(statement.Data) != 3 {
 		t.Fatalf("statement = %+v", statement.Data)

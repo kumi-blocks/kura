@@ -5,24 +5,23 @@ import (
 	"errors"
 	"fmt"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
-	openapi_types "github.com/oapi-codegen/runtime/types"
+	"github.com/kumi-blocks/kura/internal/apitypes"
 
 	"github.com/kumi-blocks/kura/internal/platform/contractkit"
 	"github.com/kumi-blocks/kura/internal/projection/domain"
 )
 
 type dailyCloseCompleted struct {
-	ledgerrest.DailyClose
+	apitypes.DailyClose
 	Parts *int64 `json:"parts"`
 }
 
 type dailyCloseBalances struct {
-	LedgerID ledgerrest.Id                  `json:"ledger_id"`
-	Day      openapi_types.Date             `json:"day"`
-	Part     int64                          `json:"part"`
-	Parts    int64                          `json:"parts"`
-	Balances []ledgerrest.DailyCloseBalance `json:"balances"`
+	LedgerID apitypes.Id                  `json:"ledger_id"`
+	Day      apitypes.Date                `json:"day"`
+	Part     int64                        `json:"part"`
+	Parts    int64                        `json:"parts"`
+	Balances []apitypes.DailyCloseBalance `json:"balances"`
 }
 
 // ParseDailyCloseCompletedEvent reads the summary of a close. The stored body is the DailyClose of the contract,

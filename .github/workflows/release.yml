@@ -24,9 +24,6 @@ jobs:
       pull-requests: read
     with:
       images: '[{"name": "core-kura", "target": "service"}]'
-      tag-prefixes: api/gen/go
-      api-breaking: true
-      setup-buf: true
       docs-block: kura
       gitops-file: environments/release/core-kura/image.yaml
     secrets: inherit

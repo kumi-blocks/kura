@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -13,6 +12,7 @@ import (
 	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
 	"github.com/kumi-blocks/libs/kumi-auth/go/rotation"
 	"github.com/kumi-blocks/libs/kumi-events/go/relay"
+	"github.com/kumi-blocks/libs/kumi-license/go/license"
 	"github.com/kumi-blocks/libs/kumi-runtime/go/app"
 	"github.com/kumi-blocks/libs/kumi-runtime/go/config"
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
@@ -28,7 +28,22 @@ const (
 	relayInterval = time.Second
 )
 
-func Run(ctx context.Context, version string) error {
+type RunOption func(*runOptions)
+
+type runOptions struct {
+	licenseVerifier *license.Verifier
+}
+
+// WithLicenseVerifier trusts the keys of verifier instead of the embedded ones; tests sign their own licenses.
+func WithLicenseVerifier(verifier *license.Verifier) RunOption {
+	return func(o *runOptions) { o.licenseVerifier = verifier }
+}
+
+func Run(ctx context.Context, version string, opts ...RunOption) error {
+	var options runOptions
+	for _, opt := range opts {
+		opt(&options)
+	}
 	a, err := app.New(ctx, app.Options{ServiceName: serviceName, Version: version})
 	if err != nil {
 		return err
@@ -39,6 +54,13 @@ func Run(ctx context.Context, version string) error {
 	}
 	sel, err := parseSelection(cfg, a.RunMode().RunsAPI(), a.RunMode().RunsWorker())
 	if err != nil {
+		return err
+	}
+	checker, err := NewLicenseChecker(cfg.License, options.licenseVerifier, a.Logger())
+	if err != nil {
+		return err
+	}
+	if err = addLicenseCheck(a, cfg.License, checker); err != nil {
 		return err
 	}
 	resolver, err := buildResolver(cfg, a.Logger())
@@ -59,7 +81,7 @@ func Run(ctx context.Context, version string) error {
 		}
 	}
 	defer dbs.close()
-	closeComponents, err := addComponents(a, cfg, resolver, dbs, sel)
+	closeComponents, err := addComponents(a, cfg, resolver, dbs, sel, checker)
 	if err != nil {
 		return err
 	}
@@ -92,16 +114,27 @@ func parseSelection(cfg Config, api, worker bool) (selection, error) {
 	return selection{api: api, worker: worker, surfaces: surfaces, workers: workers}, err
 }
 
-func addComponents(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases, sel selection) (func(), error) {
+func addComponents(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases, sel selection, checker *license.Checker) (func(), error) {
+	closeAPI := func() {}
 	if sel.api {
-		if err := addAPI(a, cfg, resolver, dbs, sel.surfaces); err != nil {
+		closer, err := addAPI(a, cfg, resolver, dbs, sel.surfaces, checker)
+		if err != nil {
 			return nil, err
 		}
+		closeAPI = closer
 	}
 	if !sel.worker {
-		return func() {}, nil
+		return closeAPI, nil
 	}
-	return addWorkers(a, cfg, resolver, dbs, sel.workers)
+	closeWorkers, err := addWorkers(a, cfg, resolver, dbs, sel.workers)
+	if err != nil {
+		closeAPI()
+		return nil, err
+	}
+	return func() {
+		closeWorkers()
+		closeAPI()
+	}, nil
 }
 
 func parseSelectors(cfg Config) (Surfaces, Workers, error) {
@@ -185,37 +218,46 @@ func sharesWritePool(cfg Config) bool {
 	return cfg.ReadDatabaseURL == "" || cfg.ReadDatabaseURL == cfg.Database.URL
 }
 
-func addAPI(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases, surfaces Surfaces) error {
+func addAPI(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases, surfaces Surfaces, checker *license.Checker) (func(), error) {
+	docsMode, err := httpkit.ParseDocsMode(cfg.APIDocsMode)
+	if err != nil {
+		return nil, err
+	}
 	revocations, err := addRevocationWatcher(a, cfg)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	admitted, err := addTenantAdmission(a, cfg, resolver)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	authenticate, keys, err := BuildAuthentication(cfg.Auth, admitted, a.Logger(), auth.WithRevocations(revocations))
+	verifier, keys, err := BuildVerifier(cfg.Auth, a.Logger(), auth.WithRevocations(revocations))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := addKeyRotationWatcher(a, cfg.AuthRotationBrokers, keys); err != nil {
-		return err
+	if err = addKeyRotationWatcher(a, cfg.AuthRotationBrokers, keys); err != nil {
+		return nil, err
 	}
-	var server APIServer
+	var routes []httpkit.Registrar
 	if surfaces.Write {
-		server.TransactionRoutes = NewTransactionRoutes(dbs.write, a.Logger())
-		server.HoldRoutes = NewHoldRoutes(dbs.write, a.Logger())
-		server.ScheduledTransactionRoutes = NewScheduledTransactionRoutes(dbs.write, a.Logger())
-		server.ReversalRoutes = NewReversalRoutes(dbs.write, a.Logger())
-		server.CatalogRoutes = NewCatalogRoutes(dbs.write, a.Logger())
-		server.HolderRoutes = NewHolderRoutes(dbs.write, a.Logger())
-		server.FeeRoutes = NewFeeRoutes(dbs.write, a.Logger())
+		routes = append(routes, ListWriteRoutes(dbs.write, checker, a.Logger())...)
 	}
 	if surfaces.Query {
-		server.QueryRoutes = NewQueryRoutes(dbs.read, a.Logger())
+		routes = append(routes, ListQueryRoutes(dbs.read, a.Logger())...)
 	}
-	a.AddHTTPAPI("http-api", httpkit.NewRouter(a.Logger(), authenticate, &server))
-	return nil
+	rateLimit, closeLimiter, err := NewRateLimit(cfg.RateLimit, a.Logger())
+	if err != nil {
+		return nil, err
+	}
+	router, err := NewAPIRouter(APIRouterConfig{
+		Routes: routes, Verifier: verifier, Resolver: admitted, RateLimit: rateLimit, DocsMode: docsMode, Logger: a.Logger(),
+	})
+	if err != nil {
+		closeLimiter()
+		return nil, err
+	}
+	a.AddHTTPAPI("http-api", router)
+	return closeLimiter, nil
 }
 
 func addWorkers(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases, workers Workers) (func(), error) {
@@ -279,8 +321,8 @@ func addDatabaseWorkers(a *app.App, cfg Config, dbs databases, workers Workers) 
 	return nil
 }
 
-// BuildAuthentication validates Kumi access tokens against the configured issuer.
-func BuildAuthentication(cfg auth.Config, resolver tenancy.Resolver, logger *slog.Logger, opts ...auth.VerifierOption) (func(http.Handler) http.Handler, *auth.RemoteKeySet, error) {
+// BuildVerifier validates Kumi access tokens against the configured issuer.
+func BuildVerifier(cfg auth.Config, logger *slog.Logger, opts ...auth.VerifierOption) (*auth.Verifier, *auth.RemoteKeySet, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, nil, fmt.Errorf("token validation: %w", err)
 	}
@@ -290,8 +332,7 @@ func BuildAuthentication(cfg auth.Config, resolver tenancy.Resolver, logger *slo
 		return nil, nil, fmt.Errorf("token validation: %w", err)
 	}
 	logger.Info("validating tokens against jwks", "jwks_url", cfg.JWKSURL, "issuer", cfg.Issuer, "audience", cfg.Audience)
-	authenticate, err := httpkit.NewAuthentication(verifier, resolver, logger)
-	return authenticate, keys, err
+	return verifier, keys, nil
 }
 
 // addRevocationWatcher reads kagi.access.v1 from now minus the lookback and holds /readyz until it has caught up,

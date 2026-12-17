@@ -1,14 +1,12 @@
 package httpapi
 
 import (
+	"context"
 	"fmt"
 	"net/http"
-	"regexp"
 	"strconv"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
-	"github.com/kumi-blocks/libs/kumi-core/go/ids"
-
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/kura/internal/fees/command"
 	"github.com/kumi-blocks/kura/internal/fees/contract"
 	"github.com/kumi-blocks/kura/internal/fees/domain"
@@ -16,77 +14,41 @@ import (
 	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
-const maxDescriptionLength = 500
-
-var (
-	feeNamePattern        = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
-	positiveAmountPattern = regexp.MustCompile(`^[1-9][0-9]*$`)
-	amountPattern         = regexp.MustCompile(`^(0|[1-9][0-9]*)$`)
-)
-
-func (f *FeeRoutes) putFeePackage(w http.ResponseWriter, r *http.Request) error {
-	if err := httpkit.CheckIdempotencyKey(r); err != nil {
-		return err
-	}
-	ledgerID, routeCode, err := readFeePath(r)
-	if err != nil {
-		return err
-	}
-	var body ledgerrest.PutFeePackageRequest
-	if decodeErr := httpkit.DecodeBody(w, r, &body, "fees"); decodeErr != nil {
-		return decodeErr
-	}
+func (f *FeeRoutes) putFeePackage(ctx context.Context, in *putFeePackageInput) (*feePackageOutput, error) {
 	var problems httpkit.FieldErrors
-	draft := readFeePackageDraft(&problems, body)
-	if problemsErr := problems.ToError(); problemsErr != nil {
-		return problemsErr
+	draft := readFeePackageDraft(&problems, in.Body)
+	if err := problems.ToError(); err != nil {
+		return nil, err
 	}
-	out, err := f.useCases.PutFeePackage.Execute(r.Context(), command.PutFeePackageInput{LedgerID: ledgerID, RouteCode: routeCode, Draft: draft})
+	out, err := f.useCases.PutFeePackage.Execute(ctx, command.PutFeePackageInput{LedgerID: in.LedgerID, RouteCode: in.RouteCode, Draft: draft})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	status := http.StatusOK
 	if out.Created {
 		status = http.StatusCreated
 	}
-	return f.respond(r.Context(), w, status, contract.ToFeePackage(out.Package))
+	return &feePackageOutput{Status: status, Body: contract.ToFeePackage(out.Package)}, nil
 }
 
-func (f *FeeRoutes) deactivateFeePackage(w http.ResponseWriter, r *http.Request) error {
-	if err := httpkit.CheckIdempotencyKey(r); err != nil {
-		return err
-	}
-	ledgerID, routeCode, err := readFeePath(r)
+func (f *FeeRoutes) deactivateFeePackage(ctx context.Context, in *deactivateFeePackageInput) (*feePackageOutput, error) {
+	pkg, err := f.useCases.DeactivateFeePackage.Execute(ctx, command.DeactivateFeePackageInput{LedgerID: in.LedgerID, RouteCode: in.RouteCode})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	pkg, err := f.useCases.DeactivateFeePackage.Execute(r.Context(), command.DeactivateFeePackageInput{LedgerID: ledgerID, RouteCode: routeCode})
-	if err != nil {
-		return err
-	}
-	return f.respond(r.Context(), w, http.StatusOK, contract.ToFeePackage(pkg))
+	return &feePackageOutput{Status: http.StatusOK, Body: contract.ToFeePackage(pkg)}, nil
 }
 
-func readFeePath(r *http.Request) (ids.UUID, string, error) {
-	ledgerID, err := httpkit.ReadPathID(r, "ledger_id")
-	if err != nil {
-		return ids.Nil, "", err
+func readFeePackageDraft(problems *httpkit.FieldErrors, body apitypes.PutFeePackageRequest) domain.FeePackageDraft {
+	draft := domain.FeePackageDraft{Fees: make([]domain.Fee, 0, len(body.Fees))}
+	if body.Metadata != nil {
+		draft.Metadata = *body.Metadata
 	}
-	var problems httpkit.FieldErrors
-	routeCode := r.PathValue("route_code")
-	problems.CheckPattern("route_code", routeCode, httpkit.RouteCodePattern)
-	return ledgerID, routeCode, problems.ToError()
-}
-
-func readFeePackageDraft(problems *httpkit.FieldErrors, body ledgerrest.PutFeePackageRequest) domain.FeePackageDraft {
-	problems.CheckOptionalLength("description", body.Description, 0, maxDescriptionLength)
-	problems.CheckMetadata(body.Metadata)
-	draft := domain.FeePackageDraft{Metadata: httpkit.ReadMetadata(body.Metadata), Fees: make([]domain.Fee, 0, len(body.Fees))}
 	if body.Description != nil {
 		draft.Description = *body.Description
 	}
 	for i, fee := range body.Fees {
-		draft.Fees = append(draft.Fees, readFee(problems, fmt.Sprintf("fees[%d]", i), fee))
+		draft.Fees = append(draft.Fees, readFee(problems, fmt.Sprintf("body.fees[%d]", i), fee))
 	}
 	if body.Exemptions != nil {
 		draft.Exemptions = readExemptions(*body.Exemptions)
@@ -94,21 +56,19 @@ func readFeePackageDraft(problems *httpkit.FieldErrors, body ledgerrest.PutFeePa
 	return draft
 }
 
-func readFee(problems *httpkit.FieldErrors, field string, fee ledgerrest.Fee) domain.Fee {
-	problems.CheckPattern(field+".name", fee.Name, feeNamePattern)
-	problems.CheckPattern(field+".asset", fee.Asset, httpkit.AssetCodePattern)
+func readFee(problems *httpkit.FieldErrors, field string, fee apitypes.Fee) domain.Fee {
 	out := domain.Fee{
 		Name:   fee.Name,
 		Asset:  fee.Asset,
-		Debit:  readFeeAccount(problems, field+".debit", fee.Debit),
-		Credit: readFeeAccount(problems, field+".credit", fee.Credit),
+		Debit:  readFeeAccount(fee.Debit),
+		Credit: readFeeAccount(fee.Credit),
 		Tiers:  make([]domain.FeeTier, 0, len(fee.Tiers)),
 	}
 	for i, tier := range fee.Tiers {
 		tierField := fmt.Sprintf("%s.tiers[%d]", field, i)
-		parsed := domain.FeeTier{FromAmount: readAmount(problems, tierField+".from_amount", tier.FromAmount, amountPattern)}
+		parsed := domain.FeeTier{FromAmount: readAmount(problems, tierField+".from_amount", tier.FromAmount)}
 		if tier.Fixed != nil {
-			parsed.Fixed = readAmount(problems, tierField+".fixed", *tier.Fixed, amountPattern)
+			parsed.Fixed = readAmount(problems, tierField+".fixed", *tier.Fixed)
 		}
 		if tier.BasisPoints != nil {
 			parsed.BasisPoints = int64(*tier.BasisPoints)
@@ -116,31 +76,29 @@ func readFee(problems *httpkit.FieldErrors, field string, fee ledgerrest.Fee) do
 		out.Tiers = append(out.Tiers, parsed)
 	}
 	if fee.Minimum != nil {
-		out.Minimum = readAmount(problems, field+".minimum", *fee.Minimum, positiveAmountPattern)
+		out.Minimum = readAmount(problems, field+".minimum", *fee.Minimum)
 	}
 	if fee.Maximum != nil {
-		out.Maximum = readAmount(problems, field+".maximum", *fee.Maximum, positiveAmountPattern)
+		out.Maximum = readAmount(problems, field+".maximum", *fee.Maximum)
 	}
 	return out
 }
 
-func readFeeAccount(problems *httpkit.FieldErrors, field string, account ledgerrest.FeeAccount) domain.FeeAccount {
+func readFeeAccount(account apitypes.FeeAccount) domain.FeeAccount {
 	out := domain.FeeAccount{BalanceKey: domain.DefaultBalanceKey}
 	if account.AccountId != nil {
 		out.AccountID = contractkit.FromID(*account.AccountId)
 	}
 	if account.AccountParam != nil {
-		problems.CheckPattern(field+".account_param", *account.AccountParam, feeNamePattern)
 		out.AccountParam = *account.AccountParam
 	}
 	if account.BalanceKey != nil {
-		problems.CheckPattern(field+".balance_key", *account.BalanceKey, httpkit.BalanceKeyPattern)
 		out.BalanceKey = *account.BalanceKey
 	}
 	return out
 }
 
-func readExemptions(body ledgerrest.FeeExemptions) domain.Exemptions {
+func readExemptions(body apitypes.FeeExemptions) domain.Exemptions {
 	var out domain.Exemptions
 	if body.AccountIds != nil {
 		for _, id := range *body.AccountIds {
@@ -158,9 +116,9 @@ func readExemptions(body ledgerrest.FeeExemptions) domain.Exemptions {
 	return out
 }
 
-func readAmount(problems *httpkit.FieldErrors, field, raw string, pattern *regexp.Regexp) int64 {
+func readAmount(problems *httpkit.FieldErrors, field, raw string) int64 {
 	value, err := strconv.ParseInt(raw, 10, 64)
-	if !pattern.MatchString(raw) || err != nil {
+	if err != nil {
 		problems.Add(field, "must be an integer string in minor units that fits a signed 64-bit integer")
 		return 0
 	}

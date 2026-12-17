@@ -74,9 +74,10 @@ func TestRevokedSubjectIsRefusedOnceTheReplicaIsReady(t *testing.T) {
 		t.Setenv(key, value)
 	}
 	authtest.SetAuthEnv(t)
+	verifier := setLicenseEnv(t, time.Now().Add(24*time.Hour))
 	runCtx, cancel := context.WithCancel(ctx)
 	stopped := make(chan error, 1)
-	go func() { stopped <- bootstrap.Run(runCtx, "test") }()
+	go func() { stopped <- bootstrap.Run(runCtx, "test", bootstrap.WithLicenseVerifier(verifier)) }()
 	t.Cleanup(func() {
 		cancel()
 		if err := <-stopped; err != nil {

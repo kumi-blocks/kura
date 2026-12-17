@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -10,39 +11,73 @@ import (
 	"testing"
 	"time"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/kura/internal/ledger/command"
 	"github.com/kumi-blocks/kura/internal/ledger/domain"
+	"github.com/kumi-blocks/kura/internal/platform/contractkit"
+	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
-
-	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
 type fakeCreator struct {
-	got command.CreateTransactionInput
-	out command.CreateTransactionOutput
-	err error
+	got    command.CreateTransactionInput
+	called bool
+	out    command.CreateTransactionOutput
+	err    error
 }
 
 func (f *fakeCreator) Execute(_ context.Context, in command.CreateTransactionInput) (command.CreateTransactionOutput, error) {
-	f.got = in
+	f.got, f.called = in, true
 	return f.out, f.err
 }
 
-func postTransaction(t *testing.T, creator *fakeCreator, key, body string) *httptest.ResponseRecorder {
+func newTransactionRoutes(creator *fakeCreator) *TransactionRoutes {
+	return NewTransactionRoutes(slog.New(slog.DiscardHandler), creator, nil)
+}
+
+func buildLegInput(account ids.UUID, direction, amount string) apitypes.Leg {
+	return apitypes.Leg{AccountId: contractkit.ToID(account), Direction: apitypes.Direction(direction), Amount: amount, Asset: "BRL"}
+}
+
+func buildLegsRequest(legs ...apitypes.Leg) apitypes.CreateTransactionRequest {
+	return apitypes.CreateTransactionRequest{LedgerId: contractkit.ToID(ids.NewV7()), Legs: &legs}
+}
+
+func buildRouteRequest() apitypes.CreateTransactionRequest {
+	code, amount := "pix.out", "1"
+	return apitypes.CreateTransactionRequest{LedgerId: contractkit.ToID(ids.NewV7()), RouteCode: &code, Amount: &amount}
+}
+
+func requireFieldError(t *testing.T, err error, field, message string) {
 	t.Helper()
-	logger := slog.New(slog.DiscardHandler)
-	router := httpkit.NewRouter(logger, func(next http.Handler) http.Handler { return next }, struct {
-		*TransactionRoutes
-		httpkit.NotServed
-	}{TransactionRoutes: NewTransactionRoutes(logger, creator, nil)})
-	req := httptest.NewRequest(http.MethodPost, "/kura/v1/transactions", strings.NewReader(body))
+	kerr, ok := errs.As(err)
+	if !ok || kerr.Definition().Code != errs.ValidationFailed.Code {
+		t.Fatalf("error %v, want %s", err, errs.ValidationFailed.Code)
+	}
+	fields := errs.ToProblem(err, "", "").Errors
+	if len(fields) == 0 || fields[0].Field != field || (message != "" && fields[0].Message != message) {
+		t.Fatalf("errors %+v, want field %s %q", fields, field, message)
+	}
+}
+
+func serveAPI(routes ...httpkit.Registrar) http.Handler {
+	mux := http.NewServeMux()
+	httpkit.NewAPI(mux, routes...)
+	return mux
+}
+
+func sendJSON(t *testing.T, handler http.Handler, path, key, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
 	if key != "" {
 		req.Header.Set("Idempotency-Key", key)
 	}
 	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
+	handler.ServeHTTP(rec, req)
 	return rec
 }
 
@@ -55,10 +90,6 @@ func readProblem(t *testing.T, rec *httptest.ResponseRecorder) errs.Problem {
 	return problem
 }
 
-func buildBody(ledgerID ids.UUID, legs string) string {
-	return `{"ledger_id":"` + ledgerID.String() + `","external_id":"order-1","legs":[` + legs + `]}`
-}
-
 func TestCreateTransactionReturnsCreatedTransaction(t *testing.T) {
 	ledgerID, from, to := ids.NewV7(), ids.NewV7(), ids.NewV7()
 	creator := &fakeCreator{out: command.CreateTransactionOutput{Transaction: domain.Transaction{
@@ -67,83 +98,157 @@ func TestCreateTransactionReturnsCreatedTransaction(t *testing.T) {
 		Entries: []domain.Entry{{ID: ids.NewV7(), AccountID: from, Kind: domain.EntryKindPrincipal, Direction: domain.DirectionDebit,
 			Amount: 50000, Asset: "BRL", BalanceKey: "default", BalanceBefore: 200000, BalanceAfter: 150000, Version: 6}},
 	}}}
-	body := buildBody(ledgerID, `{"account_id":"`+from.String()+`","direction":"debit","amount":"50000","asset":"BRL"},
-		{"account_id":"`+to.String()+`","direction":"credit","amount":"50000","asset":"BRL","balance_key":"cash"}`)
+	cash, externalID := "cash", "order-1"
+	credit := buildLegInput(to, "credit", "50000")
+	credit.BalanceKey = &cash
+	body := buildLegsRequest(buildLegInput(from, "debit", "50000"), credit)
+	body.LedgerId, body.ExternalId = contractkit.ToID(ledgerID), &externalID
 
-	rec := postTransaction(t, creator, "key-1", body)
-	if rec.Code != http.StatusCreated || rec.Header().Get("Idempotent-Replayed") != "" {
-		t.Fatalf("status %d replayed %q: %s", rec.Code, rec.Header().Get("Idempotent-Replayed"), rec.Body.String())
-	}
-	var got ledgerrest.Transaction
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+	out, err := newTransactionRoutes(creator).createTransaction(context.Background(), &createTransactionInput{IdempotencyKey: "key-1", Body: body})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if *got.Entries[0].BalanceAfter != "150000" || got.Entries[0].Amount != "50000" || got.Version != 1 {
-		t.Fatalf("unexpected body: %s", rec.Body.String())
+	if out.IdempotentReplayed != nil {
+		t.Fatalf("replayed = %v on a first answer", *out.IdempotentReplayed)
+	}
+	if *out.Body.Entries[0].BalanceAfter != "150000" || out.Body.Entries[0].Amount != "50000" || out.Body.Version != 1 {
+		t.Fatalf("unexpected body: %+v", out.Body)
 	}
 	in := creator.got
-	if in.IdempotencyKey != "key-1" || in.Posting.ExternalID != "order-1" || in.Posting.Legs[0].BalanceKey != domain.DefaultBalanceKey ||
-		in.Posting.Legs[1].BalanceKey != "cash" || in.Posting.Legs[1].Amount != 50000 {
+	if in.IdempotencyKey != "key-1" || in.Posting.ExternalID != "order-1" || in.Posting.LedgerID != ledgerID ||
+		in.Posting.Legs[0].BalanceKey != domain.DefaultBalanceKey || in.Posting.Legs[1].BalanceKey != "cash" ||
+		in.Posting.Legs[1].Amount != 50000 || in.Posting.Legs[1].Direction != domain.DirectionCredit {
 		t.Fatalf("unexpected input: %+v", in)
 	}
 }
 
 func TestCreateTransactionMarksReplays(t *testing.T) {
-	creator := &fakeCreator{out: command.CreateTransactionOutput{Replayed: true}, err: errs.New(domain.ErrInsufficientFunds, "")}
-	body := buildBody(ids.NewV7(), `{"account_id":"`+ids.NewV7().String()+`","direction":"debit","amount":"1","asset":"BRL"},
-		{"account_id":"`+ids.NewV7().String()+`","direction":"credit","amount":"1","asset":"BRL"}`)
+	body := buildLegsRequest(buildLegInput(ids.NewV7(), "debit", "1"), buildLegInput(ids.NewV7(), "credit", "1"))
+	creator := &fakeCreator{out: command.CreateTransactionOutput{Replayed: true}}
 
-	rec := postTransaction(t, creator, "key-1", body)
-	if rec.Code != http.StatusUnprocessableEntity || rec.Header().Get("Idempotent-Replayed") != "true" {
-		t.Fatalf("status %d replayed %q", rec.Code, rec.Header().Get("Idempotent-Replayed"))
+	out, err := newTransactionRoutes(creator).createTransaction(context.Background(), &createTransactionInput{IdempotencyKey: "k", Body: body})
+	if err != nil || out.IdempotentReplayed == nil || !*out.IdempotentReplayed {
+		t.Fatalf("out %+v err %v, want a replay", out, err)
 	}
-	if readProblem(t, rec).Code != "KURA-0001" {
-		t.Fatalf("unexpected problem: %s", rec.Body.String())
+
+	creator.err = errs.New(domain.ErrInsufficientFunds, "")
+	_, err = newTransactionRoutes(creator).createTransaction(context.Background(), &createTransactionInput{IdempotencyKey: "k", Body: body})
+	var withHeaders huma.HeadersError
+	if !errors.As(err, &withHeaders) || withHeaders.GetHeaders().Get("Idempotent-Replayed") != "true" || !errs.HasCode(err, domain.ErrInsufficientFunds) {
+		t.Fatalf("err = %v, want a replayed KURA-0001", err)
+	}
+}
+
+func TestCreateTransactionAnswersReplayedRefusalsWithTheHeader(t *testing.T) {
+	creator := &fakeCreator{out: command.CreateTransactionOutput{Replayed: true}, err: errs.New(domain.ErrInsufficientFunds, "")}
+	leg := `{"account_id":"` + ids.NewV7().String() + `","direction":"credit","amount":"1","asset":"BRL"}`
+	body := `{"ledger_id":"` + ids.NewV7().String() + `","legs":[` + leg + `,` + leg + `]}`
+
+	rec := sendJSON(t, serveAPI(newTransactionRoutes(creator)), "/kura/v1/transactions", "k", body)
+
+	if rec.Code != http.StatusUnprocessableEntity || rec.Header().Get("Idempotent-Replayed") != "true" || readProblem(t, rec).Code != "KURA-0001" {
+		t.Fatalf("status %d replayed %q: %s", rec.Code, rec.Header().Get("Idempotent-Replayed"), rec.Body.String())
 	}
 }
 
 func TestCreateTransactionRejectsInvalidRequests(t *testing.T) {
-	account := ids.NewV7().String()
-	valid := `{"account_id":"` + account + `","direction":"credit","amount":"1","asset":"BRL"}`
+	version, accounts := int64(2), apitypes.AccountsByParam{"Payer": contractkit.ToID(ids.NewV7())}
+	valid := buildLegInput(ids.NewV7(), "credit", "1")
 	tests := []struct {
-		name  string
-		key   string
-		body  string
-		code  string
-		field string
+		name    string
+		body    func() apitypes.CreateTransactionRequest
+		field   string
+		message string
 	}{
-		{"missing key", "", buildBody(ids.NewV7(), valid+","+valid), "KUMI-0007", ""},
-		{"long key", strings.Repeat("k", 256), buildBody(ids.NewV7(), valid+","+valid), "KUMI-0001", "Idempotency-Key"},
-		{"one leg", "k", buildBody(ids.NewV7(), valid), "KUMI-0001", "legs"},
-		{"bad amount", "k", buildBody(ids.NewV7(), valid+`,{"account_id":"`+account+`","direction":"debit","amount":"-1","asset":"BRL"}`), "KUMI-0001", "legs[1].amount"},
-		{"bad direction", "k", buildBody(ids.NewV7(), valid+`,{"account_id":"`+account+`","direction":"up","amount":"1","asset":"BRL"}`), "KUMI-0001", "legs[1].direction"},
-		{"bad asset", "k", buildBody(ids.NewV7(), valid+`,{"account_id":"`+account+`","direction":"debit","amount":"1","asset":"brl"}`), "KUMI-0001", "legs[1].asset"},
-		{"bad balance key", "k", buildBody(ids.NewV7(), valid+`,{"account_id":"`+account+`","direction":"debit","amount":"1","asset":"BRL","balance_key":"A B"}`), "KUMI-0001", "legs[1].balance_key"},
-		{"unknown field", "k", `{"ledger_id":"` + ids.NewV7().String() + `","tenant":"x","legs":[` + valid + "," + valid + `]}`, "KUMI-0001", "tenant"},
-		{"missing ledger", "k", `{"legs":[` + valid + "," + valid + `]}`, "KUMI-0001", "ledger_id"},
-		{"overflow", "k", buildBody(ids.NewV7(), valid+`,{"account_id":"`+account+`","direction":"debit","amount":"9223372036854775808","asset":"BRL"}`), "KURA-0013", ""},
+		{"no legs and no route", func() apitypes.CreateTransactionRequest {
+			return apitypes.CreateTransactionRequest{LedgerId: contractkit.ToID(ids.NewV7())}
+		}, "body.legs", "must have between 2 and 100 items"},
+		{"amount without route", func() apitypes.CreateTransactionRequest {
+			body := buildLegsRequest(valid, valid)
+			amount := "1"
+			body.Amount = &amount
+			return body
+		}, "body.amount", "is only allowed with route_code"},
+		{"accounts without route", func() apitypes.CreateTransactionRequest {
+			body := buildLegsRequest(valid, valid)
+			body.Accounts = &apitypes.AccountsByParam{}
+			return body
+		}, "body.accounts", "is only allowed with route_code"},
+		{"route version without route", func() apitypes.CreateTransactionRequest {
+			body := buildLegsRequest(valid, valid)
+			body.RouteVersion = &version
+			return body
+		}, "body.route_version", "is only allowed with route_code"},
+		{"legs with route", func() apitypes.CreateTransactionRequest {
+			body := buildRouteRequest()
+			body.Legs = &[]apitypes.Leg{valid, valid}
+			return body
+		}, "body.legs", fromRouteTemplate},
+		{"route without amount", func() apitypes.CreateTransactionRequest {
+			body := buildRouteRequest()
+			body.Amount = nil
+			return body
+		}, "body.amount", "is required with route_code"},
+		{"bad account parameter", func() apitypes.CreateTransactionRequest {
+			body := buildRouteRequest()
+			body.Accounts = &accounts
+			return body
+		}, "body.accounts.Payer", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rec := postTransaction(t, &fakeCreator{}, tt.key, tt.body)
-			problem := readProblem(t, rec)
-			if string(problem.Code) != tt.code {
-				t.Fatalf("code %s, want %s: %s", problem.Code, tt.code, rec.Body.String())
+			creator := &fakeCreator{}
+			_, err := newTransactionRoutes(creator).createTransaction(context.Background(), &createTransactionInput{IdempotencyKey: "k", Body: tt.body()})
+			requireFieldError(t, err, tt.field, tt.message)
+			if creator.called {
+				t.Fatal("an invalid request reached the command")
 			}
-			if tt.field != "" && (len(problem.Errors) == 0 || problem.Errors[0].Field != tt.field) {
-				t.Fatalf("errors %+v, want field %s", problem.Errors, tt.field)
+		})
+	}
+}
+
+func TestCreateTransactionRefusesAmountsBeyondInt64(t *testing.T) {
+	body := buildLegsRequest(buildLegInput(ids.NewV7(), "credit", "1"), buildLegInput(ids.NewV7(), "debit", "9223372036854775808"))
+	creator := &fakeCreator{}
+
+	_, err := newTransactionRoutes(creator).createTransaction(context.Background(), &createTransactionInput{IdempotencyKey: "k", Body: body})
+
+	if !errs.HasCode(err, domain.ErrAmountOverflow) || creator.called {
+		t.Fatalf("err = %v, want KURA-0013", err)
+	}
+}
+
+func TestCreateTransactionRefusesAssetOutsideTheSchema(t *testing.T) {
+	ledger := `"ledger_id":"` + ids.NewV7().String() + `"`
+	leg := `{"account_id":"` + ids.NewV7().String() + `","direction":"credit","amount":"1","asset":"BRL"}`
+	for name, body := range map[string]string{
+		"asset with route":    `{` + ledger + `,"route_code":"pix.out","amount":"1","asset":"BRL"}`,
+		"asset without route": `{` + ledger + `,"asset":"BRL","legs":[` + leg + `,` + leg + `]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			creator := &fakeCreator{}
+			rec := sendJSON(t, serveAPI(newTransactionRoutes(creator)), "/kura/v1/transactions", "k", body)
+			problem := readProblem(t, rec)
+			if rec.Code != http.StatusBadRequest || problem.Code != errs.ValidationFailed.Code || creator.called {
+				t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+			}
+			if len(problem.Errors) != 1 || problem.Errors[0].Field != "body.asset" || problem.Errors[0].Code != errs.InvalidField.Code {
+				t.Fatalf("errors %+v, want body.asset", problem.Errors)
 			}
 		})
 	}
 }
 
 func TestCreateTransactionReadsGroupAndNoted(t *testing.T) {
-	ledgerID, groupID := ids.NewV7(), ids.NewV7()
+	groupID, noted := ids.NewV7(), true
+	body := buildLegsRequest(buildLegInput(ids.NewV7(), "debit", "1"), buildLegInput(ids.NewV7(), "credit", "1"))
+	group := contractkit.ToID(groupID)
+	body.GroupId, body.Noted = &group, &noted
 	creator := &fakeCreator{}
-	legs := `{"account_id":"` + ids.NewV7().String() + `","direction":"debit","amount":"1","asset":"BRL"},
-		{"account_id":"` + ids.NewV7().String() + `","direction":"credit","amount":"1","asset":"BRL"}`
-	body := `{"ledger_id":"` + ledgerID.String() + `","group_id":"` + groupID.String() + `","noted":true,"legs":[` + legs + `]}`
-	postTransaction(t, creator, "k", body)
+
+	if _, err := newTransactionRoutes(creator).createTransaction(context.Background(), &createTransactionInput{IdempotencyKey: "k", Body: body}); err != nil {
+		t.Fatal(err)
+	}
 	if creator.got.Posting.GroupID != groupID || !creator.got.Posting.Noted {
 		t.Fatalf("posting = %+v", creator.got.Posting)
 	}
@@ -154,20 +259,26 @@ func TestNotedEntriesHaveNoBalanceFields(t *testing.T) {
 		ID: ids.NewV7(), LedgerID: ids.NewV7(), Type: domain.TransactionTypeNoted, Version: 1,
 		Entries: []domain.Entry{{ID: ids.NewV7(), AccountID: ids.NewV7(), Kind: domain.EntryKindPrincipal, Direction: domain.DirectionDebit, Amount: 1, Asset: "BRL", BalanceKey: "default"}},
 	}}}
-	rec := postTransaction(t, creator, "k", buildBody(ids.NewV7(), `{"account_id":"`+ids.NewV7().String()+`","direction":"debit","amount":"1","asset":"BRL"},
-		{"account_id":"`+ids.NewV7().String()+`","direction":"credit","amount":"1","asset":"BRL"}`))
-	if strings.Contains(rec.Body.String(), "balance_before") || !strings.Contains(rec.Body.String(), `"type":"noted"`) {
-		t.Fatalf("body = %s", rec.Body.String())
+	body := buildLegsRequest(buildLegInput(ids.NewV7(), "debit", "1"), buildLegInput(ids.NewV7(), "credit", "1"))
+
+	out, err := newTransactionRoutes(creator).createTransaction(context.Background(), &createTransactionInput{IdempotencyKey: "k", Body: body})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Body.Type != apitypes.Noted || out.Body.Entries[0].BalanceBefore != nil || out.Body.Entries[0].BalanceAfter != nil {
+		t.Fatalf("body = %+v", out.Body)
 	}
 }
 
 func TestCreateTransactionReadsRouteCall(t *testing.T) {
-	ledgerID, payer := ids.NewV7(), ids.NewV7()
+	payer, version, amount := ids.NewV7(), int64(2), "1500"
+	body := buildRouteRequest()
+	body.RouteVersion, body.Amount = &version, &amount
+	body.Accounts = &apitypes.AccountsByParam{"payer": contractkit.ToID(payer)}
 	creator := &fakeCreator{}
-	body := `{"ledger_id":"` + ledgerID.String() + `","route_code":"pix.out","route_version":2,"amount":"1500","accounts":{"payer":"` + payer.String() + `"}}`
-	rec := postTransaction(t, creator, "k", body)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+
+	if _, err := newTransactionRoutes(creator).createTransaction(context.Background(), &createTransactionInput{IdempotencyKey: "k", Body: body}); err != nil {
+		t.Fatal(err)
 	}
 	call := creator.got.Posting.Route
 	if call == nil || call.Code != "pix.out" || call.Version != 2 || call.Amount != 1500 || call.Accounts["payer"] != payer || creator.got.Posting.Legs != nil {
@@ -175,86 +286,23 @@ func TestCreateTransactionReadsRouteCall(t *testing.T) {
 	}
 }
 
-func TestCreateTransactionRejectsInvalidRouteCalls(t *testing.T) {
-	ledger := `"ledger_id":"` + ids.NewV7().String() + `"`
-	leg := `{"account_id":"` + ids.NewV7().String() + `","direction":"credit","amount":"1","asset":"BRL"}`
-	tests := []struct {
-		name  string
-		body  string
-		field string
-	}{
-		{"legs with route", `{` + ledger + `,"route_code":"pix.out","amount":"1","legs":[` + leg + `,` + leg + `]}`, "legs"},
-		{"route without amount", `{` + ledger + `,"route_code":"pix.out"}`, "amount"},
-		{"bad route code", `{` + ledger + `,"route_code":"Pix","amount":"1"}`, "route_code"},
-		{"bad route version", `{` + ledger + `,"route_code":"pix.out","route_version":0,"amount":"1"}`, "route_version"},
-		{"bad account parameter", `{` + ledger + `,"route_code":"pix.out","amount":"1","accounts":{"Payer":"` + ids.NewV7().String() + `"}}`, "accounts.Payer"},
-		{"amount without route", `{` + ledger + `,"amount":"1","legs":[` + leg + `,` + leg + `]}`, "amount"},
-		{"accounts without route", `{` + ledger + `,"accounts":{},"legs":[` + leg + `,` + leg + `]}`, "accounts"},
-		{"no legs and no route", `{` + ledger + `}`, "legs"},
-		{"asset with route", `{` + ledger + `,"route_code":"pix.out","amount":"1","asset":"BRL"}`, "asset"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			rec := postTransaction(t, &fakeCreator{}, "k", tt.body)
-			problem := readProblem(t, rec)
-			if problem.Code != "KUMI-0001" || len(problem.Errors) == 0 || problem.Errors[0].Field != tt.field {
-				t.Fatalf("problem %+v, want field %s", problem, tt.field)
-			}
-		})
-	}
-}
-
-func TestCreateTransactionRefusesTemplateFieldsWithRoute(t *testing.T) {
-	ledger := `"ledger_id":"` + ids.NewV7().String() + `"`
-	leg := `{"account_id":"` + ids.NewV7().String() + `","direction":"credit","amount":"1","asset":"BRL"}`
-	tests := []struct {
-		name    string
-		body    string
-		field   string
-		message string
-	}{
-		{"asset with route", `{` + ledger + `,"route_code":"pix.out","amount":"1","asset":"BRL"}`, "asset", "comes from the route template; do not send it with route_code"},
-		{"legs with route", `{` + ledger + `,"route_code":"pix.out","amount":"1","legs":[` + leg + `,` + leg + `]}`, "legs", "comes from the route template; do not send it with route_code"},
-		{"asset without route", `{` + ledger + `,"asset":"BRL","legs":[` + leg + `,` + leg + `]}`, "asset", "is not a known field"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			creator := &fakeCreator{}
-			rec := postTransaction(t, creator, "k", tt.body)
-			problem := readProblem(t, rec)
-			if rec.Code != http.StatusBadRequest || problem.Code != "KUMI-0001" {
-				t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
-			}
-			want := errs.FieldError{Field: tt.field, Code: "KUMI-0010", Message: tt.message}
-			if len(problem.Errors) != 1 || problem.Errors[0] != want {
-				t.Fatalf("errors %+v, want %+v", problem.Errors, want)
-			}
-			if creator.got.Posting.Route != nil || creator.got.Posting.Legs != nil {
-				t.Fatalf("creator called with %+v", creator.got.Posting)
-			}
-		})
-	}
-}
-
 func TestCreateTransactionByRouteExposesEntryAssets(t *testing.T) {
-	ledgerID := ids.NewV7()
 	creator := &fakeCreator{out: command.CreateTransactionOutput{Transaction: domain.Transaction{
-		ID: ids.NewV7(), LedgerID: ledgerID, Type: domain.TransactionTypePosting, RouteCode: "pix.out", RouteVersion: 1, Version: 1,
+		ID: ids.NewV7(), LedgerID: ids.NewV7(), Type: domain.TransactionTypePosting, RouteCode: "pix.out", RouteVersion: 1, Version: 1,
 		Entries: []domain.Entry{
 			{ID: ids.NewV7(), AccountID: ids.NewV7(), Kind: domain.EntryKindPrincipal, Direction: domain.DirectionDebit, Amount: 1500, Asset: "BRL", BalanceKey: "default"},
 			{ID: ids.NewV7(), AccountID: ids.NewV7(), Kind: domain.EntryKindPrincipal, Direction: domain.DirectionCredit, Amount: 1500, Asset: "BRL", BalanceKey: "default"},
 		},
 	}}}
-	body := `{"ledger_id":"` + ledgerID.String() + `","route_code":"pix.out","amount":"1500","accounts":{"payer":"` + ids.NewV7().String() + `"}}`
-	rec := postTransaction(t, creator, "k", body)
-	var got ledgerrest.Transaction
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusCreated {
-		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+
+	out, err := newTransactionRoutes(creator).createTransaction(context.Background(), &createTransactionInput{IdempotencyKey: "k", Body: buildRouteRequest()})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if len(got.Entries) != 2 {
-		t.Fatalf("entries = %+v", got.Entries)
+	if len(out.Body.Entries) != 2 {
+		t.Fatalf("entries = %+v", out.Body.Entries)
 	}
-	for _, entry := range got.Entries {
+	for _, entry := range out.Body.Entries {
 		if entry.Asset != "BRL" {
 			t.Fatalf("entry asset = %q", entry.Asset)
 		}

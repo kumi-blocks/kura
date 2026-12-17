@@ -5,20 +5,21 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
+	github.com/danielgtaylor/huma/v2 v2.41.0
 	github.com/getkin/kin-openapi v0.154.0
-	github.com/go-jose/go-jose/v4 v4.1.5
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/kumi-blocks/kura/api/gen/go v0.1.0
 	github.com/kumi-blocks/libs/kumi-auth/go v0.2.0
 	github.com/kumi-blocks/libs/kumi-core/go v0.1.0
 	github.com/kumi-blocks/libs/kumi-events/go v0.1.0
 	github.com/kumi-blocks/libs/kumi-hashira-client/go v0.1.0
+	github.com/kumi-blocks/libs/kumi-license/go v0.1.0
+	github.com/kumi-blocks/libs/kumi-openapi/go v0.1.0
+	github.com/kumi-blocks/libs/kumi-ratelimit/go v0.1.0
 	github.com/kumi-blocks/libs/kumi-runtime/go v0.2.0
 	github.com/kumi-blocks/libs/kumi-store/go v0.1.0
 	github.com/kumi-blocks/libs/kumi-tenancy/go v0.1.0
 	github.com/kumi-blocks/libs/kumi-testkit/go v0.1.0
-	github.com/oapi-codegen/runtime v1.10.0
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/testcontainers/testcontainers-go/modules/postgres v0.45.0
 	github.com/twmb/franz-go v1.22.4
@@ -50,6 +51,7 @@ require (
 	github.com/ebitengine/purego v0.10.1 // indirect
 	github.com/exaring/otelpgx v0.14.0 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
+	github.com/go-jose/go-jose/v4 v4.1.5 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
@@ -60,6 +62,7 @@ require (
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
 	github.com/klauspost/compress v1.20.5 // indirect
+	github.com/kumi-blocks/libs/kumi-keys/go v0.1.0 // indirect
 	github.com/lufia/plan9stats v0.0.0-20260330125221-c963978e514e // indirect
 	github.com/magiconair/properties v1.18.12 // indirect
 	github.com/mfridman/interpolate v0.2.0 // indirect
@@ -72,6 +75,7 @@ require (
 	github.com/moby/sys/user v0.4.1 // indirect
 	github.com/moby/sys/userns v0.1.0 // indirect
 	github.com/moby/term v0.5.2 // indirect
+	github.com/oapi-codegen/runtime v1.10.0 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/opencontainers/image-spec v1.1.1 // indirect
 	github.com/pierrec/lz4/v4 v4.1.34 // indirect
@@ -85,6 +89,7 @@ require (
 	github.com/tklauser/go-sysconf v0.4.0 // indirect
 	github.com/tklauser/numcpus v0.12.0 // indirect
 	github.com/twmb/franz-go/pkg/kmsg v1.15.2 // indirect
+	github.com/valkey-io/valkey-go v1.0.81 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/contrib/bridges/otelslog v0.21.1 // indirect
@@ -112,8 +117,6 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
-replace github.com/kumi-blocks/kura/api/gen/go => ./api/gen/go
-
 replace github.com/kumi-blocks/libs/kumi-auth/go => ./../libs/kumi-auth/go
 
 replace github.com/kumi-blocks/libs/kumi-core/go => ./../libs/kumi-core/go
@@ -129,3 +132,11 @@ replace github.com/kumi-blocks/libs/kumi-store/go => ./../libs/kumi-store/go
 replace github.com/kumi-blocks/libs/kumi-tenancy/go => ./../libs/kumi-tenancy/go
 
 replace github.com/kumi-blocks/libs/kumi-testkit/go => ./../libs/kumi-testkit/go
+
+replace github.com/kumi-blocks/libs/kumi-openapi/go => ./../libs/kumi-openapi/go
+
+replace github.com/kumi-blocks/libs/kumi-ratelimit/go => ./../libs/kumi-ratelimit/go
+
+replace github.com/kumi-blocks/libs/kumi-license/go => ./../libs/kumi-license/go
+
+replace github.com/kumi-blocks/libs/kumi-keys/go => ./../libs/kumi-keys/go

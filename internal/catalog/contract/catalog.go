@@ -3,16 +3,16 @@ package contract
 import (
 	"strconv"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 
 	"github.com/kumi-blocks/kura/internal/catalog/domain"
 	"github.com/kumi-blocks/kura/internal/platform/contractkit"
 )
 
-func ToLedger(l domain.Ledger) ledgerrest.Ledger {
+func ToLedger(l domain.Ledger) apitypes.Ledger {
 	timezone := l.Timezone
-	return ledgerrest.Ledger{
+	return apitypes.Ledger{
 		Id:        contractkit.ToID(l.ID),
 		Name:      l.Name,
 		Timezone:  &timezone,
@@ -22,8 +22,8 @@ func ToLedger(l domain.Ledger) ledgerrest.Ledger {
 	}
 }
 
-func ToAsset(a domain.Asset) ledgerrest.Asset {
-	return ledgerrest.Asset{
+func ToAsset(a domain.Asset) apitypes.Asset {
+	return apitypes.Asset{
 		Id:        contractkit.ToID(a.ID),
 		Code:      a.Code,
 		Name:      a.Name,
@@ -34,16 +34,16 @@ func ToAsset(a domain.Asset) ledgerrest.Asset {
 	}
 }
 
-func ToAccount(a domain.Account) ledgerrest.Account {
-	return ledgerrest.Account{
+func ToAccount(a domain.Account) apitypes.Account {
+	return apitypes.Account{
 		Id:             contractkit.ToID(a.ID),
 		LedgerId:       contractkit.ToID(a.LedgerID),
 		HolderId:       toOptionalID(a.HolderID),
 		ExternalId:     a.ExternalID,
 		Alias:          a.Alias,
 		Name:           a.Name,
-		NormalSide:     ledgerrest.NormalSide(a.NormalSide),
-		Status:         ledgerrest.AccountStatus(a.Status),
+		NormalSide:     apitypes.NormalSide(a.NormalSide),
+		Status:         apitypes.AccountStatus(a.Status),
 		AllowOverdraft: a.AllowOverdraft,
 		Metadata:       contractkit.ToMetadata(a.Metadata),
 		Version:        a.Version,
@@ -51,8 +51,8 @@ func ToAccount(a domain.Account) ledgerrest.Account {
 	}
 }
 
-func ToBalance(b domain.BalanceSnapshot) ledgerrest.Balance {
-	balance := ledgerrest.Balance{
+func ToBalance(b domain.BalanceSnapshot) apitypes.Balance {
+	balance := apitypes.Balance{
 		AccountId:  contractkit.ToID(b.AccountID),
 		Asset:      b.Asset,
 		BalanceKey: b.Key,
@@ -69,7 +69,7 @@ func ToBalance(b domain.BalanceSnapshot) ledgerrest.Balance {
 	return balance
 }
 
-func toOptionalID(id *ids.UUID) *ledgerrest.Id {
+func toOptionalID(id *ids.UUID) *apitypes.Id {
 	if id == nil {
 		return nil
 	}

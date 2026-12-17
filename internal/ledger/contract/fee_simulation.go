@@ -3,17 +3,17 @@ package contract
 import (
 	"strconv"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/kura/internal/ledger/domain"
 	"github.com/kumi-blocks/kura/internal/platform/contractkit"
 )
 
-func ToFeeSimulation(p domain.Posting) ledgerrest.FeeSimulation {
-	out := ledgerrest.FeeSimulation{
+func ToFeeSimulation(p domain.Posting) apitypes.FeeSimulation {
+	out := apitypes.FeeSimulation{
 		LedgerId:     contractkit.ToID(p.LedgerID),
 		RouteCode:    p.RouteCode,
 		RouteVersion: p.RouteVersion,
-		Legs:         make([]ledgerrest.SimulatedLeg, 0, len(p.Legs)),
+		Legs:         make([]apitypes.SimulatedLeg, 0, len(p.Legs)),
 	}
 	if p.Route != nil {
 		out.Amount = strconv.FormatInt(p.Route.Amount, 10)
@@ -22,10 +22,10 @@ func ToFeeSimulation(p domain.Posting) ledgerrest.FeeSimulation {
 		out.FeeVersion = &p.FeeVersion
 	}
 	for _, leg := range p.Legs {
-		out.Legs = append(out.Legs, ledgerrest.SimulatedLeg{
+		out.Legs = append(out.Legs, apitypes.SimulatedLeg{
 			AccountId:  contractkit.ToID(leg.AccountID),
-			Kind:       ledgerrest.EntryKind(leg.ReadKind()),
-			Direction:  ledgerrest.Direction(leg.Direction),
+			Kind:       apitypes.EntryKind(leg.ReadKind()),
+			Direction:  apitypes.Direction(leg.Direction),
 			Amount:     strconv.FormatInt(leg.Amount, 10),
 			Asset:      string(leg.Asset),
 			BalanceKey: leg.BalanceKey,

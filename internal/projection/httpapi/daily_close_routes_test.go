@@ -12,7 +12,6 @@ import (
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-core/go/page"
 
-	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 	"github.com/kumi-blocks/kura/internal/projection/domain"
 	"github.com/kumi-blocks/kura/internal/projection/query"
 )
@@ -47,10 +46,7 @@ func newDailyCloseRouter(readModel domain.DailyCloseReadModel) http.Handler {
 		ListDailyCloses:        query.NewListDailyCloses(readModel),
 		ListDailyCloseBalances: query.NewListDailyCloseBalances(readModel),
 	}, CatalogUseCases{}, logger)
-	return httpkit.NewRouter(logger, func(next http.Handler) http.Handler { return next }, struct {
-		*QueryRoutes
-		httpkit.NotServed
-	}{QueryRoutes: routes})
+	return newTestAPI(routes)
 }
 
 func TestListDailyClosesFiltersByDay(t *testing.T) {

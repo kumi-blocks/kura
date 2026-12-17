@@ -1,20 +1,10 @@
 package httpapi
 
 import (
-	"context"
 	"log/slog"
-	"net/http"
-
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
-	"github.com/kumi-blocks/libs/kumi-core/go/errs"
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kumi-blocks/kura/internal/fees/command"
-	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
-
-var feeTracer = otel.Tracer("github.com/kumi-blocks/kura/internal/fees/httpapi")
 
 type FeeUseCases struct {
 	PutFeePackage        *command.PutFeePackage
@@ -28,35 +18,4 @@ type FeeRoutes struct {
 
 func NewFeeRoutes(useCases FeeUseCases, logger *slog.Logger) *FeeRoutes {
 	return &FeeRoutes{useCases: useCases, logger: logger}
-}
-
-func (f *FeeRoutes) PutFeePackage(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.RouteCodePath, _ ledgerrest.PutFeePackageParams) {
-	f.serve(w, r, "put_fee_package", f.putFeePackage)
-}
-
-func (f *FeeRoutes) DeactivateFeePackage(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.RouteCodePath, _ ledgerrest.DeactivateFeePackageParams) {
-	f.serve(w, r, "deactivate_fee_package", f.deactivateFeePackage)
-}
-
-func (f *FeeRoutes) serve(w http.ResponseWriter, r *http.Request, useCase string, fn func(w http.ResponseWriter, r *http.Request) error) {
-	ctx, span := feeTracer.Start(r.Context(), "handler."+useCase, trace.WithSpanKind(trace.SpanKindServer))
-	defer span.End()
-	r = r.WithContext(ctx)
-	err := httpkit.CheckQueryValues(r.URL.Query())
-	if err == nil {
-		err = fn(w, r)
-	}
-	if err != nil {
-		if errs.HasCode(err, errs.Conflict) && r.Method == http.MethodGet {
-			w.Header().Set("Retry-After", "1")
-		}
-		httpkit.WriteError(w, r, f.logger, err)
-	}
-}
-
-func (f *FeeRoutes) respond(ctx context.Context, w http.ResponseWriter, status int, body any) error {
-	if err := httpkit.WriteJSON(w, status, body); err != nil {
-		f.logger.WarnContext(ctx, "write response failed", "error", err)
-	}
-	return nil
 }

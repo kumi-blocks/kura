@@ -3,20 +3,20 @@ package contract
 import (
 	"strconv"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/kura/internal/apitypes"
 
 	"github.com/kumi-blocks/kura/internal/catalog/domain"
 	"github.com/kumi-blocks/kura/internal/platform/contractkit"
 )
 
-func ToRoute(r domain.Route) ledgerrest.Route {
-	route := ledgerrest.Route{
+func ToRoute(r domain.Route) apitypes.Route {
+	route := apitypes.Route{
 		Id:        contractkit.ToID(r.ID),
 		LedgerId:  contractkit.ToID(r.LedgerID),
 		Code:      r.Code,
 		Version:   r.Version,
-		Status:    ledgerrest.RouteStatus(r.Status),
-		Legs:      make([]ledgerrest.RouteLeg, 0, len(r.Legs)),
+		Status:    apitypes.RouteStatus(r.Status),
+		Legs:      make([]apitypes.RouteLeg, 0, len(r.Legs)),
 		Metadata:  contractkit.ToMetadata(r.Metadata),
 		CreatedAt: contractkit.ToTimestamp(r.CreatedAt),
 	}
@@ -29,14 +29,14 @@ func ToRoute(r domain.Route) ledgerrest.Route {
 	return route
 }
 
-func toRouteLeg(leg domain.RouteLeg) ledgerrest.RouteLeg {
+func toRouteLeg(leg domain.RouteLeg) apitypes.RouteLeg {
 	balanceKey := leg.BalanceKey
-	out := ledgerrest.RouteLeg{
+	out := apitypes.RouteLeg{
 		Name:       leg.Name,
-		Direction:  ledgerrest.Direction(leg.Direction),
+		Direction:  apitypes.Direction(leg.Direction),
 		Asset:      leg.Asset,
 		BalanceKey: &balanceKey,
-		Amount:     ledgerrest.RouteAmount{Source: ledgerrest.RouteAmountSource(leg.Amount.Source)},
+		Amount:     apitypes.RouteAmount{Source: apitypes.RouteAmountSource(leg.Amount.Source)},
 	}
 	if !leg.AccountID.IsNil() {
 		accountID := contractkit.ToID(leg.AccountID)

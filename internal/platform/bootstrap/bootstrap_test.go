@@ -13,10 +13,10 @@ import (
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
 )
 
-func TestBuildAuthenticationNeedsTheJWKSIssuerAndAudience(t *testing.T) {
+func TestBuildVerifierNeedsTheJWKSIssuerAndAudience(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	valid := auth.Config{JWKSURL: "http://dev-issuer:8085/.well-known/jwks.json", Issuer: "http://dev-issuer:8085", Audience: "kura"}
-	if _, _, err := BuildAuthentication(valid, nil, logger); err != nil {
+	if _, _, err := BuildVerifier(valid, logger); err != nil {
 		t.Fatalf("valid config: %v", err)
 	}
 	for name, change := range map[string]func(*auth.Config){
@@ -26,7 +26,7 @@ func TestBuildAuthenticationNeedsTheJWKSIssuerAndAudience(t *testing.T) {
 	} {
 		cfg := valid
 		change(&cfg)
-		if _, _, err := BuildAuthentication(cfg, nil, logger); err == nil {
+		if _, _, err := BuildVerifier(cfg, logger); err == nil {
 			t.Errorf("%s: want startup to fail", name)
 		}
 	}

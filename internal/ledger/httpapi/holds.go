@@ -3,22 +3,16 @@ package httpapi
 import (
 	"context"
 	"log/slog"
-	"net/http"
 	"time"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/kura/internal/ledger/command"
 	"github.com/kumi-blocks/kura/internal/ledger/contract"
 	"github.com/kumi-blocks/kura/internal/ledger/domain"
-	"github.com/kumi-blocks/libs/kumi-core/go/errs"
-	"github.com/kumi-blocks/libs/kumi-core/go/ids"
-	"github.com/kumi-blocks/libs/kumi-core/go/money"
-	"go.opentelemetry.io/otel"
-
+	"github.com/kumi-blocks/kura/internal/platform/contractkit"
 	"github.com/kumi-blocks/kura/internal/platform/httpkit"
+	"github.com/kumi-blocks/libs/kumi-core/go/money"
 )
-
-const holdIDParam = "hold_id"
 
 type HoldCreator interface {
 	Execute(ctx context.Context, in command.CreateHoldInput) (command.HoldOutput, error)
@@ -43,148 +37,21 @@ func NewHoldRoutes(logger *slog.Logger, create HoldCreator, commit HoldCommitter
 	return &HoldRoutes{logger: logger, create: create, commit: commit, cancel: cancel}
 }
 
-func (h *HoldRoutes) CreateHold(w http.ResponseWriter, r *http.Request, _ ledgerrest.CreateHoldParams) {
-	h.createHold(w, r)
+func (h *HoldRoutes) createHold(ctx context.Context, in *createHoldInput) (*holdReplayedOutput, error) {
+	request, err := buildHoldRequest(in.Body)
+	if err != nil {
+		return nil, err
+	}
+	out, err := h.create.Execute(ctx, command.CreateHoldInput{IdempotencyKey: in.IdempotencyKey, Request: request})
+	if err != nil {
+		return nil, markReplayedError(err, out.Replayed)
+	}
+	return &holdReplayedOutput{IdempotentReplayed: markReplayed(out.Replayed), Body: contract.ToHold(out.Hold)}, nil
 }
 
-func (h *HoldRoutes) CommitHold(w http.ResponseWriter, r *http.Request, _ ledgerrest.HoldId, _ ledgerrest.CommitHoldParams) {
-	h.commitHold(w, r)
-}
-
-func (h *HoldRoutes) CancelHold(w http.ResponseWriter, r *http.Request, _ ledgerrest.HoldId, _ ledgerrest.CancelHoldParams) {
-	h.cancelHold(w, r)
-}
-
-func (h *HoldRoutes) createHold(w http.ResponseWriter, r *http.Request) {
-	ctx, span := otel.Tracer(instrumentationName).Start(r.Context(), "handler.create_hold")
-	defer span.End()
-	r = r.WithContext(ctx)
-
-	input, err := readCreateHoldInput(w, r)
-	if err != nil {
-		httpkit.WriteError(w, r, h.logger, err)
-		return
-	}
-	out, err := h.create.Execute(ctx, input)
-	h.writeResult(w, r, "create hold", out.Replayed, err, http.StatusCreated, func() any { return contract.ToHold(out.Hold) })
-}
-
-func (h *HoldRoutes) commitHold(w http.ResponseWriter, r *http.Request) {
-	ctx, span := otel.Tracer(instrumentationName).Start(r.Context(), "handler.commit_hold")
-	defer span.End()
-	r = r.WithContext(ctx)
-
-	input, err := readCommitHoldInput(w, r)
-	if err != nil {
-		httpkit.WriteError(w, r, h.logger, err)
-		return
-	}
-	out, err := h.commit.Execute(ctx, input)
-	h.writeResult(w, r, "commit hold", out.Replayed, err, http.StatusOK, func() any {
-		return contract.ToCommitHoldResult(out.Result.Hold, out.Result.Transaction)
-	})
-}
-
-func (h *HoldRoutes) cancelHold(w http.ResponseWriter, r *http.Request) {
-	ctx, span := otel.Tracer(instrumentationName).Start(r.Context(), "handler.cancel_hold")
-	defer span.End()
-	r = r.WithContext(ctx)
-
-	key, err := readRequiredIdempotencyKey(r)
-	if err != nil {
-		httpkit.WriteError(w, r, h.logger, err)
-		return
-	}
-	holdID, err := httpkit.ReadPathID(r, holdIDParam)
-	if err != nil {
-		httpkit.WriteError(w, r, h.logger, err)
-		return
-	}
-	out, err := h.cancel.Execute(ctx, command.CancelHoldInput{IdempotencyKey: key, HoldID: holdID})
-	h.writeResult(w, r, "cancel hold", out.Replayed, err, http.StatusOK, func() any { return contract.ToHold(out.Hold) })
-}
-
-func (h *HoldRoutes) writeResult(w http.ResponseWriter, r *http.Request, operation string, replayed bool, err error, status int, buildBody func() any) {
-	ctx := r.Context()
-	if replayed {
-		w.Header().Set(headerIdempotentReplayed, "true")
-	}
-	if err != nil {
-		if e, ok := errs.As(err); !ok || e.Definition().Status >= http.StatusInternalServerError {
-			h.logger.ErrorContext(ctx, "hold request failed", "operation", operation, "error", err)
-		}
-		httpkit.WriteError(w, r, h.logger, err)
-		return
-	}
-	if err := httpkit.WriteJSON(w, status, buildBody()); err != nil {
-		h.logger.WarnContext(ctx, "write response failed", "error", err)
-	}
-}
-
-func readCreateHoldInput(w http.ResponseWriter, r *http.Request) (command.CreateHoldInput, error) {
-	key, err := readRequiredIdempotencyKey(r)
-	if err != nil {
-		return command.CreateHoldInput{}, err
-	}
-	var body ledgerrest.CreateHoldRequest
-	if decodeErr := httpkit.DecodeBody(w, r, &body, "ledger_id", "account_id", "amount", "asset"); decodeErr != nil {
-		return command.CreateHoldInput{}, decodeErr
-	}
-	request, err := buildHoldRequest(body)
-	if err != nil {
-		return command.CreateHoldInput{}, err
-	}
-	return command.CreateHoldInput{IdempotencyKey: key, Request: request}, nil
-}
-
-func buildHoldRequest(body ledgerrest.CreateHoldRequest) (domain.HoldRequest, error) {
-	var problems httpkit.FieldErrors
-	problems.CheckOptionalLength("external_id", body.ExternalId, 1, maxExternalIDLength)
-	problems.CheckOptionalLength("description", body.Description, 0, maxDescriptionLength)
-	problems.CheckMetadata(body.Metadata)
-	problems.CheckPattern("asset", body.Asset, httpkit.AssetCodePattern)
-	request := domain.HoldRequest{
-		LedgerID:    ids.UUID(body.LedgerId),
-		AccountID:   ids.UUID(body.AccountId),
-		Asset:       money.Asset(body.Asset),
-		BalanceKey:  domain.DefaultBalanceKey,
-		ExternalID:  readOptional(body.ExternalId),
-		Description: readOptional(body.Description),
-		Metadata:    httpkit.ReadMetadata(body.Metadata),
-	}
-	if body.BalanceKey != nil {
-		problems.CheckPattern("balance_key", *body.BalanceKey, httpkit.BalanceKeyPattern)
-		request.BalanceKey = *body.BalanceKey
-	}
-	if body.ExpiresAt != nil {
-		expiresAt := body.ExpiresAt.UTC().Truncate(time.Millisecond)
-		request.ExpiresAt = &expiresAt
-	}
-	amount, overflow := parseAmount(&problems, "amount", body.Amount, body.Asset)
-	request.Amount = amount
-	if err := problems.ToError(); err != nil {
-		return domain.HoldRequest{}, err
-	}
-	if overflow != nil {
-		return domain.HoldRequest{}, overflow
-	}
-	return request, nil
-}
-
-func readCommitHoldInput(w http.ResponseWriter, r *http.Request) (command.CommitHoldInput, error) {
-	key, err := readRequiredIdempotencyKey(r)
-	if err != nil {
-		return command.CommitHoldInput{}, err
-	}
-	holdID, err := httpkit.ReadPathID(r, holdIDParam)
-	if err != nil {
-		return command.CommitHoldInput{}, err
-	}
-	var body ledgerrest.CommitHoldRequest
-	if decodeErr := httpkit.DecodeBody(w, r, &body); decodeErr != nil {
-		return command.CommitHoldInput{}, decodeErr
-	}
-	posting, err := buildPosting(ledgerrest.CreateTransactionRequest{
+func (h *HoldRoutes) commitHold(ctx context.Context, in *commitHoldInput) (*commitHoldResultReplayedOutput, error) {
+	body := in.Body
+	posting, err := buildPosting(apitypes.CreateTransactionRequest{
 		Accounts:     body.Accounts,
 		Amount:       body.Amount,
 		Description:  body.Description,
@@ -196,7 +63,51 @@ func readCommitHoldInput(w http.ResponseWriter, r *http.Request) (command.Commit
 		RouteVersion: body.RouteVersion,
 	})
 	if err != nil {
-		return command.CommitHoldInput{}, err
+		return nil, err
 	}
-	return command.CommitHoldInput{IdempotencyKey: key, HoldID: holdID, Posting: posting}, nil
+	out, err := h.commit.Execute(ctx, command.CommitHoldInput{IdempotencyKey: in.IdempotencyKey, HoldID: in.HoldID, Posting: posting})
+	if err != nil {
+		return nil, markReplayedError(err, out.Replayed)
+	}
+	return &commitHoldResultReplayedOutput{
+		IdempotentReplayed: markReplayed(out.Replayed),
+		Body:               contract.ToCommitHoldResult(out.Result.Hold, out.Result.Transaction),
+	}, nil
+}
+
+func (h *HoldRoutes) cancelHold(ctx context.Context, in *cancelHoldInput) (*holdReplayedOutput, error) {
+	out, err := h.cancel.Execute(ctx, command.CancelHoldInput{IdempotencyKey: in.IdempotencyKey, HoldID: in.HoldID})
+	if err != nil {
+		return nil, markReplayedError(err, out.Replayed)
+	}
+	return &holdReplayedOutput{IdempotentReplayed: markReplayed(out.Replayed), Body: contract.ToHold(out.Hold)}, nil
+}
+
+func buildHoldRequest(body apitypes.CreateHoldRequest) (domain.HoldRequest, error) {
+	var problems httpkit.FieldErrors
+	request := domain.HoldRequest{
+		LedgerID:    contractkit.FromID(body.LedgerId),
+		AccountID:   contractkit.FromID(body.AccountId),
+		Asset:       money.Asset(body.Asset),
+		BalanceKey:  domain.DefaultBalanceKey,
+		ExternalID:  readOptional(body.ExternalId),
+		Description: readOptional(body.Description),
+		Metadata:    readMetadata(body.Metadata),
+	}
+	if body.BalanceKey != nil {
+		request.BalanceKey = *body.BalanceKey
+	}
+	if body.ExpiresAt != nil {
+		expiresAt := body.ExpiresAt.UTC().Truncate(time.Millisecond)
+		request.ExpiresAt = &expiresAt
+	}
+	amount, overflow := parseAmount(&problems, "body.amount", body.Amount)
+	request.Amount = amount
+	if err := problems.ToError(); err != nil {
+		return domain.HoldRequest{}, err
+	}
+	if overflow != nil {
+		return domain.HoldRequest{}, overflow
+	}
+	return request, nil
 }

@@ -14,7 +14,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/libs/kumi-core/go/clock"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -25,7 +26,6 @@ import (
 	"github.com/kumi-blocks/kura/internal/ledger/domain"
 	"github.com/kumi-blocks/kura/internal/ledger/httpapi"
 	"github.com/kumi-blocks/kura/internal/platform/bootstrap"
-	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
 type holdAPI struct {
@@ -46,11 +46,11 @@ func newHoldAPI(t *testing.T) *holdAPI {
 	logger := slog.New(slog.DiscardHandler)
 	store := bootstrap.NewPostingStore(db)
 	c := clock.System()
-	api.router = httpkit.NewRouter(logger, newAuthentication(t, resolver, logger), &bootstrap.APIServer{
-		TransactionRoutes: httpapi.NewTransactionRoutes(logger, command.NewCreateTransaction(store, c), command.NewSimulateFees(store, c)),
-		HoldRoutes:        httpapi.NewHoldRoutes(logger, command.NewCreateHold(store, c), command.NewCommitHold(store, c), command.NewCancelHold(store, c)),
-		ReversalRoutes:    httpapi.NewReversalRoutes(logger, command.NewReverseTransaction(store, c)),
-	})
+	api.router = newRouter(t, resolver,
+		httpapi.NewTransactionRoutes(logger, command.NewCreateTransaction(store, c), command.NewSimulateFees(store, c)),
+		httpapi.NewHoldRoutes(logger, command.NewCreateHold(store, c), command.NewCommitHold(store, c), command.NewCancelHold(store, c)),
+		httpapi.NewReversalRoutes(logger, command.NewReverseTransaction(store, c)),
+	)
 	h := &holdAPI{transactionAPI: api}
 	funding := api.openAccount("active", true)
 	h.payer, h.payee = api.openAccount("active", false), api.openAccount("active", false)
@@ -88,13 +88,13 @@ func (h *holdAPI) cancelHold(holdID fmt.Stringer, key string) *httptest.Response
 	return h.send("/kura/v1/holds/"+holdID.String()+"/cancel", key, "")
 }
 
-func (h *holdAPI) placeHold(extra string) ledgerrest.Hold {
+func (h *holdAPI) placeHold(extra string) apitypes.Hold {
 	h.t.Helper()
 	rec := h.createHold(ids.NewV7().String(), "300", extra)
 	if rec.Code != http.StatusCreated {
 		h.t.Fatalf("create hold: %d %s", rec.Code, rec.Body.String())
 	}
-	return decodeBody[ledgerrest.Hold](h.t, rec)
+	return decodeBody[apitypes.Hold](h.t, rec)
 }
 
 func (h *holdAPI) readBalance(account ids.UUID) (posted, onHold, version int64) {
@@ -143,13 +143,13 @@ func expectEvents(t *testing.T, got []string, want ...string) {
 	}
 }
 
-func expectCommitted(t *testing.T, hold ledgerrest.Hold, result ledgerrest.CommitHoldResult, amount string) {
+func expectCommitted(t *testing.T, hold apitypes.Hold, result apitypes.CommitHoldResult, amount string) {
 	t.Helper()
-	if result.Hold.Status != ledgerrest.HoldStatusCommitted || result.Hold.CommittedAmount != amount || result.Hold.Version != 2 ||
+	if result.Hold.Status != apitypes.HoldStatusCommitted || result.Hold.CommittedAmount != amount || result.Hold.Version != 2 ||
 		result.Hold.SettledAt == nil || result.Hold.TransactionId == nil || *result.Hold.TransactionId != result.Transaction.Id {
 		t.Fatalf("unexpected hold: %+v", result.Hold)
 	}
-	if result.Transaction.Type != ledgerrest.HoldCommit || result.Transaction.HoldId == nil || *result.Transaction.HoldId != hold.Id {
+	if result.Transaction.Type != apitypes.HoldCommit || result.Transaction.HoldId == nil || *result.Transaction.HoldId != hold.Id {
 		t.Fatalf("unexpected transaction: %+v", result.Transaction)
 	}
 }
@@ -162,8 +162,8 @@ func TestCreateHoldReservesAndReplays(t *testing.T) {
 	if first.Code != http.StatusCreated || first.Header().Get("Idempotent-Replayed") != "" {
 		t.Fatalf("create: %d %s", first.Code, first.Body.String())
 	}
-	hold := decodeBody[ledgerrest.Hold](t, first)
-	if hold.Status != ledgerrest.HoldStatusPending || hold.Amount != "300" || hold.CommittedAmount != "0" || hold.Version != 1 || hold.BalanceVersion != 2 {
+	hold := decodeBody[apitypes.Hold](t, first)
+	if hold.Status != apitypes.HoldStatusPending || hold.Amount != "300" || hold.CommittedAmount != "0" || hold.Version != 1 || hold.BalanceVersion != 2 {
 		t.Fatalf("unexpected hold: %+v", hold)
 	}
 	if posted, onHold, version := h.readBalance(h.payer); posted != 1000 || onHold != 300 || version != 2 {
@@ -192,7 +192,7 @@ func TestPartialCommitPostsAndReleasesTheRemainder(t *testing.T) {
 	if first.Code != http.StatusOK {
 		t.Fatalf("commit: %d %s", first.Code, first.Body.String())
 	}
-	result := decodeBody[ledgerrest.CommitHoldResult](t, first)
+	result := decodeBody[apitypes.CommitHoldResult](t, first)
 	expectCommitted(t, hold, result, "180")
 	if posted, onHold, version := h.readBalance(h.payer); posted != 820 || onHold != 0 || version != 3 || result.Hold.BalanceVersion != 3 {
 		t.Fatalf("payer is %d posted, %d on hold, version %d; hold balance_version %d", posted, onHold, version, result.Hold.BalanceVersion)
@@ -227,7 +227,7 @@ func TestTotalCommitTakesTheWholeHold(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("commit: %d %s", rec.Code, rec.Body.String())
 	}
-	expectCommitted(t, hold, decodeBody[ledgerrest.CommitHoldResult](t, rec), "300")
+	expectCommitted(t, hold, decodeBody[apitypes.CommitHoldResult](t, rec), "300")
 	if posted, onHold, _ := h.readBalance(h.payer); posted != 700 || onHold != 0 {
 		t.Fatalf("payer is %d posted, %d on hold", posted, onHold)
 	}
@@ -242,11 +242,11 @@ func TestCancelReleasesTheHold(t *testing.T) {
 	if first.Code != http.StatusOK {
 		t.Fatalf("cancel: %d %s", first.Code, first.Body.String())
 	}
-	canceled := decodeBody[ledgerrest.Hold](t, first)
-	if canceled.CancelReason == nil || *canceled.CancelReason != ledgerrest.Requested {
+	canceled := decodeBody[apitypes.Hold](t, first)
+	if canceled.CancelReason == nil || *canceled.CancelReason != apitypes.Requested {
 		t.Fatalf("cancel_reason %v, want requested", canceled.CancelReason)
 	}
-	if canceled.Status != ledgerrest.HoldStatusCanceled || canceled.CommittedAmount != "0" || canceled.Version != 2 || canceled.BalanceVersion != 3 || canceled.SettledAt == nil {
+	if canceled.Status != apitypes.HoldStatusCanceled || canceled.CommittedAmount != "0" || canceled.Version != 2 || canceled.BalanceVersion != 3 || canceled.SettledAt == nil {
 		t.Fatalf("unexpected hold: %+v", canceled)
 	}
 	if posted, onHold, version := h.readBalance(h.payer); posted != 1000 || onHold != 0 || version != 3 {

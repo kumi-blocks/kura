@@ -2,21 +2,14 @@ package httpapi
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
-	"net/http"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/kura/internal/ledger/command"
 	"github.com/kumi-blocks/kura/internal/ledger/contract"
 	"github.com/kumi-blocks/kura/internal/ledger/domain"
-	"github.com/kumi-blocks/libs/kumi-core/go/errs"
-	"go.opentelemetry.io/otel"
-
 	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
-
-const transactionIDParam = "transaction_id"
 
 type TransactionReverser interface {
 	Execute(ctx context.Context, in command.ReverseTransactionInput) (command.CreateTransactionOutput, error)
@@ -31,85 +24,40 @@ func NewReversalRoutes(logger *slog.Logger, reverse TransactionReverser) *Revers
 	return &ReversalRoutes{logger: logger, reverse: reverse}
 }
 
-func (rr *ReversalRoutes) ReverseTransaction(w http.ResponseWriter, r *http.Request, _ ledgerrest.TransactionId, _ ledgerrest.ReverseTransactionParams) {
-	rr.reverseTransaction(w, r)
+func (r *ReversalRoutes) reverseTransaction(ctx context.Context, in *reverseTransactionInput) (*transactionReplayedOutput, error) {
+	request, err := buildReversalRequest(in.Body)
+	if err != nil {
+		return nil, err
+	}
+	request.TransactionID = in.TransactionID
+	out, err := r.reverse.Execute(ctx, command.ReverseTransactionInput{IdempotencyKey: in.IdempotencyKey, Request: request})
+	if err != nil {
+		return nil, markReplayedError(err, out.Replayed)
+	}
+	return &transactionReplayedOutput{IdempotentReplayed: markReplayed(out.Replayed), Body: contract.ToTransaction(out.Transaction)}, nil
 }
 
-func (rr *ReversalRoutes) reverseTransaction(w http.ResponseWriter, r *http.Request) {
-	ctx, span := otel.Tracer(instrumentationName).Start(r.Context(), "handler.reverse_transaction")
-	defer span.End()
-	r = r.WithContext(ctx)
-
-	input, err := readReverseTransactionInput(w, r)
-	if err != nil {
-		httpkit.WriteError(w, r, rr.logger, err)
-		return
-	}
-	out, err := rr.reverse.Execute(ctx, input)
-	if out.Replayed {
-		w.Header().Set(headerIdempotentReplayed, "true")
-	}
-	if err != nil {
-		if e, ok := errs.As(err); !ok || e.Definition().Status >= http.StatusInternalServerError {
-			rr.logger.ErrorContext(ctx, "reverse transaction failed", "error", err)
-		}
-		httpkit.WriteError(w, r, rr.logger, err)
-		return
-	}
-	if err := httpkit.WriteJSON(w, http.StatusCreated, contract.ToTransaction(out.Transaction)); err != nil {
-		rr.logger.WarnContext(ctx, "write response failed", "error", err)
-	}
-}
-
-func readReverseTransactionInput(w http.ResponseWriter, r *http.Request) (command.ReverseTransactionInput, error) {
-	key, err := readRequiredIdempotencyKey(r)
-	if err != nil {
-		return command.ReverseTransactionInput{}, err
-	}
-	transactionID, err := httpkit.ReadPathID(r, transactionIDParam)
-	if err != nil {
-		return command.ReverseTransactionInput{}, err
-	}
-	var body ledgerrest.ReverseTransactionRequest
-	if decodeErr := httpkit.DecodeBody(w, r, &body); decodeErr != nil {
-		return command.ReverseTransactionInput{}, decodeErr
-	}
-	request, err := buildReversalRequest(body)
-	if err != nil {
-		return command.ReverseTransactionInput{}, err
-	}
-	request.TransactionID = transactionID
-	return command.ReverseTransactionInput{IdempotencyKey: key, Request: request}, nil
-}
-
-func buildReversalRequest(body ledgerrest.ReverseTransactionRequest) (domain.ReversalRequest, error) {
-	var problems httpkit.FieldErrors
-	problems.CheckOptionalLength("external_id", body.ExternalId, 1, maxExternalIDLength)
-	problems.CheckOptionalLength("description", body.Description, 0, maxDescriptionLength)
-	problems.CheckMetadata(body.Metadata)
+func buildReversalRequest(body apitypes.ReverseTransactionRequest) (domain.ReversalRequest, error) {
 	request := domain.ReversalRequest{
 		ExternalID:  readOptional(body.ExternalId),
 		Description: readOptional(body.Description),
-		Metadata:    httpkit.ReadMetadata(body.Metadata),
+		Metadata:    readMetadata(body.Metadata),
 	}
-	var overflow error
-	if body.Legs != nil {
-		if n := len(*body.Legs); n < minLegs || n > maxLegs {
-			problems.Add("legs", fmt.Sprintf("must have between %d and %d items", minLegs, maxLegs))
-		}
-		for i, leg := range *body.Legs {
-			parsed, err := buildLeg(&problems, fmt.Sprintf("legs[%d]", i), ledgerrest.Leg(leg))
-			if err != nil && overflow == nil {
-				overflow = err
-			}
-			request.Legs = append(request.Legs, parsed)
-		}
+	if body.Legs == nil {
+		return request, nil
 	}
+	legs := make([]apitypes.Leg, 0, len(*body.Legs))
+	for _, leg := range *body.Legs {
+		legs = append(legs, apitypes.Leg(leg))
+	}
+	var problems httpkit.FieldErrors
+	parsed, overflow := buildLegList(&problems, legs)
 	if err := problems.ToError(); err != nil {
 		return domain.ReversalRequest{}, err
 	}
 	if overflow != nil {
 		return domain.ReversalRequest{}, overflow
 	}
+	request.Legs = parsed
 	return request, nil
 }

@@ -18,22 +18,21 @@ Os padrões são `write` e `relay`. No contrato, todo GET é `x-kumi-surface: qu
 
 `make build`, `make test`, `make test-integration`, `make lint`, `make run`.
 
-## Contrato (`api/`)
+## Contrato (`api/openapi/kura.v1.yaml`)
 
-O contrato do Kura mora aqui (ADR-0009): `api/openapi/kura-ledger.v1.yaml` (REST), `api/proto/kumi/kura/` (gRPC) e `api/errors.yaml` (códigos `KURA-*`). O módulo Go gerado é `github.com/kumi-blocks/kura/api/gen/go` em `api/gen/go`, e o Java `tech.kumi:kumi-contracts-kura` sai de `api/gen/java/pom.xml`. O serviço usa o contrato do mesmo commit (`replace` no `go.mod`); outros blocos importam só `github.com/kumi-blocks/kura/api/gen/go`.
+O contrato sai do código (ADR 10, piloto no ADR 12): as operações são registradas com o huma em `internal/*/httpapi/operations.go`, os corpos ficam em `internal/apitypes` e os códigos `KURA-*` em `internal/errcodes`. `core-kura openapi` imprime o documento que o processo serve; `api/openapi/kura.v1.yaml` é o snapshot commitado, e o teste `TestCommittedSpecIsWhatTheCodeServes` falha quando os dois divergem (`make openapi` regrava). A política de escopo de cada rota, a página de docs e o CI de contrato (`openapi.yml`) leem esse documento.
 
 | Comando | O que faz |
 |---|---|
-| `make api-lint` | `buf lint`/`format`, `vacuum` e o catálogo de erros (também roda no `make lint`) |
-| `make api-generate` | numera os erros novos, gera `api/gen/go` e roda `go mod tidy` nele |
-| `make api-breaking` | compara proto, OpenAPI e erros com a última tag `v*` |
-| `make api-build` | compila o cliente Go e o Java |
+| `make openapi` | regrava o snapshot a partir do código |
+| `make api-lint` | `vacuum` no snapshot e a superfície de cada operação (também roda no `make lint`) |
+| `make api-breaking` | compara o snapshot com a última tag `v*` |
 
-Erro novo: acrescente `{name, status, grpc, title}` no fim de `api/errors.yaml`, sem `code`, e rode `make api-generate`. O próximo `KURA-NNNN` é escrito no arquivo. Número lançado nunca muda. As regras e os alvos vêm do `kumi-apitools` na versão fixada em `APITOOLS_VERSION`.
+Erro novo: `errs.Define` em `internal/errcodes` com o próximo `KURA-NNNN`, e a operação o declara em `Errors`. Número lançado nunca muda. A página de docs fica em `/kura/v1/docs` (`API_DOCS_MODE`: `protected`, o padrão, pede token; `public`; `off`).
 
 ## Autenticação e escopos
 
-Toda rota `/kura/v1/*`, exceto `/kura/v1/ping`, exige `Authorization: Bearer <JWT>`, validado localmente com o `kumi-auth` contra o JWKS configurado, em qualquer ambiente (não há mais leitura sem assinatura). Só access tokens `ES256` com `typ: at+jwt`; `iss`, `aud`, `exp` e `iat` (obrigatórios) e `nbf` são conferidos com folga de `AUTH_LEEWAY`. O IdP do cliente entra por federação no nosso IdP: o Kura aceita um formato de token só. O tenant vem só do claim `tid`.
+Toda rota `/kura/v1/*` exige `Authorization: Bearer <JWT>`, validado localmente com o `kumi-auth` contra o JWKS configurado, em qualquer ambiente (não há mais leitura sem assinatura). Só access tokens `ES256` com `typ: at+jwt`; `iss`, `aud`, `exp` e `iat` (obrigatórios) e `nbf` são conferidos com folga de `AUTH_LEEWAY`. O IdP do cliente entra por federação no nosso IdP: o Kura aceita um formato de token só. O tenant vem só do claim `tid`.
 
 | Situação | Resposta |
 |---|---|
@@ -42,8 +41,10 @@ Toda rota `/kura/v1/*`, exceto `/kura/v1/ping`, exige `Authorization: Bearer <JW
 | falta o escopo da rota (ou a rota não tem escopo definido: nega por padrão) | 403 `KUMI-0004` |
 | JWKS nunca obtido (emissor fora do ar) | 503 `KUMI-0015` |
 | token emitido antes de uma revogação do tenant, do `sub` ou do `client_id` (`kagi.access.revoked`) | 401 `KUMI-0002` |
+| escopo de dinheiro (`kura:transactions:write`, `kura:holds:write`) com token que não é DPoP, ou de pessoa sem MFA (ADR 16) | 401 `KUMI-0002` |
+| tenant acima da cota (`RATELIMIT_DEFAULT_*`, chave `tid:kura`) | 429 `KUMI-0012` |
 
-Escopos (claim `scope`, separados por espaço), definidos em `internal/platform/httpkit/auth.go`:
+Escopos (claim `scope`, separados por espaço), declarados por operação e lidos do contrato gerado:
 
 | Escopo | Rotas |
 |---|---|
@@ -65,7 +66,15 @@ Escopos (claim `scope`, separados por espaço), definidos em `internal/platform/
 | `kura:fees:read` | `GET /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees`, `GET /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version}` |
 | `kura:fees:write` | `PUT` e `DELETE /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees`, `POST /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation` |
 
-Escrita não implica leitura: peça os dois quando precisar. Rota nova sem entrada na tabela responde 403; um teste compara a tabela com as operações do OpenAPI.
+Escrita não implica leitura: peça os dois quando precisar. Rota sem escopo no contrato responde 403; `TestRoutePolicyComesFromTheGeneratedSpec` fixa as rotas e os escopos.
+
+A ordem em cada rota é a do ADR 02: token, escopo, tenant e rate limit (`RATELIMIT_BACKEND` `memory` ou `valkey`, com falha aberta; sem `RATELIMIT_DEFAULT_RPS` nada é limitado).
+
+### Licença
+
+O processo não sobe sem licença válida para o produto `kura` (`kumi-license`), em todo modo de execução. Licença vencida sobe; aí só a criação de ledger é recusada (`403 KUMI-0017`) e o `migrate up` também recusa. O caminho do dinheiro (lançamentos, holds, estornos, agendamentos), as leituras e o resto do catálogo seguem (ADR 04). O arquivo é relido a cada `LICENSE_CHECK_EVERY` e a métrica é `kumi.license.days_remaining`.
+
+As chaves confiáveis vêm do binário. Enquanto a chave do Kanri não está no `trusted_keys.json` do `kumi-license`, só um binário compilado com `-tags kumi_dev` (`make build-dev`, `make run`) sobe, confiando também nas chaves de `LICENSE_DEV_TRUSTED_KEYS_FILE`. Para rodar local, aponte `KUMI_LICENSE_DIR` para a pasta com `license.jwt` e `trusted_keys.json`.
 
 Local: o compose sobe o `dev-issuer` (só dev, chave pública por construção) e `make token` na raiz emite um token. Com `make run`, o Kura valida tokens do `dev-issuer` do ambiente de dev.
 
@@ -427,7 +436,7 @@ O job `release / version` confere a versão contra o contrato:
 - nenhum `go.mod` pode usar pseudo-versão de lib da `kumi-labs`.
 
 No merge, sem passo manual, a esteira:
-- cria as tags `vX.Y.Z` e `api/gen/go/vX.Y.Z` e a release do GitHub;
+- cria a tag `vX.Y.Z` e a release do GitHub;
 - marca a imagem `ghcr.io/kumi-blocks/kura` da `develop` com `X.Y.Z`;
 - grava a versão em `environments/release/core-kura/image.yaml` no `kumi-gitops`;
 - abre no `kumi-api-docs` o PR do contrato do bloco `kura`.

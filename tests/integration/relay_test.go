@@ -6,6 +6,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/kumi-blocks/kura/internal/platform/bootstrap"
@@ -32,9 +33,10 @@ func startWorker(t *testing.T) {
 	} {
 		t.Setenv(key, value)
 	}
+	verifier := setLicenseEnv(t, time.Now().Add(24*time.Hour))
 	ctx, cancel := context.WithCancel(context.Background())
 	stopped := make(chan error, 1)
-	go func() { stopped <- bootstrap.Run(ctx, "test") }()
+	go func() { stopped <- bootstrap.Run(ctx, "test", bootstrap.WithLicenseVerifier(verifier)) }()
 	t.Cleanup(func() {
 		cancel()
 		if err := <-stopped; err != nil {

@@ -3,8 +3,7 @@ package contract
 import (
 	"strconv"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
-	openapi_types "github.com/oapi-codegen/runtime/types"
+	"github.com/kumi-blocks/kura/internal/apitypes"
 
 	"github.com/kumi-blocks/kura/internal/ledger/closing"
 	"github.com/kumi-blocks/kura/internal/platform/contractkit"
@@ -12,36 +11,36 @@ import (
 
 // DailyCloseCompleted is the payload of kura.daily_close.completed.v1: the close and how many balances events came before it.
 type DailyCloseCompleted struct {
-	ledgerrest.DailyClose
+	apitypes.DailyClose
 	Parts int `json:"parts"`
 }
 
 // DailyCloseBalances is the payload of kura.daily_close.balances.v1: one part of the balances of a close.
 type DailyCloseBalances struct {
-	LedgerID ledgerrest.Id                  `json:"ledger_id"`
-	Day      openapi_types.Date             `json:"day"`
-	Part     int                            `json:"part"`
-	Parts    int                            `json:"parts"`
-	Balances []ledgerrest.DailyCloseBalance `json:"balances"`
+	LedgerID apitypes.Id                  `json:"ledger_id"`
+	Day      apitypes.Date                `json:"day"`
+	Part     int                          `json:"part"`
+	Parts    int                          `json:"parts"`
+	Balances []apitypes.DailyCloseBalance `json:"balances"`
 }
 
-func ToDailyClose(r closing.Report) ledgerrest.DailyClose {
-	out := ledgerrest.DailyClose{
+func ToDailyClose(r closing.Report) apitypes.DailyClose {
+	out := apitypes.DailyClose{
 		LedgerId:          contractkit.ToID(r.LedgerID),
-		Day:               openapi_types.Date{Time: r.Day},
+		Day:               apitypes.Date{Time: r.Day},
 		Timezone:          r.Timezone,
 		StartsAt:          contractkit.ToTimestamp(r.StartsAt),
 		EndsAt:            contractkit.ToTimestamp(r.EndsAt),
-		Status:            ledgerrest.DailyCloseStatus(r.Status),
+		Status:            apitypes.DailyCloseStatus(r.Status),
 		TransactionsCount: r.TransactionsCount,
 		OperationsCount:   r.OperationsCount,
 		BalancesCount:     int64(len(r.Balances)),
-		Assets:            make([]ledgerrest.DailyCloseAsset, 0, len(r.Assets)),
-		Discrepancies:     make([]ledgerrest.DailyCloseDiscrepancy, 0, len(r.Discrepancies)),
+		Assets:            make([]apitypes.DailyCloseAsset, 0, len(r.Assets)),
+		Discrepancies:     make([]apitypes.DailyCloseDiscrepancy, 0, len(r.Discrepancies)),
 		ClosedAt:          contractkit.ToTimestamp(r.ClosedAt),
 	}
 	for _, a := range r.Assets {
-		out.Assets = append(out.Assets, ledgerrest.DailyCloseAsset{
+		out.Assets = append(out.Assets, apitypes.DailyCloseAsset{
 			Asset:        string(a.Asset),
 			Debits:       formatAmount(a.Debits),
 			Credits:      formatAmount(a.Credits),
@@ -56,8 +55,8 @@ func ToDailyClose(r closing.Report) ledgerrest.DailyClose {
 	return out
 }
 
-func toDailyCloseDiscrepancy(d closing.Discrepancy) ledgerrest.DailyCloseDiscrepancy {
-	out := ledgerrest.DailyCloseDiscrepancy{Check: ledgerrest.DailyCloseCheck(d.Check), Expected: d.Expected, Actual: d.Actual}
+func toDailyCloseDiscrepancy(d closing.Discrepancy) apitypes.DailyCloseDiscrepancy {
+	out := apitypes.DailyCloseDiscrepancy{Check: apitypes.DailyCloseCheck(d.Check), Expected: d.Expected, Actual: d.Actual}
 	if d.Asset != "" {
 		asset := string(d.Asset)
 		out.Asset = &asset
@@ -74,8 +73,8 @@ func toDailyCloseDiscrepancy(d closing.Discrepancy) ledgerrest.DailyCloseDiscrep
 	return out
 }
 
-func ToDailyCloseBalance(b closing.BalanceClose) ledgerrest.DailyCloseBalance {
-	return ledgerrest.DailyCloseBalance{
+func ToDailyCloseBalance(b closing.BalanceClose) apitypes.DailyCloseBalance {
+	return apitypes.DailyCloseBalance{
 		AccountId:       contractkit.ToID(b.Ref.AccountID),
 		Asset:           string(b.Ref.Asset),
 		BalanceKey:      b.Ref.Key,
@@ -98,8 +97,8 @@ func ToDailyCloseBalanceParts(r closing.Report, size int) []DailyCloseBalances {
 	for i := range parts {
 		chunk := r.Balances[i*size : min((i+1)*size, len(r.Balances))]
 		part := DailyCloseBalances{
-			LedgerID: contractkit.ToID(r.LedgerID), Day: openapi_types.Date{Time: r.Day}, Part: i + 1, Parts: parts,
-			Balances: make([]ledgerrest.DailyCloseBalance, 0, len(chunk)),
+			LedgerID: contractkit.ToID(r.LedgerID), Day: apitypes.Date{Time: r.Day}, Part: i + 1, Parts: parts,
+			Balances: make([]apitypes.DailyCloseBalance, 0, len(chunk)),
 		}
 		for _, b := range chunk {
 			part.Balances = append(part.Balances, ToDailyCloseBalance(b))

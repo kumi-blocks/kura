@@ -1,15 +1,11 @@
 package httpapi
 
 import (
-	"encoding/json"
-	"net/http"
-	"strconv"
+	"context"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
-	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-core/go/page"
 
-	"github.com/kumi-blocks/kura/internal/platform/contractkit"
+	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 	"github.com/kumi-blocks/kura/internal/projection/domain"
 	"github.com/kumi-blocks/kura/internal/projection/query"
@@ -30,283 +26,156 @@ type CatalogUseCases struct {
 	ListHolders        *query.ListHolders
 }
 
-func (q *QueryRoutes) GetLedger(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.GetLedgerParams) {
-	q.serve(w, r, "get_ledger", q.getLedger)
-}
-
-func (q *QueryRoutes) ListLedgers(w http.ResponseWriter, r *http.Request, _ ledgerrest.ListLedgersParams) {
-	q.serve(w, r, "list_ledgers", q.listLedgers)
-}
-
-func (q *QueryRoutes) GetAsset(w http.ResponseWriter, r *http.Request, _ ledgerrest.AssetCodePath, _ ledgerrest.GetAssetParams) {
-	q.serve(w, r, "get_asset", q.getAsset)
-}
-
-func (q *QueryRoutes) ListAssets(w http.ResponseWriter, r *http.Request, _ ledgerrest.ListAssetsParams) {
-	q.serve(w, r, "list_assets", q.listAssets)
-}
-
-func (q *QueryRoutes) GetAccount(w http.ResponseWriter, r *http.Request, _ ledgerrest.AccountId, _ ledgerrest.GetAccountParams) {
-	q.serve(w, r, "get_account", q.getAccount)
-}
-
-func (q *QueryRoutes) ListAccounts(w http.ResponseWriter, r *http.Request, _ ledgerrest.ListAccountsParams) {
-	q.serve(w, r, "list_accounts", q.listAccounts)
-}
-
-func (q *QueryRoutes) ListHolderAccounts(w http.ResponseWriter, r *http.Request, _ ledgerrest.HolderId, _ ledgerrest.ListHolderAccountsParams) {
-	q.serve(w, r, "list_holder_accounts", q.listHolderAccounts)
-}
-
-func (q *QueryRoutes) GetRoute(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.RouteCodePath, _ ledgerrest.GetRouteParams) {
-	q.serve(w, r, "get_route", q.getRoute)
-}
-
-func (q *QueryRoutes) GetRouteVersion(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.RouteCodePath, _ ledgerrest.RouteVersionPath) {
-	q.serve(w, r, "get_route_version", q.getRouteVersion)
-}
-
-func (q *QueryRoutes) ListRoutes(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.ListRoutesParams) {
-	q.serve(w, r, "list_routes", q.listRoutes)
-}
-
-func (q *QueryRoutes) GetFeePackage(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.RouteCodePath, _ ledgerrest.GetFeePackageParams) {
-	q.serve(w, r, "get_fee_package", q.getFeePackage)
-}
-
-func (q *QueryRoutes) GetFeePackageVersion(w http.ResponseWriter, r *http.Request, _ ledgerrest.LedgerId, _ ledgerrest.RouteCodePath, _ ledgerrest.FeeVersionPath) {
-	q.serve(w, r, "get_fee_package_version", q.getFeePackageVersion)
-}
-
-func (q *QueryRoutes) GetHolder(w http.ResponseWriter, r *http.Request, _ ledgerrest.HolderId, _ ledgerrest.GetHolderParams) {
-	q.serve(w, r, "get_holder", q.getHolder)
-}
-
-func (q *QueryRoutes) ListHolders(w http.ResponseWriter, r *http.Request, _ ledgerrest.ListHoldersParams) {
-	q.serve(w, r, "list_holders", q.listHolders)
-}
-
-func (q *QueryRoutes) getLedger(w http.ResponseWriter, r *http.Request) error {
-	id, minVersion, err := readPathIDAndMinVersion(r, "ledger_id")
+func (q *QueryRoutes) getLedger(ctx context.Context, in *getLedgerInput) (*ledgerOutput, error) {
+	snapshot, err := q.catalog.GetLedger.Execute(ctx, query.GetLedgerInput{ID: in.LedgerID, MinVersion: readOptionalVersion(in.MinVersion)})
 	if err != nil {
-		return err
+		return nil, httpkit.ToRetryable(err)
 	}
-	return q.respondSnapshot(w, r)(q.catalog.GetLedger.Execute(r.Context(), query.GetLedgerInput{ID: id, MinVersion: minVersion}))
+	return &ledgerOutput{Body: apitypes.Stored[apitypes.Ledger](snapshot.Body)}, nil
 }
 
-func (q *QueryRoutes) listLedgers(w http.ResponseWriter, r *http.Request) error {
-	req, err := page.ParseQuery(r.URL.Query(), nil)
+func (q *QueryRoutes) listLedgers(ctx context.Context, in *listLedgersInput) (*ledgerListOutput, error) {
+	req, err := in.ParsePage(nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return q.respondPage(w, r)(q.catalog.ListLedgers.Execute(r.Context(), req))
-}
-
-func (q *QueryRoutes) getAsset(w http.ResponseWriter, r *http.Request) error {
-	var problems httpkit.FieldErrors
-	code := r.PathValue("asset")
-	problems.CheckPattern("asset", code, httpkit.AssetCodePattern)
-	if err := problems.ToError(); err != nil {
-		return err
-	}
-	minVersion, err := httpkit.ReadMinVersion(r)
+	result, err := q.catalog.ListLedgers.Execute(ctx, req)
 	if err != nil {
-		return err
+		return nil, httpkit.ToRetryable(err)
 	}
-	return q.respondSnapshot(w, r)(q.catalog.GetAsset.Execute(r.Context(), query.GetAssetInput{Code: code, MinVersion: minVersion}))
+	return &ledgerListOutput{Body: toStoredList[apitypes.LedgerList](result, readSnapshotBody)}, nil
 }
 
-func (q *QueryRoutes) listAssets(w http.ResponseWriter, r *http.Request) error {
-	req, err := page.ParseQuery(r.URL.Query(), nil)
+func (q *QueryRoutes) getAsset(ctx context.Context, in *getAssetInput) (*assetOutput, error) {
+	snapshot, err := q.catalog.GetAsset.Execute(ctx, query.GetAssetInput{Code: in.Asset, MinVersion: readOptionalVersion(in.MinVersion)})
 	if err != nil {
-		return err
+		return nil, httpkit.ToRetryable(err)
 	}
-	return q.respondPage(w, r)(q.catalog.ListAssets.Execute(r.Context(), req))
+	return &assetOutput{Body: apitypes.Stored[apitypes.Asset](snapshot.Body)}, nil
 }
 
-func (q *QueryRoutes) getAccount(w http.ResponseWriter, r *http.Request) error {
-	id, minVersion, err := readPathIDAndMinVersion(r, "account_id")
+func (q *QueryRoutes) listAssets(ctx context.Context, in *listAssetsInput) (*assetListOutput, error) {
+	req, err := in.ParsePage(nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return q.respondSnapshot(w, r)(q.catalog.GetAccount.Execute(r.Context(), query.GetAccountInput{ID: id, MinVersion: minVersion}))
+	result, err := q.catalog.ListAssets.Execute(ctx, req)
+	if err != nil {
+		return nil, httpkit.ToRetryable(err)
+	}
+	return &assetListOutput{Body: toStoredList[apitypes.AssetList](result, readSnapshotBody)}, nil
 }
 
-func (q *QueryRoutes) listAccounts(w http.ResponseWriter, r *http.Request) error {
-	values := r.URL.Query()
-	var (
-		filter   domain.AccountFilter
-		problems httpkit.FieldErrors
-	)
-	filter.LedgerID = readOptionalID(values, "ledger_id", &problems)
-	filter.ExternalID = readOptionalExternalID(values, &problems)
-	filter.HolderID = readOptionalID(values, "holder_id", &problems)
-	if values.Has("alias") {
-		alias := values.Get("alias")
-		problems.CheckLength("alias", alias, 1, maxExternalIDLength)
-		filter.Alias = &alias
+func (q *QueryRoutes) getAccount(ctx context.Context, in *getAccountInput) (*accountOutput, error) {
+	snapshot, err := q.catalog.GetAccount.Execute(ctx, query.GetAccountInput{ID: in.AccountID, MinVersion: readOptionalVersion(in.MinVersion)})
+	if err != nil {
+		return nil, httpkit.ToRetryable(err)
 	}
-	if err := problems.ToError(); err != nil {
-		return err
-	}
-	req, err := page.ParseQuery(values, page.Filters{
-		"ledger_id": values.Get("ledger_id"), "external_id": values.Get("external_id"), "alias": values.Get("alias"),
-		"holder_id": values.Get("holder_id"),
+	return &accountOutput{Body: apitypes.Stored[apitypes.Account](snapshot.Body)}, nil
+}
+
+func (q *QueryRoutes) listAccounts(ctx context.Context, in *listAccountsInput) (*accountListOutput, error) {
+	req, err := in.ParsePage(page.Filters{
+		"ledger_id": formatOptionalID(in.LedgerID), "external_id": in.ExternalID, "alias": in.Alias,
+		"holder_id": formatOptionalID(in.HolderID),
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return q.respondPage(w, r)(q.catalog.ListAccounts.Execute(r.Context(), query.ListAccountsInput{Filter: filter, Request: req}))
+	filter := domain.AccountFilter{
+		LedgerID:   readOptionalID(in.LedgerID),
+		ExternalID: readOptionalString(in.ExternalID),
+		Alias:      readOptionalString(in.Alias),
+		HolderID:   readOptionalID(in.HolderID),
+	}
+	result, err := q.catalog.ListAccounts.Execute(ctx, query.ListAccountsInput{Filter: filter, Request: req})
+	if err != nil {
+		return nil, httpkit.ToRetryable(err)
+	}
+	return &accountListOutput{Body: toStoredList[apitypes.AccountList](result, readSnapshotBody)}, nil
 }
 
-func (q *QueryRoutes) listHolderAccounts(w http.ResponseWriter, r *http.Request) error {
-	holderID, err := httpkit.ReadPathID(r, "holder_id")
+func (q *QueryRoutes) listHolderAccounts(ctx context.Context, in *listHolderAccountsInput) (*accountListOutput, error) {
+	req, err := in.ParsePage(page.Filters{"holder_id": in.HolderID.String()})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	req, err := page.ParseQuery(r.URL.Query(), page.Filters{"holder_id": holderID.String()})
+	result, err := q.catalog.ListHolderAccounts.Execute(ctx, query.ListHolderAccountsInput{HolderID: in.HolderID, Request: req})
 	if err != nil {
-		return err
+		return nil, httpkit.ToRetryable(err)
 	}
-	return q.respondPage(w, r)(q.catalog.ListHolderAccounts.Execute(r.Context(), query.ListHolderAccountsInput{HolderID: holderID, Request: req}))
+	return &accountListOutput{Body: toStoredList[apitypes.AccountList](result, readSnapshotBody)}, nil
 }
 
-func (q *QueryRoutes) getRoute(w http.ResponseWriter, r *http.Request) error {
-	ref, err := readRouteRef(r, "")
+func (q *QueryRoutes) getRoute(ctx context.Context, in *getRouteInput) (*routeOutput, error) {
+	snapshot, err := q.catalog.GetRoute.Execute(ctx, query.GetRouteInput{
+		Ref: domain.RouteRef{LedgerID: in.LedgerID, Code: in.RouteCode}, MinVersion: readOptionalVersion(in.MinVersion),
+	})
 	if err != nil {
-		return err
+		return nil, httpkit.ToRetryable(err)
 	}
-	minVersion, err := httpkit.ReadMinVersion(r)
-	if err != nil {
-		return err
-	}
-	return q.respondSnapshot(w, r)(q.catalog.GetRoute.Execute(r.Context(), query.GetRouteInput{Ref: ref, MinVersion: minVersion}))
+	return &routeOutput{Body: apitypes.Stored[apitypes.Route](snapshot.Body)}, nil
 }
 
-func (q *QueryRoutes) getRouteVersion(w http.ResponseWriter, r *http.Request) error {
-	ref, err := readRouteRef(r, "route_version")
+func (q *QueryRoutes) getRouteVersion(ctx context.Context, in *getRouteVersionInput) (*routeOutput, error) {
+	snapshot, err := q.catalog.GetRoute.Execute(ctx, query.GetRouteInput{
+		Ref: domain.RouteRef{LedgerID: in.LedgerID, Code: in.RouteCode, Version: in.RouteVersion},
+	})
 	if err != nil {
-		return err
+		return nil, httpkit.ToRetryable(err)
 	}
-	return q.respondSnapshot(w, r)(q.catalog.GetRoute.Execute(r.Context(), query.GetRouteInput{Ref: ref}))
+	return &routeOutput{Body: apitypes.Stored[apitypes.Route](snapshot.Body)}, nil
 }
 
-func (q *QueryRoutes) listRoutes(w http.ResponseWriter, r *http.Request) error {
-	ledgerID, err := httpkit.ReadPathID(r, "ledger_id")
+func (q *QueryRoutes) listRoutes(ctx context.Context, in *listRoutesInput) (*routeListOutput, error) {
+	req, err := in.ParsePage(page.Filters{"ledger_id": in.LedgerID.String()})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	req, err := page.ParseQuery(r.URL.Query(), page.Filters{"ledger_id": ledgerID.String()})
+	result, err := q.catalog.ListRoutes.Execute(ctx, query.ListRoutesInput{LedgerID: in.LedgerID, Request: req})
 	if err != nil {
-		return err
+		return nil, httpkit.ToRetryable(err)
 	}
-	return q.respondPage(w, r)(q.catalog.ListRoutes.Execute(r.Context(), query.ListRoutesInput{LedgerID: ledgerID, Request: req}))
+	return &routeListOutput{Body: toStoredList[apitypes.RouteList](result, readSnapshotBody)}, nil
 }
 
-func (q *QueryRoutes) getFeePackage(w http.ResponseWriter, r *http.Request) error {
-	ref, err := readRouteRef(r, "")
+func (q *QueryRoutes) getFeePackage(ctx context.Context, in *getFeePackageInput) (*feePackageOutput, error) {
+	snapshot, err := q.catalog.GetFeePackage.Execute(ctx, query.GetFeePackageInput{
+		Ref: domain.RouteRef{LedgerID: in.LedgerID, Code: in.RouteCode}, MinVersion: readOptionalVersion(in.MinVersion),
+	})
 	if err != nil {
-		return err
+		return nil, httpkit.ToRetryable(err)
 	}
-	minVersion, err := httpkit.ReadMinVersion(r)
-	if err != nil {
-		return err
-	}
-	return q.respondSnapshot(w, r)(q.catalog.GetFeePackage.Execute(r.Context(), query.GetFeePackageInput{Ref: ref, MinVersion: minVersion}))
+	return &feePackageOutput{Body: apitypes.Stored[apitypes.FeePackage](snapshot.Body)}, nil
 }
 
-func (q *QueryRoutes) getFeePackageVersion(w http.ResponseWriter, r *http.Request) error {
-	ref, err := readRouteRef(r, "fee_version")
+func (q *QueryRoutes) getFeePackageVersion(ctx context.Context, in *getFeePackageVersionInput) (*feePackageOutput, error) {
+	snapshot, err := q.catalog.GetFeePackage.Execute(ctx, query.GetFeePackageInput{
+		Ref: domain.RouteRef{LedgerID: in.LedgerID, Code: in.RouteCode, Version: in.FeeVersion},
+	})
 	if err != nil {
-		return err
+		return nil, httpkit.ToRetryable(err)
 	}
-	return q.respondSnapshot(w, r)(q.catalog.GetFeePackage.Execute(r.Context(), query.GetFeePackageInput{Ref: ref}))
+	return &feePackageOutput{Body: apitypes.Stored[apitypes.FeePackage](snapshot.Body)}, nil
 }
 
-func (q *QueryRoutes) getHolder(w http.ResponseWriter, r *http.Request) error {
-	id, minVersion, err := readPathIDAndMinVersion(r, "holder_id")
+func (q *QueryRoutes) getHolder(ctx context.Context, in *getHolderInput) (*holderOutput, error) {
+	snapshot, err := q.catalog.GetHolder.Execute(ctx, query.GetHolderInput{ID: in.HolderID, MinVersion: readOptionalVersion(in.MinVersion)})
 	if err != nil {
-		return err
+		return nil, httpkit.ToRetryable(err)
 	}
-	return q.respondSnapshot(w, r)(q.catalog.GetHolder.Execute(r.Context(), query.GetHolderInput{ID: id, MinVersion: minVersion}))
+	return &holderOutput{Body: apitypes.Stored[apitypes.Holder](snapshot.Body)}, nil
 }
 
-func (q *QueryRoutes) listHolders(w http.ResponseWriter, r *http.Request) error {
-	values := r.URL.Query()
-	var (
-		filter   domain.HolderFilter
-		problems httpkit.FieldErrors
-	)
-	if values.Has("type") {
-		holderType := values.Get("type")
-		if !ledgerrest.HolderType(holderType).Valid() {
-			problems.Add("type", "must be individual or company")
-		}
-		filter.Type = &holderType
-	}
-	if values.Has("status") {
-		status := values.Get("status")
-		if !ledgerrest.HolderStatus(status).Valid() {
-			problems.Add("status", "must be active or inactive")
-		}
-		filter.Status = &status
-	}
-	if err := problems.ToError(); err != nil {
-		return err
-	}
-	req, err := page.ParseQuery(values, page.Filters{"type": values.Get("type"), "status": values.Get("status")})
+func (q *QueryRoutes) listHolders(ctx context.Context, in *listHoldersInput) (*holderListOutput, error) {
+	req, err := in.ParsePage(page.Filters{"type": string(in.Type), "status": string(in.Status)})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return q.respondPage(w, r)(q.catalog.ListHolders.Execute(r.Context(), query.ListHoldersInput{Filter: filter, Request: req}))
-}
-
-func (q *QueryRoutes) respondSnapshot(w http.ResponseWriter, r *http.Request) func(domain.Snapshot, error) error {
-	return func(snapshot domain.Snapshot, err error) error {
-		if err != nil {
-			return err
-		}
-		return q.respond(r.Context(), w, snapshot.Body)
-	}
-}
-
-func (q *QueryRoutes) respondPage(w http.ResponseWriter, r *http.Request) func(page.Page[domain.Snapshot], error) error {
-	return func(result page.Page[domain.Snapshot], err error) error {
-		if err != nil {
-			return err
-		}
-		data := make([]json.RawMessage, 0, len(result.Items))
-		for _, item := range result.Items {
-			data = append(data, item.Body)
-		}
-		return q.respond(r.Context(), w, rawList{Data: data, Page: contractkit.ToPage(result.Info())})
-	}
-}
-
-func readPathIDAndMinVersion(r *http.Request, name string) (ids.UUID, *int64, error) {
-	id, err := httpkit.ReadPathID(r, name)
+	filter := domain.HolderFilter{Type: readOptionalString(string(in.Type)), Status: readOptionalString(string(in.Status))}
+	result, err := q.catalog.ListHolders.Execute(ctx, query.ListHoldersInput{Filter: filter, Request: req})
 	if err != nil {
-		return ids.Nil, nil, err
+		return nil, httpkit.ToRetryable(err)
 	}
-	minVersion, err := httpkit.ReadMinVersion(r)
-	return id, minVersion, err
-}
-
-// readRouteRef reads the ledger and route code of the path, and the version named by versionParam when there is one.
-func readRouteRef(r *http.Request, versionParam string) (domain.RouteRef, error) {
-	ledgerID, err := httpkit.ReadPathID(r, "ledger_id")
-	if err != nil {
-		return domain.RouteRef{}, err
-	}
-	var problems httpkit.FieldErrors
-	ref := domain.RouteRef{LedgerID: ledgerID, Code: r.PathValue("route_code")}
-	problems.CheckPattern("route_code", ref.Code, httpkit.RouteCodePattern)
-	if versionParam != "" {
-		version, parseErr := strconv.ParseInt(r.PathValue(versionParam), 10, 64)
-		if parseErr != nil || version < 1 {
-			problems.Add(versionParam, "must be a positive integer")
-		}
-		ref.Version = version
-	}
-	return ref, problems.ToError()
+	return &holderListOutput{Body: toStoredList[apitypes.HolderList](result, readSnapshotBody)}, nil
 }

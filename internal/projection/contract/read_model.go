@@ -3,14 +3,14 @@ package contract
 import (
 	"strconv"
 
-	ledgerrest "github.com/kumi-blocks/kura/api/gen/go/ledger/v1/rest"
+	"github.com/kumi-blocks/kura/internal/apitypes"
 
 	"github.com/kumi-blocks/kura/internal/platform/contractkit"
 	"github.com/kumi-blocks/kura/internal/projection/domain"
 )
 
-func ToBalance(b domain.Balance) ledgerrest.Balance {
-	out := ledgerrest.Balance{
+func ToBalance(b domain.Balance) apitypes.Balance {
+	out := apitypes.Balance{
 		AccountId:  contractkit.ToID(b.AccountID),
 		Asset:      b.Asset,
 		BalanceKey: b.BalanceKey,
@@ -27,12 +27,12 @@ func ToBalance(b domain.Balance) ledgerrest.Balance {
 	return out
 }
 
-func ToStatementEntry(e domain.StatementEntry) ledgerrest.StatementEntry {
-	out := ledgerrest.StatementEntry{
+func ToStatementEntry(e domain.StatementEntry) apitypes.StatementEntry {
+	out := apitypes.StatementEntry{
 		EntryId:       contractkit.ToID(e.EntryID),
 		TransactionId: contractkit.ToID(e.TransactionID),
-		Kind:          ledgerrest.EntryKind(e.Kind),
-		Direction:     ledgerrest.Direction(e.Direction),
+		Kind:          apitypes.EntryKind(e.Kind),
+		Direction:     apitypes.Direction(e.Direction),
 		Amount:        strconv.FormatInt(e.Amount, 10),
 		Asset:         e.Asset,
 		BalanceKey:    e.BalanceKey,

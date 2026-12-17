@@ -1,5 +1,4 @@
 /bin/
-/api/gen/java/target/
 target/
 .bin/
 *.test
