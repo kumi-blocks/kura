@@ -255,6 +255,24 @@ Isolamento por tenant (ADR `07`): toda tabela e partição com dado de tenant te
 
 Cada tenant tem um nome base e três schemas: `<base>_catalog`, `<base>_ledger` e `<base>_read` (modelo de leitura, gravado só pelo projetor).
 
+## Registro de tenants do Kanri (KUM-119, ADR 13)
+
+Com `TENANCY_FEED` definido, a API admite o tenant de cada requisição pelo registro em memória da `kumi-tenancy` (`registry`), alimentado pelo Kanri (`kafka`, tópico `kanri.tenant.v1`) ou pelo `tenants.json` do BYOC (`file`). O resolver de `TENANCY_SOURCE` continua dando o schema do tenant até o RLS do ADR 07; o registro decide se o tenant entra. Só a API usa o registro: a projeção consome os eventos de um tenant suspenso, porque eles aconteceram antes da suspensão.
+
+| Resposta | Quando |
+|---|---|
+| 401 `KUMI-0013` | tenant desconhecido no registro, `provisioning`, `suspended` ou `closed` |
+| 403 `KUMI-0003` | o tenant não contratou o `kura` |
+| 403 `KUMI-0016` | `usage_blocked` no `kura` |
+
+| Variável | Uso |
+|---|---|
+| `TENANCY_FEED` | `kafka` ou `file`; vazio deixa o registro desligado (transição, com um `WARN` na partida) |
+| `TENANCY_FEED_TOPIC`, `TENANCY_FEED_BROKERS` | tópico (padrão `kanri.tenant.v1`) e brokers (padrão `KAFKA_BROKERS`) |
+| `TENANCY_FEED_FILE`, `TENANCY_FEED_RELOAD_EVERY` | arquivo do BYOC e releitura (padrão `60s`) |
+
+O `/readyz` só passa depois de o registro carregar (`tenant-registry`). O tópico precisa existir compactado e com uma partição; sem isso a API não fica pronta, e com a configuração errada ela não sobe. O produto do registro é fixo: `kura`.
+
 ## Tenants pelo Hashira (KUM-14)
 
 Com `TENANCY_SOURCE=hashira` (o compose usa), o tenant de cada requisição e de cada evento consumido vem do placement `kura` no Hashira, com cache, revalidação por ETag, eventos de `hashira.tenant.v1` e circuit breaker (ver o README da `kumi-tenancy`). Os tenants de `TENANCY_TENANTS` continuam servidos localmente, sem consultar o Hashira: são os tenants de dev/bootstrap, que o Hashira não conhece. `TENANCY_MODE=single` (BYOC) usa sempre `static`.
