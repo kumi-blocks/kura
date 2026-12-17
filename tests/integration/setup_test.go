@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
+	"github.com/kumi-blocks/libs/kumi-events/go/consumer"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 	"github.com/kumi-blocks/libs/kumi-testkit/go"
 	"github.com/kumi-blocks/libs/kumi-testkit/go/kafkatest"
@@ -18,6 +19,7 @@ import (
 	"github.com/kumi-blocks/libs/kumi-testkit/go/tenanttest"
 
 	"github.com/kumi-blocks/kura/internal/platform/migrate"
+	"github.com/kumi-blocks/kura/internal/projection/projector"
 	"github.com/kumi-blocks/kura/migrations"
 )
 
@@ -126,13 +128,9 @@ func newMigrator(adminURL, appRole string, schemas []string) (*migrate.Migrator,
 }
 
 func listKuraTopics() []string {
-	base := []string{
+	return []string{
 		"kura.ledger.v1", "kura.asset.v1", "kura.account.v1", "kura.balance_key.v1", "kura.transaction.v1", "kura.hold.v1",
 		"kura.holder.v1", "kura.route.v1", "kura.fee_package.v1", "kura.scheduled_transaction.v1", "kura.daily_close.v1", relayTopic,
+		consumer.BuildRetryTopic(projector.ConsumerName), consumer.BuildDeadLetterTopic(projector.ConsumerName), revocation.DefaultTopic,
 	}
-	topics := append([]string{}, base...)
-	for _, topic := range base {
-		topics = append(topics, topic+".dlq")
-	}
-	return append(topics, revocation.DefaultTopic)
 }
