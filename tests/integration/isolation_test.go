@@ -12,10 +12,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
-	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 	"github.com/kumi-blocks/kura/internal/platform/migrate"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 )
 
 const codeInsufficientPrivilege = "42501"
