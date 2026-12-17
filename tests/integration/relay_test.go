@@ -51,7 +51,7 @@ func writeEvent(t *testing.T, db *postgres.DB, tenant tenancy.Tenant) string {
 			AggregateType:    "account",
 			AggregateID:      aggregateID,
 			AggregateVersion: 1,
-			EventType:        "account.created",
+			EventType:        "kura.account.created.v1",
 			Topic:            relayTopic,
 			Payload:          []byte(`{}`),
 		})
@@ -72,7 +72,7 @@ func TestWorkerRelaysTheOutboxOfEveryTenant(t *testing.T) {
 
 	want := map[string]kafkatest.CloudEvent{}
 	for _, tenant := range sharedTenants.ListTenants() {
-		event := kafkatest.CloudEvent{Type: "account.created", TenantID: tenant.ID.String(), AggregateID: writeEvent(t, db, tenant)}
+		event := kafkatest.CloudEvent{Type: "kura.account.created.v1", TenantID: tenant.ID.String(), AggregateID: writeEvent(t, db, tenant)}
 		want[event.TenantID+":"+event.AggregateID] = event
 	}
 	startWorker(t)
