@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
+	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/hashira"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
@@ -21,6 +22,8 @@ type Config struct {
 	Tenancy         tenancy.Config
 	Hashira         hashira.Config
 	Auth            auth.Config
+	// Revocation is the kagi.access.v1 watcher; its brokers default to KAFKA_BROKERS, and the API does not start without either.
+	Revocation revocation.Config
 	// AuthRotationBrokers turns on the kagi.key.v1 watcher that drops the JWKS cache on a key rotation.
 	AuthRotationBrokers []string `env:"AUTH_ROTATION_BROKERS"`
 	// PartitionsDatabaseURL is a role that can create tables in the tenant schemas, used only by the partitions worker.

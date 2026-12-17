@@ -9,6 +9,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 	"github.com/kumi-blocks/libs/kumi-testkit/go"
 	"github.com/kumi-blocks/libs/kumi-testkit/go/kafkatest"
@@ -119,5 +120,5 @@ func listKuraTopics() []string {
 	for _, topic := range base {
 		topics = append(topics, topic+".dlq")
 	}
-	return topics
+	return append(topics, revocation.DefaultTopic)
 }

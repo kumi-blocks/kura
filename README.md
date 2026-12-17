@@ -41,6 +41,7 @@ Toda rota `/ledger/v1/*`, exceto `/ledger/v1/ping`, exige `Authorization: Bearer
 | `tid` de tenant não configurado | 401 `KUMI-0013` |
 | falta o escopo da rota (ou a rota não tem escopo definido: nega por padrão) | 403 `KUMI-0004` |
 | JWKS nunca obtido (emissor fora do ar) | 503 `KUMI-0015` |
+| token emitido antes de uma revogação do tenant, do `sub` ou do `client_id` (`kagi.access.revoked`) | 401 `KUMI-0002` |
 
 Escopos (claim `scope`, separados por espaço), definidos em `internal/platform/httpkit/auth.go`:
 
@@ -97,11 +98,13 @@ make run
 
 | Variável | Uso |
 |---|---|
-| `AUTH_JWKS_URL` | JWKS do emissor; obrigatória nas superfícies de API |
+| `AUTH_JWKS_URL` | JWKS só com as chaves do access token: `/.well-known/access-token-jwks` do Kagi (ADR `06`); obrigatória nas superfícies de API |
 | `AUTH_ISSUER` | valor exato do claim `iss` |
 | `AUTH_AUDIENCE` | valor que o claim `aud` precisa conter (no compose, `kura`) |
 | `AUTH_LEEWAY` | folga de relógio para `exp`/`nbf`, padrão `30s`, máximo `5m` |
 | `AUTH_JWKS_REFRESH_EVERY` / `AUTH_JWKS_MIN_REFRESH_WAIT` | cache do JWKS (padrão `10m`) e intervalo mínimo entre buscas por `kid` desconhecido (padrão `30s`) |
+| `AUTH_REVOCATION_BROKERS` | brokers do tópico de revogação; vazia = `KAFKA_BROKERS`. Sem nenhum dos dois, a API não sobe |
+| `AUTH_REVOCATION_TOPIC` / `AUTH_REVOCATION_LOOKBACK` | tópico (`kagi.access.v1`) e janela relida na partida (`20m`). O `/readyz` só responde 200 depois de ler o tópico até o fim da janela |
 | `DATABASE_URL` | role da aplicação, sem superuser e sem `BYPASSRLS` |
 | `READ_DATABASE_URL` | lado de leitura (query-api, projetor, `reproject`); vazia = `DATABASE_URL` |
 | `KAFKA_BROKERS` | obrigatória nos workers `relay` e `projector`, separada por vírgula |

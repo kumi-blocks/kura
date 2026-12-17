@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
+	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
 	"github.com/kumi-blocks/libs/kumi-auth/go/rotation"
 	"github.com/kumi-blocks/libs/kumi-events/go/relay"
 	"github.com/kumi-blocks/libs/kumi-runtime/go/app"
@@ -154,7 +155,11 @@ func sharesWritePool(cfg Config) bool {
 }
 
 func addAPI(a *app.App, cfg Config, resolver tenancy.Resolver, dbs databases, surfaces Surfaces) error {
-	authenticate, keys, err := BuildAuthentication(cfg.Auth, resolver, a.Logger())
+	revocations, err := addRevocationWatcher(a, cfg)
+	if err != nil {
+		return err
+	}
+	authenticate, keys, err := BuildAuthentication(cfg.Auth, resolver, a.Logger(), auth.WithRevocations(revocations))
 	if err != nil {
 		return err
 	}
@@ -240,18 +245,43 @@ func addDatabaseWorkers(a *app.App, cfg Config, dbs databases, workers Workers) 
 }
 
 // BuildAuthentication validates Kumi access tokens against the configured issuer.
-func BuildAuthentication(cfg auth.Config, resolver tenancy.Resolver, logger *slog.Logger) (func(http.Handler) http.Handler, *auth.RemoteKeySet, error) {
+func BuildAuthentication(cfg auth.Config, resolver tenancy.Resolver, logger *slog.Logger, opts ...auth.VerifierOption) (func(http.Handler) http.Handler, *auth.RemoteKeySet, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, nil, fmt.Errorf("token validation: %w", err)
 	}
 	keys := auth.NewRemoteKeySet(cfg.JWKSURL, auth.WithRefresh(cfg.JWKSRefreshEvery, cfg.JWKSMinRefreshWait))
-	verifier, err := auth.NewVerifier(keys, cfg.Issuer, cfg.Audience, cfg.Leeway)
+	verifier, err := auth.NewVerifier(keys, cfg.Issuer, cfg.Audience, cfg.Leeway, opts...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("token validation: %w", err)
 	}
 	logger.Info("validating tokens against jwks", "jwks_url", cfg.JWKSURL, "issuer", cfg.Issuer, "audience", cfg.Audience)
 	authenticate, err := httpkit.NewAuthentication(verifier, resolver, logger)
 	return authenticate, keys, err
+}
+
+// addRevocationWatcher reads kagi.access.v1 from now minus the lookback and holds /readyz until it has caught up,
+// so a new replica takes no traffic before it knows the revocations a still valid token may hit (ADR 03, D2).
+func addRevocationWatcher(a *app.App, cfg Config) (*revocation.Registry, error) {
+	brokers := cfg.Revocation.Brokers
+	if len(brokers) == 0 {
+		brokers = cfg.KafkaBrokers
+	}
+	if len(brokers) == 0 {
+		return nil, errors.New("AUTH_REVOCATION_BROKERS or KAFKA_BROKERS is required to read access revocations")
+	}
+	revocations := revocation.NewRegistry(cfg.Revocation.Lookback)
+	watcher, err := revocation.NewWatcher(revocation.WatcherConfig{
+		Brokers:  brokers,
+		Topic:    cfg.Revocation.Topic,
+		Lookback: cfg.Revocation.Lookback,
+		Logger:   a.Logger(),
+	}, revocations)
+	if err != nil {
+		return nil, fmt.Errorf("access revocation watcher: %w", err)
+	}
+	a.AddAPI(watcher)
+	a.AddReadinessCheck("access-revocations", watcher.Ready)
+	return revocations, nil
 }
 
 // addKeyRotationWatcher refreshes the JWKS as soon as Kagi announces a rotation; without it, a new kid is fetched on first sight.
