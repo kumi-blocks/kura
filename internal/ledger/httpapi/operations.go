@@ -55,7 +55,7 @@ var reverseTransactionOperation = httpkit.Operation{
 	Method:         http.MethodPost,
 	Path:           "/transactions/{transaction_id}/reversal",
 	Tags:           []string{"transactions"},
-	Scope:          httpkit.ScopeTransactionsWrite,
+	Scope:          httpkit.ScopeTransactionsReverse,
 	Status:         http.StatusCreated,
 	Summary:        "Reverse a transaction",
 	Description:    "Posts a new transaction, `type: reversal`, linked to the original through\n`reversal_of`. Without `legs`, it inverts everything of the original that is not\nreversed yet, fee legs included. With `legs`, it inverts only those amounts (a partial\nreversal); each leg names a leg of the original by `account_id`, `asset`, `balance_key`\nand the original `direction`, and the legs must still sum to zero per asset.\n\nA transaction can be reversed several times while something remains: the reversed\namount of each (account, asset, balance_key, direction) never exceeds the original\n(`KURA-0018`). Once everything is reversed, a new reversal is `KURA-0006`. Every\nreversal adds its id to the original's `reversals`, adds `reversed_amount` to its\nentries and increments its `version`. Only `posting` and `hold_commit` transactions\nare reversible; reversing a reversal or a `noted` transaction is `KURA-0007`. A\nreversal keeps the original's `group_id`.",

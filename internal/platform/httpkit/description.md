@@ -25,9 +25,16 @@ issuer's JWKS; `iss`, `aud` and `exp` are required. A token that fails validatio
 `401` `KUMI-0002`. Each operation needs one scope in the space-separated `scope` claim;
 without it the response is `403` `KUMI-0004`. A write scope does not grant reads.
 
-The scope of each operation is in its `security` requirement (`bearerAuth`).
+The scope of each operation is in its `security` requirement (`bearerAuth`). The
+`x-kumi-scopes` block at the root of this document declares every scope with its
+description, the console page it serves and its marks: `money` (DPoP-bound token and,
+for a person, multi-factor authentication) and `step_up` (the console asks for the
+second factor again before sending). Reversing a transaction needs
+`kura:transactions:reverse`, apart from posting it. `kura:limits:write` was
+`kura:balances:write` (`renamed_from`).
 
-`kura:transactions:write` and `kura:holds:write` move money: they take only a DPoP-bound
+`kura:transactions:write`, `kura:transactions:reverse` and `kura:holds:write` move money:
+they take only a DPoP-bound
 token (`Authorization: DPoP <token>` with a `DPoP` proof, RFC 9449), and a token issued
 to a person must prove multi-factor authentication. Otherwise the answer is `401`
 `KUMI-0002` with a `WWW-Authenticate: DPoP` challenge.

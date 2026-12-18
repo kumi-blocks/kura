@@ -93,9 +93,9 @@ func (op Operation) Build(api huma.API) huma.Operation {
 	return built
 }
 
-// readSecurityScheme puts the money permissions of kumi-auth under the DPoP scheme, the only one they accept (ADR 16).
+// readSecurityScheme puts the money scopes under the DPoP scheme, the only one they accept (ADR 16).
 func readSecurityScheme(scope auth.Permission) string {
-	if auth.IsMoneyPermission(scope) {
+	if IsMoneyScope(scope) {
 		return DPoPScheme
 	}
 	return SecurityScheme

@@ -107,10 +107,11 @@ func TestRoutePolicyComesFromTheGeneratedSpec(t *testing.T) {
 	slices.Sort(permissions)
 	wantPermissions := []auth.Permission{
 		httpkit.ScopeAccountsRead, httpkit.ScopeAccountsWrite, httpkit.ScopeAssetsRead, httpkit.ScopeAssetsWrite,
-		httpkit.ScopeBalancesRead, httpkit.ScopeBalancesWrite, httpkit.ScopeFeesRead, httpkit.ScopeFeesWrite,
+		httpkit.ScopeBalancesRead, httpkit.ScopeFeesRead, httpkit.ScopeFeesWrite,
 		httpkit.ScopeHoldersRead, httpkit.ScopeHoldersWrite, httpkit.ScopeHoldsRead, httpkit.ScopeHoldsWrite,
-		httpkit.ScopeLedgersRead, httpkit.ScopeLedgersWrite, httpkit.ScopeRoutesRead, httpkit.ScopeRoutesWrite,
-		httpkit.ScopeStatementsRead, httpkit.ScopeTransactionsRead, httpkit.ScopeTransactionsWrite,
+		httpkit.ScopeLedgersRead, httpkit.ScopeLedgersWrite, httpkit.ScopeLimitsWrite, httpkit.ScopeRoutesRead,
+		httpkit.ScopeRoutesWrite, httpkit.ScopeStatementsRead, httpkit.ScopeTransactionsRead,
+		httpkit.ScopeTransactionsReverse, httpkit.ScopeTransactionsWrite,
 	}
 	if !slices.Equal(slices.Compact(permissions), wantPermissions) {
 		t.Errorf("permissions = %v", permissions)
@@ -176,7 +177,7 @@ func TestOnlyTheMoneyScopesTakeTheDPoPScheme(t *testing.T) {
 		if !dpop {
 			scopes = op.Security[0][httpkit.SecurityScheme]
 		}
-		isMoney := len(scopes) == 1 && auth.IsMoneyPermission(auth.Permission(scopes[0]))
+		isMoney := len(scopes) == 1 && httpkit.IsMoneyScope(auth.Permission(scopes[0]))
 		if dpop != isMoney {
 			t.Errorf("%s: dpopAuth = %v for %v", key, dpop, scopes)
 		}
@@ -189,6 +190,112 @@ func TestOnlyTheMoneyScopesTakeTheDPoPScheme(t *testing.T) {
 	}
 	if money != 7 {
 		t.Errorf("%d operations move money, want 7", money)
+	}
+}
+
+type scopeBlock struct {
+	Module string `yaml:"module"`
+	Scopes []struct {
+		Name        string            `yaml:"name"`
+		Description string            `yaml:"description"`
+		Label       map[string]string `yaml:"label"`
+		Marks       []string          `yaml:"marks"`
+		RenamedFrom []string          `yaml:"renamed_from"`
+	} `yaml:"scopes"`
+}
+
+func readScopeBlock(t *testing.T) scopeBlock {
+	t.Helper()
+	var doc struct {
+		Scopes scopeBlock `yaml:"x-kumi-scopes"`
+	}
+	if err := yaml.Unmarshal(exportTestSpec(t), &doc); err != nil {
+		t.Fatal(err)
+	}
+	return doc.Scopes
+}
+
+func listRequiredScopes(t *testing.T) map[string]bool {
+	t.Helper()
+	used := map[string]bool{}
+	for key, op := range readOperations(t) {
+		if len(op.Security) == 0 {
+			t.Errorf("%s has no security requirement", key)
+		}
+		for _, requirement := range op.Security {
+			for _, scopes := range requirement {
+				for _, scope := range scopes {
+					used[scope] = true
+				}
+			}
+		}
+	}
+	return used
+}
+
+func TestScopeBlockDeclaresExactlyTheScopesTheRoutesRequire(t *testing.T) {
+	block := readScopeBlock(t)
+	if block.Module != "kura" {
+		t.Errorf("module = %q, want kura", block.Module)
+	}
+	used := listRequiredScopes(t)
+	declared := map[string]bool{}
+	for _, scope := range block.Scopes {
+		if declared[scope.Name] {
+			t.Errorf("%s is declared twice", scope.Name)
+		}
+		declared[scope.Name] = true
+		if !used[scope.Name] {
+			t.Errorf("%s is declared and no route requires it", scope.Name)
+		}
+	}
+	for scope := range used {
+		if !declared[scope] {
+			t.Errorf("a route requires %s and x-kumi-scopes does not declare it", scope)
+		}
+	}
+}
+
+func TestEveryDeclaredScopeIsDescribedAndMarkedWithKnownMarks(t *testing.T) {
+	block := readScopeBlock(t)
+	marks := []string{httpkit.MarkMoney, httpkit.MarkStepUp, httpkit.MarkPlatformOnly, httpkit.MarkSeparated}
+	for _, scope := range block.Scopes {
+		if !strings.HasPrefix(scope.Name, block.Module+":") {
+			t.Errorf("%s is outside the module %s", scope.Name, block.Module)
+		}
+		if scope.Description == "" || scope.Label["en"] == "" || scope.Label["pt"] == "" {
+			t.Errorf("%s needs a description and the en and pt labels", scope.Name)
+		}
+		for _, mark := range scope.Marks {
+			if !slices.Contains(marks, mark) {
+				t.Errorf("%s has the unknown mark %q", scope.Name, mark)
+			}
+		}
+	}
+}
+
+func TestScopeBlockMarksMoneyAndTheRenamedScope(t *testing.T) {
+	var money []string
+	renamed := map[string][]string{}
+	for _, scope := range readScopeBlock(t).Scopes {
+		if slices.Contains(scope.Marks, httpkit.MarkMoney) {
+			money = append(money, scope.Name)
+		}
+		if len(scope.RenamedFrom) > 0 {
+			renamed[scope.Name] = scope.RenamedFrom
+		}
+	}
+	slices.Sort(money)
+	if want := []string{"kura:holds:write", "kura:transactions:reverse", "kura:transactions:write"}; !slices.Equal(money, want) {
+		t.Errorf("money scopes = %v, want %v", money, want)
+	}
+	if got := renamed[string(httpkit.ScopeLimitsWrite)]; !slices.Equal(got, []string{"kura:balances:write"}) || len(renamed) != 1 {
+		t.Errorf("renamed scopes = %v, want kura:limits:write from kura:balances:write", renamed)
+	}
+	for _, permission := range auth.MoneyPermissions {
+		if strings.HasPrefix(string(permission), "kura:") && !slices.Contains(money, string(permission)) {
+			t.Errorf("kumi-auth moves money with %s and x-kumi-scopes does not mark it", permission)
+		}
 	}
 }
 

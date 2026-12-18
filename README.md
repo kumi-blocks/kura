@@ -40,7 +40,7 @@ Toda rota `/kura/v1/*` exige `Authorization: Bearer <JWT>` (nas rotas de dinheir
 | falta o escopo da rota (ou a rota não tem escopo definido: nega por padrão) | 403 `KUMI-0004` |
 | JWKS nunca obtido (emissor fora do ar) | 503 `KUMI-0015` |
 | token emitido antes de uma revogação do tenant, do `sub` ou do `client_id` (`kagi.access.revoked.v1`) | 401 `KUMI-0002` |
-| escopo de dinheiro (`kura:transactions:write`, `kura:holds:write`) com token que não é DPoP, ou de pessoa sem MFA (ADR 16) | 401 `KUMI-0002`, `WWW-Authenticate: DPoP error="invalid_token"`, `"invalid_dpop_proof"` ou `"insufficient_user_authentication"` |
+| escopo de dinheiro (`kura:transactions:write`, `kura:transactions:reverse`, `kura:holds:write`) com token que não é DPoP, ou de pessoa sem MFA (ADR 16) | 401 `KUMI-0002`, `WWW-Authenticate: DPoP error="invalid_token"`, `"invalid_dpop_proof"` ou `"insufficient_user_authentication"` |
 | tenant acima da cota (`RATELIMIT_DEFAULT_*`, chave `tid:kura`) | 429 `KUMI-0012` |
 
 Escopos (claim `scope`, separados por espaço), declarados por operação e lidos do contrato gerado:
@@ -54,18 +54,21 @@ Escopos (claim `scope`, separados por espaço), declarados por operação e lido
 | `kura:accounts:read` | `GET /kura/v1/accounts`, `GET /kura/v1/accounts/{account_id}` |
 | `kura:accounts:write` | `POST /kura/v1/accounts`, `PATCH /kura/v1/accounts/{account_id}` |
 | `kura:balances:read` | `GET /kura/v1/accounts/{account_id}/balances`, `GET /kura/v1/accounts/{account_id}/balances/{asset}` |
-| `kura:balances:write` | `PUT /kura/v1/accounts/{account_id}/balances/{asset}` (limite de cheque especial) |
-| `kura:statements:read` | `GET /kura/v1/accounts/{account_id}/statement` |
+| `kura:limits:write` | `PUT /kura/v1/accounts/{account_id}/balances/{asset}` (limite de cheque especial; era `kura:balances:write`) |
+| `kura:statements:read` | `GET /kura/v1/accounts/{account_id}/statement`, `GET /kura/v1/ledgers/{ledger_id}/closes`, `GET /kura/v1/ledgers/{ledger_id}/closes/{day}`, `GET /kura/v1/ledgers/{ledger_id}/closes/{day}/balances` |
 | `kura:transactions:read` | `GET /kura/v1/transactions`, `GET /kura/v1/transactions/{transaction_id}`, `GET /kura/v1/scheduled-transactions`, `GET /kura/v1/scheduled-transactions/{scheduled_transaction_id}` |
-| `kura:transactions:write` | `POST /kura/v1/transactions`, `POST /kura/v1/transactions/{transaction_id}/reversal`, `POST /kura/v1/scheduled-transactions`, `POST /kura/v1/scheduled-transactions/{scheduled_transaction_id}/cancel` |
+| `kura:transactions:write` | `POST /kura/v1/transactions`, `POST /kura/v1/scheduled-transactions`, `POST /kura/v1/scheduled-transactions/{scheduled_transaction_id}/cancel` |
+| `kura:transactions:reverse` | `POST /kura/v1/transactions/{transaction_id}/reversal` (estornar fica separado de lançar, ADR 32) |
 | `kura:holds:read` | `GET /kura/v1/holds`, `GET /kura/v1/holds/{hold_id}` |
 | `kura:holds:write` | `POST /kura/v1/holds`, `POST /kura/v1/holds/{hold_id}/commit`, `POST /kura/v1/holds/{hold_id}/cancel` |
 | `kura:routes:read` | `GET /kura/v1/ledgers/{ledger_id}/routes`, `GET /kura/v1/ledgers/{ledger_id}/routes/{route_code}`, `GET /kura/v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version}` |
 | `kura:routes:write` | `POST /kura/v1/ledgers/{ledger_id}/routes`, `PUT /kura/v1/ledgers/{ledger_id}/routes/{route_code}`, `DELETE /kura/v1/ledgers/{ledger_id}/routes/{route_code}` |
-| `kura:fees:read` | `GET /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees`, `GET /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version}` |
-| `kura:fees:write` | `PUT` e `DELETE /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees`, `POST /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation` |
+| `kura:fees:read` | `GET /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees`, `GET /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version}`, `POST /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation` |
+| `kura:fees:write` | `PUT` e `DELETE /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees` |
 
 Escrita não implica leitura: peça os dois quando precisar. Rota sem escopo no contrato responde 403; `TestRoutePolicyComesFromTheGeneratedSpec` fixa as rotas e os escopos.
+
+O bloco `x-kumi-scopes` na raiz do contrato (ADR 32) declara cada escopo com descrição, rótulo da página do console (`en` e `pt`) e marcas (`money`, `step_up`), e é a fonte do catálogo do Kagi. Ele sai de `internal/platform/httpkit/scopes.go`; `TestScopeBlockDeclaresExactlyTheScopesTheRoutesRequire` reprova escopo usado sem declaração e escopo declarado sem rota. A marca `money` também põe a rota no esquema `dpopAuth` e na política de dinheiro da `kumi-auth`. `kura:limits:write` traz `renamed_from: [kura:balances:write]`: durante uma versão o Kagi expande o nome velho na emissão, e a aceitação do apelido na rota vem da `kumi-auth` quando ela ler `renamed_from`.
 
 A ordem em cada rota é a do ADR 02: token, escopo, tenant e rate limit (`RATELIMIT_BACKEND` `memory` ou `valkey`, com falha aberta; sem `RATELIMIT_DEFAULT_RPS` nada é limitado).
 

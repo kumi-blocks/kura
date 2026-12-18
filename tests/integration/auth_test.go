@@ -66,8 +66,9 @@ func listScopes() []string {
 
 var allScopes = []auth.Permission{
 	httpkit.ScopeLedgersRead, httpkit.ScopeLedgersWrite, httpkit.ScopeAssetsRead, httpkit.ScopeAssetsWrite,
-	httpkit.ScopeAccountsRead, httpkit.ScopeAccountsWrite, httpkit.ScopeBalancesRead, httpkit.ScopeBalancesWrite,
-	httpkit.ScopeStatementsRead, httpkit.ScopeTransactionsRead, httpkit.ScopeTransactionsWrite, httpkit.ScopeHoldsRead,
+	httpkit.ScopeAccountsRead, httpkit.ScopeAccountsWrite, httpkit.ScopeBalancesRead, httpkit.ScopeLimitsWrite,
+	httpkit.ScopeStatementsRead, httpkit.ScopeTransactionsRead, httpkit.ScopeTransactionsWrite,
+	httpkit.ScopeTransactionsReverse, httpkit.ScopeHoldsRead,
 	httpkit.ScopeHoldsWrite, httpkit.ScopeHoldersRead, httpkit.ScopeHoldersWrite, httpkit.ScopeRoutesRead,
 	httpkit.ScopeRoutesWrite, httpkit.ScopeFeesRead, httpkit.ScopeFeesWrite,
 }
@@ -176,6 +177,44 @@ func TestMoneyRoutesTakeOnlyAProvenTokenWithMFA(t *testing.T) {
 				if !hasProblemCode(rec.Body.Bytes(), errs.Unauthenticated.Code) || !strings.HasPrefix(rec.Header().Get("WWW-Authenticate"), tc.challenge) {
 					t.Fatalf("refusal: %v %s", rec.Header(), rec.Body)
 				}
+			}
+		})
+	}
+}
+
+func TestReversalAndOverdraftLimitTakeTheirOwnScopes(t *testing.T) {
+	api := newCatalogAPI(t)
+	router := newRouter(t, sharedGate, bootstrap.ListWriteRoutes(api.db, activeLicense{}, slog.New(slog.DiscardHandler))...)
+	reversal := "/kura/v1/transactions/" + ids.NewV7().String() + "/reversal"
+	limit := "/kura/v1/accounts/" + ids.NewV7().String() + "/balances/BRL"
+	cases := []struct {
+		name         string
+		method, path string
+		scope        auth.Permission
+		bound        bool
+		status       int
+		code         errs.Code
+	}{
+		{"posting does not reverse", http.MethodPost, reversal, httpkit.ScopeTransactionsWrite, true, http.StatusForbidden, errs.InsufficientScope.Code},
+		{"reverse reaches the handler", http.MethodPost, reversal, httpkit.ScopeTransactionsReverse, true, http.StatusNotFound, errs.NotFound.Code},
+		{"reverse moves money", http.MethodPost, reversal, httpkit.ScopeTransactionsReverse, false, http.StatusUnauthorized, errs.Unauthenticated.Code},
+		{"reading balances does not set the limit", http.MethodPut, limit, httpkit.ScopeBalancesRead, false, http.StatusForbidden, errs.InsufficientScope.Code},
+		{"limits reach the handler", http.MethodPut, limit, httpkit.ScopeLimitsWrite, false, http.StatusNotFound, errs.NotFound.Code},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{}`))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Idempotency-Key", ids.NewV7().String())
+			if tc.bound {
+				authtest.SetBoundToken(req, api.tenant.ID, string(tc.scope))
+			} else {
+				req.Header.Set("Authorization", "Bearer "+authtest.BuildToken(api.tenant.ID, string(tc.scope)))
+			}
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != tc.status || !hasProblemCode(rec.Body.Bytes(), tc.code) {
+				t.Fatalf("status = %d, want %d %s: %s", rec.Code, tc.status, tc.code, rec.Body)
 			}
 		})
 	}

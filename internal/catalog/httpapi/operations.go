@@ -148,7 +148,7 @@ var setOverdraftLimitOperation = httpkit.Operation{
 	Method:      http.MethodPut,
 	Path:        "/accounts/{account_id}/balances/{asset}",
 	Tags:        []string{"balances"},
-	Scope:       httpkit.ScopeBalancesWrite,
+	Scope:       httpkit.ScopeLimitsWrite,
 	Status:      http.StatusOK,
 	Summary:     "Set the overdraft limit of one balance",
 	Description: "Replaces the settings of the (account, asset, balance_key) balance, creating it if it\nwas never used. `overdraft_limit` is how far below zero the balance may go, and only\napplies to accounts with `allow_overdraft`; sending it for another account is\n`KUMI-0001`. Omitting it removes the limit.",

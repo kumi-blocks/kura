@@ -25,25 +25,26 @@ const (
 )
 
 const (
-	ScopeLedgersRead       auth.Permission = "kura:ledgers:read"
-	ScopeLedgersWrite      auth.Permission = "kura:ledgers:write"
-	ScopeAssetsRead        auth.Permission = "kura:assets:read"
-	ScopeAssetsWrite       auth.Permission = "kura:assets:write"
-	ScopeAccountsRead      auth.Permission = "kura:accounts:read"
-	ScopeAccountsWrite     auth.Permission = "kura:accounts:write"
-	ScopeBalancesRead      auth.Permission = "kura:balances:read"
-	ScopeBalancesWrite     auth.Permission = "kura:balances:write"
-	ScopeStatementsRead    auth.Permission = "kura:statements:read"
-	ScopeTransactionsRead  auth.Permission = "kura:transactions:read"
-	ScopeTransactionsWrite auth.Permission = "kura:transactions:write"
-	ScopeHoldsRead         auth.Permission = "kura:holds:read"
-	ScopeHoldsWrite        auth.Permission = "kura:holds:write"
-	ScopeHoldersRead       auth.Permission = "kura:holders:read"
-	ScopeHoldersWrite      auth.Permission = "kura:holders:write"
-	ScopeRoutesRead        auth.Permission = "kura:routes:read"
-	ScopeRoutesWrite       auth.Permission = "kura:routes:write"
-	ScopeFeesRead          auth.Permission = "kura:fees:read"
-	ScopeFeesWrite         auth.Permission = "kura:fees:write"
+	ScopeLedgersRead         auth.Permission = "kura:ledgers:read"
+	ScopeLedgersWrite        auth.Permission = "kura:ledgers:write"
+	ScopeAssetsRead          auth.Permission = "kura:assets:read"
+	ScopeAssetsWrite         auth.Permission = "kura:assets:write"
+	ScopeAccountsRead        auth.Permission = "kura:accounts:read"
+	ScopeAccountsWrite       auth.Permission = "kura:accounts:write"
+	ScopeBalancesRead        auth.Permission = "kura:balances:read"
+	ScopeLimitsWrite         auth.Permission = "kura:limits:write"
+	ScopeStatementsRead      auth.Permission = "kura:statements:read"
+	ScopeTransactionsRead    auth.Permission = "kura:transactions:read"
+	ScopeTransactionsWrite   auth.Permission = "kura:transactions:write"
+	ScopeTransactionsReverse auth.Permission = "kura:transactions:reverse"
+	ScopeHoldsRead           auth.Permission = "kura:holds:read"
+	ScopeHoldsWrite          auth.Permission = "kura:holds:write"
+	ScopeHoldersRead         auth.Permission = "kura:holders:read"
+	ScopeHoldersWrite        auth.Permission = "kura:holders:write"
+	ScopeRoutesRead          auth.Permission = "kura:routes:read"
+	ScopeRoutesWrite         auth.Permission = "kura:routes:write"
+	ScopeFeesRead            auth.Permission = "kura:fees:read"
+	ScopeFeesWrite           auth.Permission = "kura:fees:write"
 )
 
 //go:embed description.md
@@ -68,6 +69,7 @@ func NewConfig() huma.Config {
 	for _, tag := range []string{"ledgers", "assets", "accounts", "transactions", "holds", "balances", "holders", "routes", "fees", "closes"} {
 		config.Tags = append(config.Tags, &huma.Tag{Name: tag})
 	}
+	config.Extensions = map[string]any{scopesKey: ReadScopeBlock()}
 	config.DocsPath = ""
 	config.OpenAPIPath = ""
 	config.SchemasPath = ""

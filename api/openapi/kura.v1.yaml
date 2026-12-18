@@ -2016,9 +2016,16 @@ info:
     `401` `KUMI-0002`. Each operation needs one scope in the space-separated `scope` claim;
     without it the response is `403` `KUMI-0004`. A write scope does not grant reads.
 
-    The scope of each operation is in its `security` requirement (`bearerAuth`).
+    The scope of each operation is in its `security` requirement (`bearerAuth`). The
+    `x-kumi-scopes` block at the root of this document declares every scope with its
+    description, the console page it serves and its marks: `money` (DPoP-bound token and,
+    for a person, multi-factor authentication) and `step_up` (the console asks for the
+    second factor again before sending). Reversing a transaction needs
+    `kura:transactions:reverse`, apart from posting it. `kura:limits:write` was
+    `kura:balances:write` (`renamed_from`).
 
-    `kura:transactions:write` and `kura:holds:write` move money: they take only a DPoP-bound
+    `kura:transactions:write`, `kura:transactions:reverse` and `kura:holds:write` move money:
+    they take only a DPoP-bound
     token (`Authorization: DPoP <token>` with a `DPoP` proof, RFC 9449), and a token issued
     to a person must prove multi-factor authentication. Otherwise the answer is `401`
     `KUMI-0002` with a `WWW-Authenticate: DPoP` challenge.
@@ -4134,7 +4141,7 @@ paths:
           description: Service Unavailable
       security:
         - bearerAuth:
-            - kura:balances:write
+            - kura:limits:write
       summary: Set the overdraft limit of one balance
       tags:
         - balances
@@ -15952,7 +15959,7 @@ paths:
           description: Service Unavailable
       security:
         - dpopAuth:
-            - kura:transactions:write
+            - kura:transactions:reverse
       summary: Reverse a transaction
       tags:
         - transactions
@@ -16150,3 +16157,118 @@ x-kumi-errors:
     name: scheduled_transaction_not_pending
     status: 409
     title: Scheduled transaction not pending
+x-kumi-scopes:
+  module: kura
+  scopes:
+    - name: kura:ledgers:read
+      description: Read ledgers
+      label:
+        en: Ledgers
+        pt: Ledgers
+    - name: kura:ledgers:write
+      description: Create ledgers
+      label:
+        en: Ledgers
+        pt: Ledgers
+    - name: kura:assets:read
+      description: Read assets
+      label:
+        en: Assets
+        pt: Ativos
+    - name: kura:assets:write
+      description: Create assets
+      label:
+        en: Assets
+        pt: Ativos
+    - name: kura:accounts:read
+      description: Read accounts, including the accounts of a holder
+      label:
+        en: Accounts
+        pt: Contas
+    - name: kura:accounts:write
+      description: Create and update accounts
+      label:
+        en: Accounts
+        pt: Contas
+    - name: kura:holders:read
+      description: Read holders
+      label:
+        en: Holders
+        pt: Titulares
+    - name: kura:holders:write
+      description: Create and update holders
+      label:
+        en: Holders
+        pt: Titulares
+    - name: kura:balances:read
+      description: Read balances
+      label:
+        en: Balances
+        pt: Saldos
+    - name: kura:limits:write
+      description: Set the overdraft limit of a balance
+      label:
+        en: Balances
+        pt: Saldos
+      marks:
+        - step_up
+      renamed_from:
+        - kura:balances:write
+    - name: kura:statements:read
+      description: Read account statements and the daily closes of a ledger
+      label:
+        en: Statements
+        pt: Extratos
+    - name: kura:transactions:read
+      description: Read transactions and scheduled transactions
+      label:
+        en: Transactions
+        pt: Transações
+    - name: kura:transactions:write
+      description: Post transactions and schedule or cancel scheduled transactions
+      label:
+        en: Transactions
+        pt: Transações
+      marks:
+        - money
+    - name: kura:transactions:reverse
+      description: Reverse posted transactions
+      label:
+        en: Transactions
+        pt: Transações
+      marks:
+        - money
+    - name: kura:holds:read
+      description: Read holds
+      label:
+        en: Holds
+        pt: Bloqueios
+    - name: kura:holds:write
+      description: Create, commit and cancel holds
+      label:
+        en: Holds
+        pt: Bloqueios
+      marks:
+        - money
+    - name: kura:routes:read
+      description: Read routes and their versions
+      label:
+        en: Routes
+        pt: Rotas
+    - name: kura:routes:write
+      description: Create, update and delete routes
+      label:
+        en: Routes
+        pt: Rotas
+    - name: kura:fees:read
+      description: Read fee packages and simulate the fees of a posting
+      label:
+        en: Fees
+        pt: Tarifas
+    - name: kura:fees:write
+      description: Set and delete fee packages
+      label:
+        en: Fees
+        pt: Tarifas
+      marks:
+        - step_up

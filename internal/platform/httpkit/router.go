@@ -77,6 +77,7 @@ func NewRouter(cfg RouterConfig) (*http.ServeMux, error) {
 	if err != nil {
 		return nil, err
 	}
+	policy.WithMoneyPermissions(ListMoneyScopes()...)
 	var opts []auth.MiddlewareOption
 	if cfg.Proofs != nil {
 		opts = append(opts, auth.WithProofVerifier(cfg.Proofs))
