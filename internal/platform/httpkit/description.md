@@ -30,8 +30,7 @@ The scope of each operation is in its `security` requirement (`bearerAuth`). The
 description, the console page it serves and its marks: `money` (DPoP-bound token and,
 for a person, multi-factor authentication) and `step_up` (the console asks for the
 second factor again before sending). Reversing a transaction needs
-`kura:transactions:reverse`, apart from posting it. `kura:limits:write` was
-`kura:balances:write` (`renamed_from`).
+`kura:transactions:reverse`, apart from posting it.
 
 `kura:transactions:write`, `kura:transactions:reverse` and `kura:holds:write` move money:
 they take only a DPoP-bound

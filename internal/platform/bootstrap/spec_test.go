@@ -200,7 +200,6 @@ type scopeBlock struct {
 		Description string            `yaml:"description"`
 		Label       map[string]string `yaml:"label"`
 		Marks       []string          `yaml:"marks"`
-		RenamedFrom []string          `yaml:"renamed_from"`
 	} `yaml:"scopes"`
 }
 
@@ -274,23 +273,16 @@ func TestEveryDeclaredScopeIsDescribedAndMarkedWithKnownMarks(t *testing.T) {
 	}
 }
 
-func TestScopeBlockMarksMoneyAndTheRenamedScope(t *testing.T) {
+func TestScopeBlockMarksMoney(t *testing.T) {
 	var money []string
-	renamed := map[string][]string{}
 	for _, scope := range readScopeBlock(t).Scopes {
 		if slices.Contains(scope.Marks, httpkit.MarkMoney) {
 			money = append(money, scope.Name)
-		}
-		if len(scope.RenamedFrom) > 0 {
-			renamed[scope.Name] = scope.RenamedFrom
 		}
 	}
 	slices.Sort(money)
 	if want := []string{"kura:holds:write", "kura:transactions:reverse", "kura:transactions:write"}; !slices.Equal(money, want) {
 		t.Errorf("money scopes = %v, want %v", money, want)
-	}
-	if got := renamed[string(httpkit.ScopeLimitsWrite)]; !slices.Equal(got, []string{"kura:balances:write"}) || len(renamed) != 1 {
-		t.Errorf("renamed scopes = %v, want kura:limits:write from kura:balances:write", renamed)
 	}
 	for _, permission := range auth.MoneyPermissions {
 		if strings.HasPrefix(string(permission), "kura:") && !slices.Contains(money, string(permission)) {

@@ -54,7 +54,7 @@ Escopos (claim `scope`, separados por espaço), declarados por operação e lido
 | `kura:accounts:read` | `GET /kura/v1/accounts`, `GET /kura/v1/accounts/{account_id}` |
 | `kura:accounts:write` | `POST /kura/v1/accounts`, `PATCH /kura/v1/accounts/{account_id}` |
 | `kura:balances:read` | `GET /kura/v1/accounts/{account_id}/balances`, `GET /kura/v1/accounts/{account_id}/balances/{asset}` |
-| `kura:limits:write` | `PUT /kura/v1/accounts/{account_id}/balances/{asset}` (limite de cheque especial; era `kura:balances:write`) |
+| `kura:limits:write` | `PUT /kura/v1/accounts/{account_id}/balances/{asset}` (limite de cheque especial) |
 | `kura:statements:read` | `GET /kura/v1/accounts/{account_id}/statement`, `GET /kura/v1/ledgers/{ledger_id}/closes`, `GET /kura/v1/ledgers/{ledger_id}/closes/{day}`, `GET /kura/v1/ledgers/{ledger_id}/closes/{day}/balances` |
 | `kura:transactions:read` | `GET /kura/v1/transactions`, `GET /kura/v1/transactions/{transaction_id}`, `GET /kura/v1/scheduled-transactions`, `GET /kura/v1/scheduled-transactions/{scheduled_transaction_id}` |
 | `kura:transactions:write` | `POST /kura/v1/transactions`, `POST /kura/v1/scheduled-transactions`, `POST /kura/v1/scheduled-transactions/{scheduled_transaction_id}/cancel` |
@@ -68,7 +68,7 @@ Escopos (claim `scope`, separados por espaço), declarados por operação e lido
 
 Escrita não implica leitura: peça os dois quando precisar. Rota sem escopo no contrato responde 403; `TestRoutePolicyComesFromTheGeneratedSpec` fixa as rotas e os escopos.
 
-O bloco `x-kumi-scopes` na raiz do contrato (ADR 32) declara cada escopo com descrição, rótulo da página do console (`en` e `pt`) e marcas (`money`, `step_up`), e é a fonte do catálogo do Kagi. Ele sai de `internal/platform/httpkit/scopes.go`; `TestScopeBlockDeclaresExactlyTheScopesTheRoutesRequire` reprova escopo usado sem declaração e escopo declarado sem rota. A marca `money` também põe a rota no esquema `dpopAuth` e na política de dinheiro da `kumi-auth`. `kura:limits:write` traz `renamed_from: [kura:balances:write]`: durante uma versão o Kagi expande o nome velho na emissão, e a aceitação do apelido na rota vem da `kumi-auth` quando ela ler `renamed_from`.
+O bloco `x-kumi-scopes` na raiz do contrato (ADR 32) declara cada escopo com descrição, rótulo da página do console (`en` e `pt`) e marcas (`money`, `step_up`), e é a fonte do catálogo do Kagi. Ele sai de `internal/platform/httpkit/scopes.go`; `TestScopeBlockDeclaresExactlyTheScopesTheRoutesRequire` reprova escopo usado sem declaração e escopo declarado sem rota. A marca `money` também põe a rota no esquema `dpopAuth` e na política de dinheiro da `kumi-auth`.
 
 A ordem em cada rota é a do ADR 02: token, escopo, tenant e rate limit (`RATELIMIT_BACKEND` `memory` ou `valkey`, com falha aberta; sem `RATELIMIT_DEFAULT_RPS` nada é limitado).
 

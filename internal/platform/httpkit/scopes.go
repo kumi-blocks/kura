@@ -24,11 +24,10 @@ type PageLabel struct {
 
 // ScopeDeclaration is one scope the product enforces, as Kagi builds its catalog from it (ADR 32, 2.2).
 type ScopeDeclaration struct {
-	Name        auth.Permission   `json:"name"`
-	Description string            `json:"description"`
-	Label       PageLabel         `json:"label"`
-	Marks       []string          `json:"marks,omitempty"`
-	RenamedFrom []auth.Permission `json:"renamed_from,omitempty"`
+	Name        auth.Permission `json:"name"`
+	Description string          `json:"description"`
+	Label       PageLabel       `json:"label"`
+	Marks       []string        `json:"marks,omitempty"`
 }
 
 // ScopeBlock is the x-kumi-scopes extension at the root of the contract.
@@ -60,7 +59,7 @@ var declaredScopes = ScopeBlock{Module: module, Scopes: []ScopeDeclaration{
 	{Name: ScopeHoldersRead, Description: "Read holders", Label: pageHolders},
 	{Name: ScopeHoldersWrite, Description: "Create and update holders", Label: pageHolders},
 	{Name: ScopeBalancesRead, Description: "Read balances", Label: pageBalances},
-	{Name: ScopeLimitsWrite, Description: "Set the overdraft limit of a balance", Label: pageBalances, Marks: []string{MarkStepUp}, RenamedFrom: []auth.Permission{"kura:balances:write"}},
+	{Name: ScopeLimitsWrite, Description: "Set the overdraft limit of a balance", Label: pageBalances, Marks: []string{MarkStepUp}},
 	{Name: ScopeStatementsRead, Description: "Read account statements and the daily closes of a ledger", Label: pageStatements},
 	{Name: ScopeTransactionsRead, Description: "Read transactions and scheduled transactions", Label: pageTransactions},
 	{Name: ScopeTransactionsWrite, Description: "Post transactions and schedule or cancel scheduled transactions", Label: pageTransactions, Marks: []string{MarkMoney}},
