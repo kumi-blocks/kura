@@ -48,7 +48,6 @@ type Result struct {
 type Maintainer struct {
 	logger *slog.Logger
 	opts   Options
-	config *pgx.ConnConfig
 }
 
 func New(logger *slog.Logger, opts Options) (*Maintainer, error) {
@@ -61,17 +60,20 @@ func New(logger *slog.Logger, opts Options) (*Maintainer, error) {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	config, err := postgres.ParseConfig(opts.DatabaseURL)
-	if err != nil {
+	if _, err := postgres.ParseConfig(opts.DatabaseURL); err != nil {
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
-	return &Maintainer{logger: logger, opts: opts, config: config}, nil
+	return &Maintainer{logger: logger, opts: opts}, nil
 }
 
 // Ensure creates the monthly partitions missing from the current month up to the horizon in the product's schemas.
 // A table that fails does not stop the others; the errors come back joined.
 func (m *Maintainer) Ensure(ctx context.Context) ([]Result, error) {
-	conn, err := pgx.ConnectConfig(ctx, m.config.Copy())
+	config, err := postgres.ParseConfig(m.opts.DatabaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("parse database url: %w", err)
+	}
+	conn, err := pgx.ConnectConfig(ctx, config)
 	if err != nil {
 		return nil, fmt.Errorf("connect database: %w", err)
 	}

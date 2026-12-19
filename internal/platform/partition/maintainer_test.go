@@ -4,6 +4,9 @@ import (
 	"context"
 	"log/slog"
 	"maps"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -74,4 +77,23 @@ func readGauges(t *testing.T, reader *sdkmetric.ManualReader) map[string]int64 {
 		}
 	}
 	return gauges
+}
+
+func TestEnsureReadsThePasswordFileOnEveryRun(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "kura_owner")
+	if err := os.WriteFile(file, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KUMI_DB_PASSWORD_DIR", dir)
+	m, err := New(slog.New(slog.DiscardHandler), Options{DatabaseURL: "postgres://kura_owner@127.0.0.1:1/kura?connect_timeout=1", Schema: "kura"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = m.Ensure(context.Background()); err == nil || !strings.Contains(err.Error(), "parse database url") {
+		t.Fatalf("want the run to read the password file again, got %v", err)
+	}
 }
