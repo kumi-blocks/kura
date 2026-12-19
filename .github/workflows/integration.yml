@@ -17,16 +17,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          path: kura
-          persist-credentials: false
-      - uses: actions/checkout@v7
-        with:
-          repository: kumi-blocks/libs
-          ref: develop
-          path: libs
           persist-credentials: false
       - uses: actions/setup-go@v7
         with:
-          go-version-file: kura/go.mod
-          cache-dependency-path: kura/go.sum
-      - run: make -C kura test-integration test-invariants
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - run: make test-integration test-invariants

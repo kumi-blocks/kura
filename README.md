@@ -412,13 +412,13 @@ Esse roteiro é o mesmo SQL do teste de integração `TestRowsInDefaultBlockThei
 
 ## Build fora do workspace
 
-O `go.mod` aponta as libs para `../libs` com `replace`. Clone o repositório `libs` ao lado do Kura e rode com `GOWORK=off`, como o CI:
+O `go.mod` pede as libs pela versão publicada. Rode com `GOWORK=off`, como o CI:
 
 ```bash
 GOWORK=off make build lint test
 ```
 
-A imagem sai do `Dockerfile`, alvo `service`, pelo workflow `cd` do repositório `tools`, só nos merges na `develop`.
+A imagem `ghcr.io/kumi-blocks/kura` sai do `Dockerfile` pelo workflow `cd` do repositório `tools`: `:develop` e `:<sha>` nos merges na `develop`, `:X.Y.Z` no release pela `main`.
 
 ## Release
 
