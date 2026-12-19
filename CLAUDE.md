@@ -27,7 +27,7 @@
 
 # Gotchas
 
-- `go.mod` replaces every lib with `../libs`. Keep a `libs` checkout next to this repo. CI uses `GOWORK=off`.
+- `go.mod` requires the libs by published version, with no `replace`. Bump them with tools `scripts/release/libs-bump.sh <version>`; try an unreleased libs change from a `go.work` outside the repos. CI uses `GOWORK=off`.
 - `make lint` includes `mk/api.mk` from `../../tools/kumi-apitools` or clones it into `~/.cache/kumi`. The first run needs network.
 - `DATABASE_URL` must not be superuser, `BYPASSRLS` or the table owner. The `holds`, `scheduler` and `closing` workers need `KURA_JOBS_DATABASE_URL`, a different role.
 - Kura never creates Kafka topics. They come from the environment provisioning.

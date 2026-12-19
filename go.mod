@@ -9,16 +9,16 @@ require (
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/kumi-blocks/libs/kumi-auth/go v0.2.0
-	github.com/kumi-blocks/libs/kumi-core/go v0.1.0
-	github.com/kumi-blocks/libs/kumi-events/go v0.1.0
-	github.com/kumi-blocks/libs/kumi-license/go v0.1.0
-	github.com/kumi-blocks/libs/kumi-openapi/go v0.1.0
-	github.com/kumi-blocks/libs/kumi-ratelimit/go v0.1.0
-	github.com/kumi-blocks/libs/kumi-runtime/go v0.2.0
-	github.com/kumi-blocks/libs/kumi-store/go v0.1.0
-	github.com/kumi-blocks/libs/kumi-tenancy/go v0.1.0
-	github.com/kumi-blocks/libs/kumi-testkit/go v0.1.0
+	github.com/kumi-blocks/libs/kumi-auth/go v0.1.0-snapshot.1
+	github.com/kumi-blocks/libs/kumi-core/go v0.1.0-snapshot.1
+	github.com/kumi-blocks/libs/kumi-events/go v0.1.0-snapshot.1
+	github.com/kumi-blocks/libs/kumi-license/go v0.1.0-snapshot.1
+	github.com/kumi-blocks/libs/kumi-openapi/go v0.1.0-snapshot.1
+	github.com/kumi-blocks/libs/kumi-ratelimit/go v0.1.0-snapshot.1
+	github.com/kumi-blocks/libs/kumi-runtime/go v0.1.0-snapshot.1
+	github.com/kumi-blocks/libs/kumi-store/go v0.1.0-snapshot.1
+	github.com/kumi-blocks/libs/kumi-tenancy/go v0.1.0-snapshot.1
+	github.com/kumi-blocks/libs/kumi-testkit/go v0.1.0-snapshot.1
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/testcontainers/testcontainers-go/modules/postgres v0.45.0
 	github.com/twmb/franz-go v1.22.4
@@ -60,7 +60,7 @@ require (
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
 	github.com/klauspost/compress v1.20.5 // indirect
-	github.com/kumi-blocks/libs/kumi-keys/go v0.1.0 // indirect
+	github.com/kumi-blocks/libs/kumi-keys/go v0.1.0-snapshot.1 // indirect
 	github.com/lufia/plan9stats v0.0.0-20260330125221-c963978e514e // indirect
 	github.com/magiconair/properties v1.18.12 // indirect
 	github.com/mfridman/interpolate v0.2.0 // indirect
@@ -113,25 +113,3 @@ require (
 	google.golang.org/grpc v1.86.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )
-
-replace github.com/kumi-blocks/libs/kumi-auth/go => ./../libs/kumi-auth/go
-
-replace github.com/kumi-blocks/libs/kumi-core/go => ./../libs/kumi-core/go
-
-replace github.com/kumi-blocks/libs/kumi-events/go => ./../libs/kumi-events/go
-
-replace github.com/kumi-blocks/libs/kumi-runtime/go => ./../libs/kumi-runtime/go
-
-replace github.com/kumi-blocks/libs/kumi-store/go => ./../libs/kumi-store/go
-
-replace github.com/kumi-blocks/libs/kumi-tenancy/go => ./../libs/kumi-tenancy/go
-
-replace github.com/kumi-blocks/libs/kumi-testkit/go => ./../libs/kumi-testkit/go
-
-replace github.com/kumi-blocks/libs/kumi-openapi/go => ./../libs/kumi-openapi/go
-
-replace github.com/kumi-blocks/libs/kumi-ratelimit/go => ./../libs/kumi-ratelimit/go
-
-replace github.com/kumi-blocks/libs/kumi-license/go => ./../libs/kumi-license/go
-
-replace github.com/kumi-blocks/libs/kumi-keys/go => ./../libs/kumi-keys/go
