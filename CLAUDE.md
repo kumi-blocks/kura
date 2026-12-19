@@ -1,0 +1,39 @@
+# Commands
+
+- Build: `make build` (`bin/core-kura`). `make build-dev` adds `-tags kumi_dev`, the only build that trusts dev license keys.
+- Unit tests: `make test`. One test: `go test ./internal/ledger/... -run TestName -count=1`.
+- Integration: `make test-integration` and `make test-invariants` (Testcontainers, need Docker; `-tags integration`).
+- Lint: `make lint` runs gofmt, `go vet`, golangci-lint, `migrate-lint` (Squawk) and `api-lint` (vacuum plus `api-surfaces`).
+- Contract: `make openapi` rewrites `api/openapi/kura.v1.yaml` from the code. Commit the diff.
+- Run locally: `make run` with `KUMI_DEV_HOST` and `KUMI_LICENSE_DIR` set. It migrates `kura_<user>` and starts API and workers.
+
+# Conventions
+
+- The contract is code-first (huma). Operations live in `internal/*/httpapi/operations.go`, bodies in `internal/apitypes`, `KURA-*` codes in `internal/errcodes`. Never hand edit `api/openapi/kura.v1.yaml`. `TestCommittedSpecIsWhatTheCodeServes` fails when it drifts.
+- Every GET is `x-kumi-surface: query` and every other method is `write`. Envoy routes by method on this rule.
+- A new scope goes in `internal/platform/httpkit/scopes.go`. A route without exactly one declared scope fails `TestScopeBlockDeclaresExactlyTheScopesTheRoutesRequire`.
+- Money scopes (`kura:transactions:write`, `kura:transactions:reverse`, `kura:holds:write`) need a DPoP token and MFA for people (ADR 16).
+- A read that returns holder data is `x-kumi-audit: sensitive`.
+- Transactions are immutable. A reversal is a new transaction with `reversal_of`.
+- Money-moving writes (transactions, reversals, holds, scheduled transactions) require `Idempotency-Key`. Other writes accept it as optional.
+- Commit subjects start with `kura: `.
+
+# Migrations
+
+- goose SQL in `migrations/{holders,catalog,ledger,read}`, embedded in the binary. Read `migrations/README.md` before adding one.
+- Expand and contract only. No `Down`. A `squawk-ignore` needs a `-- reason:` line right above it.
+- Every table with `tenant_id` has `FORCE ROW LEVEL SECURITY` and the `NULLIF(current_setting('kumi.tenant_id', true), '')::uuid` policy.
+- A new index on `transactions`, `entries` or `operations` is a Go migration with `migrate.PartitionedIndex` in `go_migrations.go` (ADR 11).
+
+# Gotchas
+
+- `go.mod` replaces every lib with `../libs`. Keep a `libs` checkout next to this repo. CI uses `GOWORK=off`.
+- `make lint` includes `mk/api.mk` from `../../tools/kumi-apitools` or clones it into `~/.cache/kumi`. The first run needs network.
+- `DATABASE_URL` must not be superuser, `BYPASSRLS` or the table owner. The `holds`, `scheduler` and `closing` workers need `KURA_JOBS_DATABASE_URL`, a different role.
+- Kura never creates Kafka topics. They come from the environment provisioning.
+- The process does not start without a license for `kura`. Use `make build-dev` locally.
+
+# Boundaries
+
+- Kura is the ledger product. It does not sign people in (Kagi), create tenants (Kanri), deliver webhooks (Nagare) or keep the audit trail (Kiroku).
+- Tenants come only from the Kanri registry through `kumi-tenancy` (`TENANCY_FEED`).

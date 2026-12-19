@@ -1,6 +1,6 @@
 # core-kura
 
-Binário do bloco Kura (ledger, fees, titulares). Um binário, vários deployments (ADR-0004); `RUN_MODE=all` com os dois seletores completos serve para dev e BYOC pequeno.
+Binário do Kura, o ledger da Kumi: o produto financeiro que guarda contas, saldos, lançamentos, holds, tarifas e titulares de cada tenant. É um dos produtos vendidos separadamente, sobre a plataforma (Kagi, Kanri, Nagare, Kiroku e Mado). Um binário, vários deployments. `RUN_MODE=all` com os dois seletores completos serve para dev e BYOC pequeno.
 
 | Deployment | `RUN_MODE` | Seletor | O que roda |
 |---|---|---|---|
@@ -15,7 +15,14 @@ Binário do bloco Kura (ledger, fees, titulares). Um binário, vários deploymen
 
 Os padrões são `write` e `relay`. No contrato, todo GET é `x-kumi-surface: query` e todo outro método é `write`; o `make api-lint` (alvo `api-surfaces`) e a leitura do contrato no boot recusam um contrato fora dessa regra. É ela que deixa o Envoy rotear só pelo método: GET em `/kura/` vai para a query-api, o resto para a ledger-api (KUM-67).
 
-`make build`, `make test`, `make test-integration`, `make lint`, `make run`.
+Comandos em [Rodar](#rodar) e [Testar](#testar).
+
+## Objetivo
+
+- Registrar cada movimento de dinheiro em partidas dobradas, com cabeçalho imutável: estornar grava uma transação nova.
+- Dar saldo e histórico consistentes por tenant, com escrita e leitura em superfícies separadas (`write` e `query`).
+- Publicar cada mudança como evento (outbox e Redpanda) para o Nagare entregar ao cliente e o Kiroku registrar na trilha.
+- Não autentica pessoas nem cria tenants: o token vem do Kagi e os tenants vêm do registro do Kanri.
 
 ## Contrato (`api/openapi/kura.v1.yaml`)
 
@@ -80,9 +87,9 @@ O processo não sobe sem licença válida para o produto `kura` (`kumi-license`)
 
 As chaves confiáveis vêm do binário. Enquanto a chave do Kanri não está no `trusted_keys.json` do `kumi-license`, só um binário compilado com `-tags kumi_dev` (`make build-dev`, `make run`) sobe, confiando também nas chaves de `LICENSE_DEV_TRUSTED_KEYS_FILE`. Para rodar local, aponte `KUMI_LICENSE_DIR` para a pasta com `license.jwt` e `trusted_keys.json`.
 
-Local: o compose sobe o `dev-issuer` (só dev, chave pública por construção) e `make token` na raiz emite um token. Com `make run`, o Kura valida tokens do `dev-issuer` do ambiente de dev.
+Com `make run`, o perfil `local` confia no JWKS do `dev-issuer` em `${KUMI_DEV_HOST}:8085` (`config/local.env`). O `dev-issuer` fica no repositório `tools` e emite tokens com `dev-issuer mint --tid <tenant> --scope "<escopos>"`.
 
-## Perfis e `make run`
+## Rodar
 
 O perfil vem de `KUMI_ENV` (`kumi-runtime`): `config/<perfil>.env` preenche o que o ambiente ainda não define, e variável de ambiente sempre vence.
 
@@ -90,10 +97,11 @@ O perfil vem de `KUMI_ENV` (`kumi-runtime`): `config/<perfil>.env` preenche o qu
 |---|---|---|
 | `local` | na sua máquina, com a infra do ambiente de dev (nenhum container local) | [`config/local.env`](config/local.env) |
 | `dev` | no cluster k3s de dev; o chart define `KUMI_ENV=dev` e sobrescreve o que precisar | [`config/dev.env`](config/dev.env) |
-| (vazio) | testes e compose: só variáveis de ambiente | - |
+| (vazio) | testes: só variáveis de ambiente | - |
 
 ```bash
 export KUMI_DEV_HOST=<host do ambiente de dev>
+export KUMI_LICENSE_DIR=<pasta com license.jwt e trusted_keys.json>
 ```
 
 ```bash
@@ -108,13 +116,13 @@ make run
 - **Tenants:** `TENANCY_FEED=file` com o `config/tenants.json` do repositório (os dois tenants de dev, `…000a` e `…000b`, ativos e com o `kura`). O caminho é relativo, como o do perfil: rode da raiz do Kura, como o `make run` faz.
 - `make migrate` e `make migrate-status` também usam `KUMI_ENV=local` por padrão; `KUMI_ENV= make migrate` volta a usar só o ambiente.
 
-## Execução
+## Configuração
 
 | Variável | Uso |
 |---|---|
 | `AUTH_JWKS_URL` | JWKS só com as chaves do access token: `/.well-known/access-token-jwks` do Kagi (ADR `06`); obrigatória nas superfícies de API |
 | `AUTH_ISSUER` | valor exato do claim `iss` |
-| `AUTH_AUDIENCE` | valor que o claim `aud` precisa conter (no compose, `kura`) |
+| `AUTH_AUDIENCE` | valor que o claim `aud` precisa conter (`kura`) |
 | `AUTH_LEEWAY` | folga de relógio para `exp`/`nbf`, padrão `30s`, máximo `5m` |
 | `AUTH_DPOP_ORIGINS` | origens públicas que o `htu` da prova DPoP pode ter, separadas por vírgula (a borda no SaaS, o gateway do cliente no BYOC). Vazia, vale o `Host` da requisição, o que só serve quando o cliente chama o Kura direto |
 | `AUTH_DPOP_WINDOW` | idade máxima da prova DPoP, padrão `60s`, máximo `5m` |
@@ -133,6 +141,20 @@ make run
 
 O worker roda um relay de outbox por tenant (`kumi-events`). Os tópicos precisam existir: o Kura não cria tópico. A imagem não tem shell: o healthcheck é `/core-kura healthcheck`, que consulta o `/readyz`.
 
+## Testar
+
+| Comando | O que roda |
+|---|---|
+| `make test` | testes de unidade com `-race` e cobertura, sem Docker |
+| `make test-integration` | `tests/integration` com Testcontainers (Postgres e Redpanda). Precisa do Docker |
+| `make test-invariants` | `tests/invariants`: as invariantes do ledger sob concorrência e em sequências aleatórias. Precisa do Docker |
+| `make lint` | `gofmt`, `go vet`, `golangci-lint`, Squawk nas migrações (`migrate-lint`) e o lint do contrato (`api-lint`) |
+| `make openapi` | regrava `api/openapi/kura.v1.yaml` a partir do código |
+
+Os alvos com Docker leem `DOCKER_HOST` do contexto atual do `docker`. O `api-lint` vem do `mk/api.mk` do `kumi-apitools` (repositório `tools`): o Makefile usa `../../tools/kumi-apitools` quando existe, senão clona a versão fixada em `~/.cache/kumi`.
+
+No GitHub, o `ci.yml` roda `make build lint test` em todo PR e merge na `develop`. O `integration.yml` roda `make test-integration test-invariants` só por `workflow_dispatch`. O `openapi.yml` confere o contrato nos PRs de release para a `main`.
+
 ## Tópicos
 
 | Tópico | Eventos |
@@ -146,9 +168,9 @@ O worker roda um relay de outbox por tenant (`kumi-events`). Os tópicos precisa
 | `kura.holder.v1` | titulares: `kura.holder.created.v1`, `kura.holder.updated.v1` |
 | `kura.daily_close.v1` | fechamento diário: `kura.daily_close.balances.v1` (partes de até 500 saldos) e depois `kura.daily_close.completed.v1` ([Fechamento diário](#fechamento-diário)) |
 
-No compose, o one-shot `core-kura-topics` cria esses tópicos com `rpk topic create --if-not-exists` (3 partições, 1 réplica, `cleanup.policy=delete`, retenção de 7 dias) antes da API e do worker subirem ([`deploy/compose/config/kura-topics.sh`](../../deploy/compose/config/kura-topics.sh)). O projetor consome todos os tópicos acima no grupo `core-kura-projector`. O consumer do `kumi-events` reenvia para `core-kura-projector.retry` o evento que falhou e manda para `core-kura-projector.dlq` o que não consegue aplicar (ADR 15); esses dois tópicos são do grupo, não de cada tópico de origem.
+No ambiente de dev, o provisionamento do `kumi-gitops` (`environments/dev/kumi-provision.yaml`) cria esses tópicos com 3 partições, `cleanup.policy=delete` e retenção de 7 dias. O projetor consome todos os tópicos acima no grupo `core-kura-projector`. O consumer do `kumi-events` reenvia para `core-kura-projector.retry` o evento que falhou e manda para `core-kura-projector.dlq` o que não consegue aplicar (ADR 15); esses dois tópicos são do grupo, não de cada tópico de origem.
 
-**Em produção os tópicos são criados fora do Kura**, com partições, réplicas e retenção por ambiente. O script do compose é só para dev.
+**Os tópicos são criados fora do Kura**, com partições, réplicas e retenção por ambiente.
 
 ## Holds
 
@@ -163,7 +185,7 @@ No compose, o one-shot `core-kura-topics` cria esses tópicos com `rpk topic cre
 
 ## Expiração de holds
 
-O worker `KURA_WORKERS=holds` (ADR-0018) roda um loop por tenant do registro, em qualquer status (tenant novo entra sem reiniciar, a cada `KURA_TENANT_SCAN_INTERVAL`). A cada `KURA_HOLD_EXPIRY_INTERVAL`, o loop pega um hold `pending` com `expires_at <= agora` por vez, com `FOR UPDATE SKIP LOCKED`, e o cancela pelo mesmo caminho do `POST /kura/v1/holds/{hold_id}/cancel`, numa transação própria, até não sobrar nenhum ou chegar a `KURA_HOLD_EXPIRY_BATCH`.
+O worker `KURA_WORKERS=holds` roda um loop por tenant do registro, em qualquer status (tenant novo entra sem reiniciar, a cada `KURA_TENANT_SCAN_INTERVAL`). A cada `KURA_HOLD_EXPIRY_INTERVAL`, o loop pega um hold `pending` com `expires_at <= agora` por vez, com `FOR UPDATE SKIP LOCKED`, e o cancela pelo mesmo caminho do `POST /kura/v1/holds/{hold_id}/cancel`, numa transação própria, até não sobrar nenhum ou chegar a `KURA_HOLD_EXPIRY_BATCH`.
 
 - Commit ou cancel em andamento travam o hold antes; o worker pula esse hold e quem chegou primeiro liquida. O saldo só muda na transação que viu o hold `pending` com a linha travada, então volta uma vez só.
 - Tudo está no banco: se o processo morre no meio, a transação volta atrás e a próxima volta (deste ou de outro processo) pega o hold. Duas réplicas não colidem.
@@ -174,7 +196,7 @@ O worker `KURA_WORKERS=holds` (ADR-0018) roda um loop por tenant do registro, em
 | `KURA_HOLD_EXPIRY_INTERVAL` | intervalo entre rodadas de cada tenant, padrão `5s` |
 | `KURA_HOLD_EXPIRY_BATCH` | máximo de holds por tenant por rodada, padrão 500 |
 
-Métricas (OTLP), por `tenant_id`: `kura_holds_expired_total`, `kura_hold_expiry_overdue_seconds` (há quanto tempo venceu o hold mais antigo ainda `pending`; 0 sem nenhum) e `kura_hold_expiry_last_success_timestamp_seconds`. Alertas em `deploy/observability/prometheus/rules/kura-holds.yaml`:
+Métricas (OTLP), por `tenant_id`: `kura_holds_expired_total`, `kura_hold_expiry_overdue_seconds` (há quanto tempo venceu o hold mais antigo ainda `pending`; 0 sem nenhum) e `kura_hold_expiry_last_success_timestamp_seconds`. Alertas sugeridos (as regras ainda não estão versionadas):
 
 - `KuraHoldExpiryOverdue` (atraso acima de 60s por 5m): veja no log do `core-kura-holds-worker` o `expire hold failed` com o `hold_id`. Erro de conta ou saldo do hold é bug: abra card com o `hold_id`. Banco fora do ar some sozinho quando ele volta.
 - `KuraHoldExpiryStale` (nenhuma rodada sem erro em 10 minutos, ou métrica ausente): o worker parou, não sobe ou não alcança o banco. Confira o pod e o `DATABASE_URL`.
@@ -188,7 +210,7 @@ Métricas (OTLP), por `tenant_id`: `kura_holds_expired_total`, `kura_hold_expiry
 - `GET /kura/v1/scheduled-transactions` (filtros `ledger_id`, `status`, `external_id`; mais novo primeiro, com cursor) e `GET /kura/v1/scheduled-transactions/{scheduled_transaction_id}` (com `min_version`) são da superfície query.
 - A transação lançada traz `scheduled_transaction_id` e é publicada como qualquer lançamento (`kura.transaction.created.v1`).
 
-O worker `KURA_WORKERS=scheduler` segue o desenho da [Expiração de holds](#expiração-de-holds) (ADR-0026): um loop por tenant que, a cada `KURA_SCHEDULER_INTERVAL`, pega um agendamento `scheduled` com `execute_at <= agora` por vez, com `FOR UPDATE SKIP LOCKED`, e o lança pelo mesmo núcleo do `POST /kura/v1/transactions`, numa transação própria, até não sobrar nenhum ou chegar a `KURA_SCHEDULER_BATCH`.
+O worker `KURA_WORKERS=scheduler` segue o desenho da [Expiração de holds](#expiração-de-holds): um loop por tenant que, a cada `KURA_SCHEDULER_INTERVAL`, pega um agendamento `scheduled` com `execute_at <= agora` por vez, com `FOR UPDATE SKIP LOCKED`, e o lança pelo mesmo núcleo do `POST /kura/v1/transactions`, numa transação própria, até não sobrar nenhum ou chegar a `KURA_SCHEDULER_BATCH`.
 
 - Cancel em andamento trava o agendamento antes; o worker pula e quem chegou primeiro decide. Duas réplicas não lançam o mesmo agendamento duas vezes.
 - Erro de negócio no lançamento (saldo insuficiente, conta bloqueada, rota desativada, `external_id` já usado...) marca o agendamento `failed` com `failure.code` e `failure.detail`, sem mexer em saldo. Não há nova tentativa: agende de novo.
@@ -199,7 +221,7 @@ O worker `KURA_WORKERS=scheduler` segue o desenho da [Expiração de holds](#exp
 | `KURA_SCHEDULER_INTERVAL` | intervalo entre rodadas de cada tenant, padrão `5s` |
 | `KURA_SCHEDULER_BATCH` | máximo de agendamentos por tenant por rodada, padrão 500 |
 
-Métricas (OTLP), por `tenant_id`: `kura_scheduled_transactions_total{outcome}` (`posted` ou `failed`), `kura_scheduled_overdue_seconds` (há quanto tempo venceu o agendamento mais antigo ainda `scheduled`; 0 sem nenhum) e `kura_scheduler_last_success_timestamp_seconds`. Alertas em `deploy/observability/prometheus/rules/kura-scheduler.yaml`:
+Métricas (OTLP), por `tenant_id`: `kura_scheduled_transactions_total{outcome}` (`posted` ou `failed`), `kura_scheduled_overdue_seconds` (há quanto tempo venceu o agendamento mais antigo ainda `scheduled`; 0 sem nenhum) e `kura_scheduler_last_success_timestamp_seconds`. Alertas sugeridos (as regras ainda não estão versionadas):
 
 - `KuraScheduledOverdue` (atraso acima de 60s por 5m): veja no log do `core-kura-scheduler-worker` o `post scheduled transaction failed` com o `scheduled_transaction_id`. Banco fora do ar some sozinho quando ele volta; outro erro é bug: abra card com o id.
 - `KuraSchedulerStale` (nenhuma rodada sem erro em 10 minutos, ou métrica ausente): o worker parou, não sobe ou não alcança o banco. Confira o pod e o `DATABASE_URL`.
@@ -207,7 +229,7 @@ Métricas (OTLP), por `tenant_id`: `kura_scheduled_transactions_total{outcome}` 
 
 Cada ledger tem um fuso IANA (`timezone` no `POST /kura/v1/ledgers`, padrão `UTC`, imutável; migração `catalog/00009`). Nome fora da base IANA, ou `Local`, é `KUMI-0001` no campo `timezone`. O binário embute a base (`time/tzdata`), então não depende do sistema da imagem. Ledger anterior à coluna fica em `UTC`, e o lado de leitura responde `UTC` para o evento antigo sem o campo.
 
-O worker `KURA_WORKERS=closing` (ADR-0026) roda um loop por tenant, como o `holds`. A cada `KURA_CLOSING_INTERVAL`, fecha de cada ledger o próximo dia ainda aberto cujo fim, no fuso do ledger, passou há pelo menos `KURA_CLOSING_DELAY`. O primeiro dia é o da criação do ledger; dias sem movimento fecham também, `balanced` e vazios. Atrasado, o worker alcança um dia por vez, do mais antigo, até chegar no presente. O dia tem 23 ou 25 horas na troca de horário.
+O worker `KURA_WORKERS=closing` roda um loop por tenant, como o `holds`. A cada `KURA_CLOSING_INTERVAL`, fecha de cada ledger o próximo dia ainda aberto cujo fim, no fuso do ledger, passou há pelo menos `KURA_CLOSING_DELAY`. O primeiro dia é o da criação do ledger; dias sem movimento fecham também, `balanced` e vazios. Atrasado, o worker alcança um dia por vez, do mais antigo, até chegar no presente. O dia tem 23 ou 25 horas na troca de horário.
 
 - Um dia por transação (`REPEATABLE READ`, `statement_timeout` de `KURA_CLOSING_TIMEOUT`), com `pg_try_advisory_xact_lock` por tenant e ledger: duas réplicas não fecham o mesmo ledger juntas; quem perde pula para a próxima volta. A chave `(tenant, ledger, dia)` de `daily_closes` nunca é recalculada: dia fechado fica fechado.
 - O fechamento lê a verdade (`transactions`, `entries`, `operations` do intervalo do dia) e confere: `zero_sum` (débitos iguais a créditos por asset, `noted` à parte), `entries_match_operations` (o que as entries movem bate com o delta das operations de cada saldo), `version_chain` (versões contíguas, cada `before` igual ao `after` anterior) e `opening_matches_previous_close` (abertura igual ao fechamento anterior do saldo). Qualquer divergência deixa o dia `unbalanced` e grava cada uma em `daily_close_discrepancies`. O dia fecha mesmo assim: a divergência é o relatório, não um erro.
@@ -220,7 +242,7 @@ O worker `KURA_WORKERS=closing` (ADR-0026) roda um loop por tenant, como o `hold
 | `KURA_CLOSING_DELAY` | espera depois do fim do dia antes de fechar, padrão `5m`, para o lançamento em voo terminar |
 | `KURA_CLOSING_TIMEOUT` | `statement_timeout` de cada dia, padrão `5m` |
 
-Métricas (OTLP), por `tenant_id`: `kura_daily_close_lag_seconds` (há quanto tempo o ledger mais atrasado deveria ter fechado o próximo dia; 0 em dia), `kura_daily_close_unbalanced_total` e `kura_closing_last_success_timestamp_seconds`. Alertas em `deploy/observability/prometheus/rules/kura-closing.yaml`:
+Métricas (OTLP), por `tenant_id`: `kura_daily_close_lag_seconds` (há quanto tempo o ledger mais atrasado deveria ter fechado o próximo dia; 0 em dia), `kura_daily_close_unbalanced_total` e `kura_closing_last_success_timestamp_seconds`. Alertas sugeridos (as regras ainda não estão versionadas):
 
 - `KuraDailyCloseLate` (atraso acima de 1h por 5m): veja no log do `core-kura-closing-worker` o `daily close failed` com `ledger_id`. Timeout num dia muito grande: suba `KURA_CLOSING_TIMEOUT`. Banco fora do ar some sozinho quando ele volta.
 - `KuraDailyCloseUnbalanced` (algum dia fechou `unbalanced`): a verdade diverge. Leia `GET .../closes/{day}` ou `daily_close_discrepancies` do dia, e abra incidente com o ledger, o dia e as divergências. Não corrija o dia: ele não é recalculado.
@@ -228,7 +250,7 @@ Métricas (OTLP), por `tenant_id`: `kura_daily_close_lag_seconds` (há quanto te
 
 ## Tarifas (KUM-25)
 
-Cada rota pode ter um pacote de tarifas por tenant (`PUT /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees`), versionado como a rota: cada `PUT` publica uma versão nova, `DELETE` publica uma versão `inactive`, e `GET .../fees/versions/{fee_version}` lê uma versão antiga. O módulo é `internal/fees` (layout por módulo do ADR-0004); o ledger fala com ele só por `feesapi.Schedule`. As tabelas `fee_packages` e `fee_usage` ficam no schema do catálogo e são do módulo de tarifas.
+Cada rota pode ter um pacote de tarifas por tenant (`PUT /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees`), versionado como a rota: cada `PUT` publica uma versão nova, `DELETE` publica uma versão `inactive`, e `GET .../fees/versions/{fee_version}` lê uma versão antiga. O módulo é `internal/fees`. O ledger fala com ele só por `feesapi.Schedule`. As tabelas `fee_packages` e `fee_usage` ficam no schema do catálogo e são do módulo de tarifas.
 
 - Um lançamento ou commit de hold por rota recebe as pernas de tarifa (`kind = fee`) depois das pernas da rota, na mesma transação. O piso de saldo é checado uma vez no fim: se não houver saldo para principal + tarifa, nada é lançado (`KURA-0001`).
 - Cálculo, só com inteiros: a faixa é a última com `from_amount <= amount`; tarifa = `fixed` + `amount * basis_points / 10000` arredondado meio para cima (resto `>= 5000` sobe 1); depois `minimum`/`maximum` (0 = sem limite). Tarifa 0 não gera perna; estouro de int64 é `KURA-0013`.
@@ -239,7 +261,7 @@ Cada rota pode ter um pacote de tarifas por tenant (`PUT /kura/v1/ledgers/{ledge
 
 ## Estorno, grupos e lançamento noted
 
-`POST /kura/v1/transactions/{transaction_id}/reversal` (exige `Idempotency-Key`) grava uma transação nova, `type = reversal`, com `reversal_of` apontando para a original. A original não muda no banco (cabeçalho imutável, ADR-0005).
+`POST /kura/v1/transactions/{transaction_id}/reversal` (exige `Idempotency-Key`) grava uma transação nova, `type = reversal`, com `reversal_of` apontando para a original. A original não muda no banco (cabeçalho imutável).
 
 - Sem `legs`, estorna tudo o que ainda resta da original. Com `legs` (pernas da original, com a direção original), estorna só esses valores: estorno parcial. As pernas precisam continuar somando zero por asset (`KURA-0004`) e cada uma precisa existir na original (`KUMI-0001`).
 - Limite: o que já foi estornado de cada (conta, asset, balance_key, direção) nunca passa do valor da original (`KURA-0018`). Com tudo estornado, um novo estorno é `KURA-0006`. Só `posting` e `hold_commit` são estornáveis; estornar um estorno ou um `noted` é `KURA-0007`.
@@ -253,7 +275,7 @@ Cada rota pode ter um pacote de tarifas por tenant (`PUT /kura/v1/ledgers/{ledge
 
 ## Banco
 
-Modelo no ADR-0005; migrações no ADR-0008. As migrações ficam em [`migrations/`](migrations/README.md), embutidas no binário, e rodam com `core-kura migrate up` (`make migrate`). `core-kura migrate status` (`make migrate-status`) mostra o estado por schema. A API não migra ao subir: no compose isso é o one-shot `core-kura-migrate`, com a mesma imagem. O `migrate up` roda uma vez, nos schemas do produto (`DATABASE_SCHEMA`), e não depende de nenhum tenant: tenant novo não exige nada no banco (ADR 21). Execuções simultâneas no mesmo banco se revezam por um advisory lock do goose.
+As migrações ficam em [`migrations/`](migrations/README.md), embutidas no binário, e rodam com `core-kura migrate up` (`make migrate`). `core-kura migrate status` (`make migrate-status`) mostra o estado por schema. A API não migra ao subir: no cluster, um Job roda `core-kura migrate up` com a mesma imagem. O `migrate up` roda uma vez, nos schemas do produto (`DATABASE_SCHEMA`), e não depende de nenhum tenant: tenant novo não exige nada no banco (ADR 21). Execuções simultâneas no mesmo banco se revezam por um advisory lock do goose.
 
 | Variável | Uso |
 |---|---|
@@ -323,21 +345,17 @@ Módulo `internal/projection`. O projetor consome com o consumer do `kumi-events
 core-kura reproject --tenant <tenant_id>
 ```
 
-Apaga as linhas do tenant no `<base>_read` (inbox incluída) e relê os tópicos do começo até o fim que tinham ao iniciar. Pode rodar com o projetor ligado: a limpeza trava as tabelas até terminar, e os dois gravam na mesma inbox, então cada evento é aplicado uma vez. No compose:
-
-```bash
-docker compose -f deploy/compose/compose.yaml run --rm core-kura-projector-worker reproject --tenant 01990000-0000-7000-8000-00000000000a
-```
+Apaga as linhas do tenant no `<base>_read` (inbox incluída) e relê os tópicos do começo até o fim que tinham ao iniciar. Pode rodar com o projetor ligado: a limpeza trava as tabelas até terminar, e os dois gravam na mesma inbox, então cada evento é aplicado uma vez.
 
 **Limite:** os tópicos têm retenção de 7 dias. O comando recusa rodar se algum tópico já perdeu o começo (offset inicial maior que zero), porque reconstruir a partir dele perderia histórico sem aviso. Reprojetar além da retenção pede um snapshot da verdade (`operations` e `transactions`) ou tópicos sem retenção; fica para um card próprio.
 
 ## Partições mensais
 
-`transactions`, `entries` e `operations` do `<base>_ledger` são particionadas por mês em UTC, com uma partição `DEFAULT` (ADR-0005). A migração inicial cria até 2027-12. Daí em diante, quem cria é o `core-kura partitions ensure`, que roda no worker `KURA_WORKERS=partitions` ao subir e depois a cada `KURA_PARTITION_INTERVAL`.
+`transactions`, `entries` e `operations` do `<base>_ledger` são particionadas por mês em UTC, com uma partição `DEFAULT`. A migração inicial cria até 2027-12. Daí em diante, quem cria é o `core-kura partitions ensure`, que roda no worker `KURA_WORKERS=partitions` ao subir e depois a cada `KURA_PARTITION_INTERVAL`.
 
 - Nos schemas do produto (`DATABASE_SCHEMA`, os mesmos do `migrate`), sem lista de tenants, cria os meses que faltam do mês atual até `KURA_PARTITION_HORIZON_MONTHS` à frente. Toda partição nova recebe RLS ligado e forçado, a política `<partição>_tenant` copiada da tabela-mãe e os mesmos `GRANT`. Rodar de novo não cria nada.
 - Cada partição é criada na sua própria transação, com `lock_timeout` de 5s e um advisory lock por tabela-mãe, então dois processos ao mesmo tempo não colidem.
-- Criar tabela pede um role dono das tabelas, e o `kura_app` não tem DDL (ADR-0008). Por isso o worker usa `KURA_PARTITIONS_DATABASE_URL` e roda num deployment próprio, não no `outbox-worker`.
+- Criar tabela pede um role dono das tabelas, e o `kura_app` não tem DDL. Por isso o worker usa `KURA_PARTITIONS_DATABASE_URL` e roda num deployment próprio, não no `outbox-worker`.
 
 | Variável | Uso |
 |---|---|
@@ -347,14 +365,12 @@ docker compose -f deploy/compose/compose.yaml run --rm core-kura-projector-worke
 
 Na mão, com `DATABASE_URL` apontando para o role do `migrate`: `core-kura partitions ensure`. O comando imprime, por tabela, o horizonte, as linhas na `DEFAULT`, as partições criadas e as bloqueadas.
 
-| Métrica (OTLP) | Alerta ([`deploy/observability/prometheus/rules`](../../deploy/observability/prometheus/rules/kura-partitions.yaml)) |
+| Métrica (OTLP) | Alerta sugerido |
 |---|---|
 | `kura_partition_horizon_months{schema,table}`: meses depois do atual cobertos sem buraco; `-1` quando o mês atual não tem partição | `KuraPartitionHorizonShort`: menor que 3 por 1h |
 | a mesma, ausente | `KuraPartitionMetricsAbsent`: 30 minutos sem a série, ou seja, worker parado ou sem exportar |
 | `kura_partition_last_success_timestamp_seconds`: última execução sem erro | `KuraPartitionMaintenanceStale`: mais de 2 dias (2 × o intervalo padrão) sem sucesso |
 | `kura_partition_default_rows{schema,table}`: linhas na `DEFAULT`, de todos os tenants, pela contagem do `ANALYZE` que o worker roda nela | `KuraPartitionDefaultHasRows` (critical): maior que 0 por 10 minutos |
-
-Os testes dos alertas ficam em `deploy/observability/prometheus/tests` e rodam com `make test-alerts` na raiz (promtool via docker).
 
 ### Runbook: linhas na `DEFAULT`
 
@@ -396,38 +412,39 @@ Esse roteiro é o mesmo SQL do teste de integração `TestRowsInDefaultBlockThei
 
 ## Build fora do workspace
 
-O repositório compila e testa sozinho, sem o `go.work` e sem a raiz do workspace.
+O `go.mod` aponta as libs para `../libs` com `replace`. Clone o repositório `libs` ao lado do Kura e rode com `GOWORK=off`, como o CI:
 
 ```bash
-gh auth setup-git
+GOWORK=off make build lint test
 ```
 
-```bash
-export GOPRIVATE='github.com/kumi-blocks/*'
-```
-
-```bash
-make lint test
-```
-
-A imagem busca os módulos privados com um token passado como secret do BuildKit:
-
-```bash
-GITHUB_TOKEN=$(gh auth token) docker build --secret id=github_token,env=GITHUB_TOKEN --target service -t kumi/core-kura:dev .
-```
+A imagem sai do `Dockerfile`, alvo `service`, pelo workflow `cd` do repositório `tools`, só nos merges na `develop`.
 
 ## Release
 
-Abra um PR da `develop` para a `main` com o título `Release X.Y.Z` (ADR-0028, "Release" no README do `kumi-tools`).
+Abra um PR da `develop` para a `main` com o título `Release X.Y.Z` (seção "Release" do README do repositório `tools`).
 
 O job `release / version` confere a versão contra o contrato:
 - `make api-breaking` contra a última tag `v*`: uma quebra exige major, ou minor enquanto a versão for 0.x;
 - mudança em `api/` exige pelo menos minor;
-- nenhum `go.mod` pode usar pseudo-versão de lib da `kumi-labs`.
+- nenhum `go.mod` pode usar pseudo-versão de lib da `kumi-blocks`.
 
 No merge, sem passo manual, a esteira:
 - cria a tag `vX.Y.Z` e a release do GitHub;
 - marca a imagem `ghcr.io/kumi-blocks/kura` da `develop` com `X.Y.Z`;
-- grava a versão em `environments/release/core-kura/image.yaml` no `kumi-gitops`;
+- grava a versão no `kumi-gitops`;
 - abre no `kumi-api-docs` o PR do contrato do bloco `kura`.
 
+## ADRs
+
+- [04: planos, cotas, rate limit, medição de uso e licença](https://github.com/kumi-blocks/architecture/blob/develop/adr/04-planos-cotas-licenca.md)
+- [07: isolamento dos dados por tenant](https://github.com/kumi-blocks/architecture/blob/develop/adr/07-dados-isolamento-por-tenant.md)
+- [08: eventos internos e streaming de eventos para o cliente](https://github.com/kumi-blocks/architecture/blob/develop/adr/08-eventos-e-streaming.md)
+- [10: documentação de API](https://github.com/kumi-blocks/architecture/blob/develop/adr/10-documentacao-de-api.md)
+- [11: índices nas tabelas particionadas do Kura](https://github.com/kumi-blocks/architecture/blob/develop/adr/11-indices-em-tabelas-particionadas-do-kura.md)
+- [13: Kanri e o registro de tenants nos produtos](https://github.com/kumi-blocks/architecture/blob/develop/adr/13-kanri-e-registro-de-tenants.md)
+- [16: rotação, audiência por recurso, DPoP e MFA nos escopos de dinheiro](https://github.com/kumi-blocks/architecture/blob/develop/adr/16-seguranca-do-token-rotacao-audiencia-dpop-mfa.md)
+- [20: Kura, API gerada do código, com rate limit e licença](https://github.com/kumi-blocks/architecture/blob/develop/adr/20-kura-api-gerada-rate-limit-licenca.md)
+- [21: fim do Hashira, tenants pelo Kanri e RLS nos produtos](https://github.com/kumi-blocks/architecture/blob/develop/adr/21-fim-do-hashira-tenants-pelo-kanri-e-rls-nos-produtos.md)
+- [23: Kiroku, a trilha de auditoria do cliente](https://github.com/kumi-blocks/architecture/blob/develop/adr/23-kiroku-trilha-de-auditoria-do-cliente.md)
+- [32: escopos, profiles e áreas do console](https://github.com/kumi-blocks/architecture/blob/develop/adr/32-escopos-perfis-e-areas-do-console.md)
