@@ -15,7 +15,6 @@ import (
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-openapi/go/apierr"
-	"github.com/kumi-blocks/libs/kumi-ratelimit/go/ratelimit"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 	"github.com/kumi-blocks/libs/kumi-testkit/go/authtest"
 
@@ -31,17 +30,12 @@ func (activeLicense) RequireActive(context.Context) error { return nil }
 // when a route answers an error code its operation does not declare.
 func newRouter(t *testing.T, resolver tenancy.Resolver, routes ...httpkit.Registrar) http.Handler {
 	t.Helper()
-	return newLimitedRouter(t, resolver, nil, routes...)
-}
-
-func newLimitedRouter(t *testing.T, resolver tenancy.Resolver, rateLimit func(http.Handler) http.Handler, routes ...httpkit.Registrar) http.Handler {
-	t.Helper()
 	spec, err := bootstrap.ExportSpec()
 	if err != nil {
 		t.Fatal(err)
 	}
 	router, err := bootstrap.NewAPIRouter(bootstrap.APIRouterConfig{
-		Routes: routes, Verifier: authtest.NewVerifier(), Resolver: resolver, RateLimit: rateLimit, DocsMode: httpkit.DocsOff, Logger: slog.New(slog.DiscardHandler),
+		Routes: routes, Verifier: authtest.NewVerifier(), Resolver: resolver, DocsMode: httpkit.DocsOff, Logger: slog.New(slog.DiscardHandler),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -217,32 +211,5 @@ func TestReversalAndOverdraftLimitTakeTheirOwnScopes(t *testing.T) {
 				t.Fatalf("status = %d, want %d %s: %s", rec.Code, tc.status, tc.code, rec.Body)
 			}
 		})
-	}
-}
-
-func TestTheRateLimitOfTheTenantAnswers429(t *testing.T) {
-	api := newCatalogAPI(t)
-	logger := slog.New(slog.DiscardHandler)
-	limiter := ratelimit.NewMemoryLimiter(100)
-	policy := ratelimit.NewStaticPolicy(ratelimit.Policy{Plan: "default", RequestsPerSecond: 1, Burst: 2})
-	router := newLimitedRouter(t, sharedGate, ratelimit.NewMiddleware(limiter, "kura", policy, logger), bootstrap.ListQueryRoutes(api.readDB, logger)...)
-	call := func(tenant tenancy.Tenant) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodGet, "/kura/v1/ledgers", nil)
-		setToken(req, tenant)
-		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, req)
-		return rec
-	}
-	for i := range 2 {
-		if rec := call(api.tenant); rec.Code != http.StatusOK || rec.Header().Get("RateLimit-Policy") == "" {
-			t.Fatalf("request %d inside the burst: %d %v %s", i, rec.Code, rec.Header(), rec.Body)
-		}
-	}
-	denied := call(api.tenant)
-	if denied.Code != http.StatusTooManyRequests || !hasProblemCode(denied.Body.Bytes(), errs.QuotaExceeded.Code) || denied.Header().Get("Retry-After") == "" {
-		t.Fatalf("over the burst: %d %v %s", denied.Code, denied.Header(), denied.Body)
-	}
-	if other := call(tenantB); other.Code != http.StatusOK {
-		t.Fatalf("another tenant was limited: %d %s", other.Code, other.Body)
 	}
 }

@@ -52,14 +52,9 @@ func TestMigrateCreatesTheProductSchemasOnce(t *testing.T) {
 	if got := listTableSchemas(t, conn); !slices.Equal(got, want) {
 		t.Errorf("want tables only in %v, got %v", want, got)
 	}
-}
-
-func TestEachSchemaKeepsItsOwnVersionTable(t *testing.T) {
-	conn := connect(t, shared.adminURL)
-	got := queryStrings(t, conn, `SELECT schemaname::text FROM pg_tables WHERE tablename = $1 ORDER BY 1`, migrate.VersionTable)
-	want := []string{"kura_catalog", "kura_holders", "kura_ledger", "kura_read"}
-	if !slices.Equal(got, want) {
-		t.Errorf("want %s in %v, got %v", migrate.VersionTable, want, got)
+	versionTables := queryStrings(t, conn, `SELECT schemaname::text FROM pg_tables WHERE tablename = $1 ORDER BY 1`, migrate.VersionTable)
+	if !slices.Equal(versionTables, want) {
+		t.Errorf("want %s in %v, got %v", migrate.VersionTable, want, versionTables)
 	}
 	versions := queryStrings(t, conn, `SELECT version_id::text FROM kura_ledger.goose_db_version WHERE version_id > 0 ORDER BY version_id::bigint`)
 	if want := listVersions(t, "ledger"); !slices.Equal(versions, want) {

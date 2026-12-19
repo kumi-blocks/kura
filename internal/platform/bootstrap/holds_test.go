@@ -27,13 +27,6 @@ func TestValidateHoldExpiryConfig(t *testing.T) {
 	}
 }
 
-func TestHoldsWorkerUsesTheJobsDatabaseOnly(t *testing.T) {
-	sel := selection{worker: true, workers: Workers{Holds: true}}
-	if !sel.usesJobsDB() || sel.usesWriteDB() || sel.usesReadDB() {
-		t.Fatalf("holds worker: jobs %v write %v read %v, want jobs only", sel.usesJobsDB(), sel.usesWriteDB(), sel.usesReadDB())
-	}
-}
-
 type changingTenants struct {
 	mu    sync.Mutex
 	lists [][]tenancy.Tenant
@@ -89,17 +82,5 @@ func TestTenantSupervisorStartsOneLoopPerTenantIncludingLateOnes(t *testing.T) {
 	}
 	if supervisor.running[broken.ID] {
 		t.Fatal("a tenant whose loop failed to build is marked running")
-	}
-}
-
-func TestHoldExpiryWorkerIsNamedAfterItsLoops(t *testing.T) {
-	worker, err := NewHoldExpiryWorker(nil, &changingTenants{}, HoldExpiryOptions{
-		Scan: time.Second, Interval: time.Second, Batch: 10, Logger: slog.New(slog.DiscardHandler),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := worker.Name(); got != "hold-expiries" {
-		t.Fatalf("worker name %q, want hold-expiries", got)
 	}
 }

@@ -3,15 +3,12 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/kura/internal/ledger/command"
@@ -132,20 +129,9 @@ func TestCreateTransactionMarksReplays(t *testing.T) {
 	}
 
 	creator.err = errs.New(domain.ErrInsufficientFunds, "")
-	_, err = newTransactionRoutes(creator).createTransaction(context.Background(), &createTransactionInput{IdempotencyKey: "k", Body: body})
-	var withHeaders huma.HeadersError
-	if !errors.As(err, &withHeaders) || withHeaders.GetHeaders().Get("Idempotent-Replayed") != "true" || !errs.HasCode(err, domain.ErrInsufficientFunds) {
-		t.Fatalf("err = %v, want a replayed KURA-0001", err)
-	}
-}
-
-func TestCreateTransactionAnswersReplayedRefusalsWithTheHeader(t *testing.T) {
-	creator := &fakeCreator{out: command.CreateTransactionOutput{Replayed: true}, err: errs.New(domain.ErrInsufficientFunds, "")}
 	leg := `{"account_id":"` + ids.NewV7().String() + `","direction":"credit","amount":"1","asset":"BRL"}`
-	body := `{"ledger_id":"` + ids.NewV7().String() + `","legs":[` + leg + `,` + leg + `]}`
-
-	rec := sendJSON(t, serveAPI(newTransactionRoutes(creator)), "/kura/v1/transactions", "k", body)
-
+	rec := sendJSON(t, serveAPI(newTransactionRoutes(creator)), "/kura/v1/transactions", "k",
+		`{"ledger_id":"`+ids.NewV7().String()+`","legs":[`+leg+`,`+leg+`]}`)
 	if rec.Code != http.StatusUnprocessableEntity || rec.Header().Get("Idempotent-Replayed") != "true" || readProblem(t, rec).Code != "KURA-0001" {
 		t.Fatalf("status %d replayed %q: %s", rec.Code, rec.Header().Get("Idempotent-Replayed"), rec.Body.String())
 	}

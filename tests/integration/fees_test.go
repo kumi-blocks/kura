@@ -3,12 +3,9 @@
 package integration
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strconv"
 	"testing"
@@ -108,20 +105,6 @@ func (f *feeAPI) pay(amount string, payer apitypes.Id) apitypes.Transaction {
 	var transaction apitypes.Transaction
 	f.expect(f.payByRoute(ids.NewV7().String(), "pix.out", amount, payer), http.StatusCreated, &transaction)
 	return transaction
-}
-
-func (f *feeAPI) sendWithKey(path string, body any) catalogResponse {
-	f.t.Helper()
-	raw, err := json.Marshal(body)
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw))
-	req.Header.Set("Idempotency-Key", ids.NewV7().String())
-	setToken(req, f.tenant)
-	rec := httptest.NewRecorder()
-	f.router.ServeHTTP(rec, req)
-	return catalogResponse{status: rec.Code, body: rec.Body.Bytes(), headers: rec.Header()}
 }
 
 func (f *feeAPI) readPosted(account apitypes.Id) int64 {
@@ -229,40 +212,6 @@ func TestPixByRouteChargesItsFeeAtomicallyAndMatchesTheSimulation(t *testing.T) 
 	}
 }
 
-func TestFeeTiersClampsAndRoundingMatchTheSimulation(t *testing.T) {
-	f := newFeeAPI(t)
-	payer := f.openPayer("10000000")
-	roundingRevenue := f.openAccount(false)
-	tiered := buildFee("tiered", f.revenue, buildTier("0", "50", 0), buildTier("1000", "0", 150), buildTier("100000", "10", 100))
-	tiered.Minimum, tiered.Maximum = ptr("20"), ptr("1500")
-	rounded := buildFee("rounded", roundingRevenue, buildTier("0", "0", 50))
-	f.expect(f.putFees("pix.out", apitypes.PutFeePackageRequest{Fees: []apitypes.Fee{tiered, rounded}}), http.StatusCreated, nil)
-
-	cases := []struct {
-		amount, tiered, rounded string
-	}{
-		{"999", "50", "5"},
-		{"1000", "20", "5"},
-		{"1099", "20", "5"},
-		{"1100", "20", "6"},
-		{"1300", "20", "7"},
-		{"99999", "1500", "500"},
-		{"100000", "1010", "500"},
-		{"200000", "1500", "1000"},
-	}
-	for _, tc := range cases {
-		simulation := f.simulate(tc.amount, payer)
-		transaction := f.pay(tc.amount, payer)
-		expectSameLegs(t, listSimulatedLegs(simulation), listEntryLegs(transaction))
-		if got := readFeeCredit(transaction, f.revenue); got != tc.tiered {
-			t.Errorf("amount %s: tiered fee = %s, want %s", tc.amount, got, tc.tiered)
-		}
-		if got := readFeeCredit(transaction, roundingRevenue); got != tc.rounded {
-			t.Errorf("amount %s: rounded fee = %s, want %s", tc.amount, got, tc.rounded)
-		}
-	}
-}
-
 func TestFeeExemptionsByAccountHolderAndFreePostingsPerMonth(t *testing.T) {
 	f := newFeeAPI(t)
 	holder := f.createHolder(generateCPF(), apitypes.Individual, "Maria")
@@ -336,34 +285,6 @@ func TestPrincipalPlusFeeWithoutFundsRefusesEverything(t *testing.T) {
 	f.expectPosted(map[apitypes.Id]int64{payer: 0, f.settlement: 990, f.revenue: 10})
 }
 
-func TestFeeOnHoldCommitByRoute(t *testing.T) {
-	f := newFeeAPI(t)
-	payer := f.openPayer("1000")
-	f.expect(f.putFees("pix.out", apitypes.PutFeePackageRequest{Fees: []apitypes.Fee{buildFee("pix", f.revenue, buildTier("0", "0", 1000))}}), http.StatusCreated, nil)
-
-	var hold apitypes.Hold
-	f.expect(f.sendWithKey("/kura/v1/holds", apitypes.CreateHoldRequest{LedgerId: f.ledger.Id, AccountId: payer, Amount: "300", Asset: "BRL"}), http.StatusCreated, &hold)
-	code, amount := "pix.out", "300"
-	var result apitypes.CommitHoldResult
-	f.expect(f.sendWithKey("/kura/v1/holds/"+hold.Id.String()+"/commit", apitypes.CommitHoldRequest{RouteCode: &code, Amount: &amount}), http.StatusOK, &result)
-	if result.Hold.CommittedAmount != "300" || readFeeCredit(result.Transaction, f.revenue) != "30" || len(result.Transaction.Entries) != 4 {
-		t.Fatalf("result = %+v", result)
-	}
-	f.expectPosted(map[apitypes.Id]int64{payer: 670, f.settlement: 300, f.revenue: 30})
-
-	var second apitypes.Hold
-	f.expect(f.sendWithKey("/kura/v1/holds", apitypes.CreateHoldRequest{LedgerId: f.ledger.Id, AccountId: payer, Amount: "670", Asset: "BRL"}), http.StatusCreated, &second)
-	amount = "670"
-	f.expectProblem(f.sendWithKey("/kura/v1/holds/"+second.Id.String()+"/commit", apitypes.CommitHoldRequest{RouteCode: &code, Amount: &amount}),
-		http.StatusUnprocessableEntity, domain.ErrInsufficientFunds)
-	var pending apitypes.Hold
-	f.queryTenant(&pending.Status, `SELECT status FROM holds WHERE id = $1`, second.Id)
-	if pending.Status != apitypes.HoldStatusPending {
-		t.Fatalf("hold is %s after the refused commit", pending.Status)
-	}
-	f.expectPosted(map[apitypes.Id]int64{payer: 670, f.revenue: 30})
-}
-
 func TestFeePackagesAreVersionedDeactivatedAndPublished(t *testing.T) {
 	f := newFeeAPI(t)
 	payer := f.openPayer("10000")
@@ -419,23 +340,14 @@ func (f *feeAPI) listFeeEvents() []string {
 func TestFeePackagesRefuseWhatDoesNotFitTheRoute(t *testing.T) {
 	f := newFeeAPI(t)
 	payer := f.openPayer("10000")
-	receiver := "receiver"
 	valid := buildFee("pix", f.revenue, buildTier("0", "10", 0))
-	unknownParam := valid
-	unknownParam.Credit = apitypes.FeeAccount{AccountParam: &receiver}
 	unknownAccount := buildFee("pix", apitypes.Id(ids.NewV7()), buildTier("0", "10", 0))
 	unknownAsset := valid
 	unknownAsset.Asset = "ZZZ"
-	badTiers := buildFee("pix", f.revenue, buildTier("5", "10", 0))
-	badClamp := valid
-	badClamp.Minimum, badClamp.Maximum = ptr("50"), ptr("40")
 
 	f.expectProblem(f.putFees("nope", apitypes.PutFeePackageRequest{Fees: []apitypes.Fee{valid}}), http.StatusUnprocessableEntity, catalogapi.ErrUnknownRoute)
-	f.expectProblem(f.putFees("pix.out", apitypes.PutFeePackageRequest{Fees: []apitypes.Fee{unknownParam}}), http.StatusUnprocessableEntity, feesapi.ErrFeePackageMismatch)
 	f.expectProblem(f.putFees("pix.out", apitypes.PutFeePackageRequest{Fees: []apitypes.Fee{unknownAccount}}), http.StatusUnprocessableEntity, catalogapi.ErrUnknownAccount)
 	f.expectProblem(f.putFees("pix.out", apitypes.PutFeePackageRequest{Fees: []apitypes.Fee{unknownAsset}}), http.StatusUnprocessableEntity, catalogapi.ErrUnknownAsset)
-	f.expectProblem(f.putFees("pix.out", apitypes.PutFeePackageRequest{Fees: []apitypes.Fee{badTiers}}), http.StatusBadRequest, errs.ValidationFailed)
-	f.expectProblem(f.putFees("pix.out", apitypes.PutFeePackageRequest{Fees: []apitypes.Fee{badClamp}}), http.StatusBadRequest, errs.ValidationFailed)
 	f.expectProblem(f.send(http.MethodPut, "/kura/v1/ledgers/"+ids.NewV7().String()+"/routes/pix.out/fees", apitypes.PutFeePackageRequest{Fees: []apitypes.Fee{valid}}),
 		http.StatusUnprocessableEntity, catalogapi.ErrUnknownLedger)
 

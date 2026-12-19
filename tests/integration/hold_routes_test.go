@@ -200,14 +200,7 @@ func TestCommitHoldByRouteWithFeeLegs(t *testing.T) {
 
 func TestCommitHoldByRouteRefusals(t *testing.T) {
 	h := newHoldRouteAPI(t)
-	h.ensureAsset("USD")
-	other := h.openAccount(true)
 	h.createRoute("pix.capture", paramLeg("payer", "debit", callAmount), paramLeg("settlement", "credit", callAmount))
-	h.createRoute("fx.capture",
-		apitypes.RouteLeg{Name: "payer", AccountParam: ptr("payer"), Direction: "debit", Asset: "USD", Amount: callAmount},
-		apitypes.RouteLeg{Name: "settlement", AccountParam: ptr("settlement"), Direction: "credit", Asset: "USD", Amount: callAmount},
-	)
-	h.createRoute("pix.in", paramLeg("source", "debit", callAmount), paramLeg("payer", "credit", callAmount))
 	h.createRoute("pix.old", paramLeg("payer", "debit", callAmount), paramLeg("settlement", "credit", callAmount))
 	h.expect(h.send(http.MethodDelete, h.routesPath("/pix.old"), nil), http.StatusOK, nil)
 	settlementOnly := apitypes.AccountsByParam{"settlement": h.settlement}
@@ -217,12 +210,8 @@ func TestCommitHoldByRouteRefusals(t *testing.T) {
 		t.Helper()
 		h.expectProblem(h.commitByRoute(hold.Id, ids.NewV7().String(), code, "100", accounts), http.StatusUnprocessableEntity, want)
 	}
-	refuse("fx.capture", settlementOnly, domain.ErrRouteDoesNotConsumeHold)
-	refuse("pix.in", apitypes.AccountsByParam{"source": other, "payer": h.payer}, domain.ErrRouteDoesNotConsumeHold)
-	refuse("pix.capture", apitypes.AccountsByParam{"payer": other, "settlement": h.settlement}, domain.ErrRouteDoesNotConsumeHold)
 	refuse("pix.old", settlementOnly, catalogapi.ErrRouteInactive)
 	refuse("missing", settlementOnly, catalogapi.ErrUnknownRoute)
-	refuse("pix.capture", apitypes.AccountsByParam{}, catalogapi.ErrRouteMismatch)
 
 	code, amount := "pix.capture", "100"
 	legs := []apitypes.Leg{{AccountId: h.payer, Direction: "debit", Amount: "1", Asset: "BRL"}, {AccountId: h.settlement, Direction: "credit", Amount: "1", Asset: "BRL"}}

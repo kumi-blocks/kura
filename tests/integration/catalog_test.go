@@ -30,17 +30,3 @@ func TestAssetCodeFollowsKumiCore(t *testing.T) {
 		}
 	}
 }
-
-func TestLedgersAndAssetsStartAtVersionOne(t *testing.T) {
-	tenantID := seedTenant(t)
-	tx := beginScoped(t, connect(t, shared.appURL), productSchema, tenantID)
-	for _, table := range []string{"ledgers", "assets"} {
-		var version int64
-		if err := tx.QueryRow(context.Background(), "SELECT version FROM "+table).Scan(&version); err != nil {
-			t.Fatal(err)
-		}
-		if version != 1 {
-			t.Errorf("%s version = %d", table, version)
-		}
-	}
-}

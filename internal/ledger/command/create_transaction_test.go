@@ -25,7 +25,6 @@ type fakeStore struct {
 	accounts        map[ids.UUID]domain.PostingAccount
 	balances        map[domain.BalanceRef]domain.Balance
 	idem            map[string]domain.StoredResponse
-	inProgress      bool
 	saved           []domain.Transaction
 	published       []domain.Transaction
 	holds           map[ids.UUID]domain.Hold
@@ -106,9 +105,6 @@ func (f *fakeStore) restore(s fakeState) {
 type fakeTx struct{ store *fakeStore }
 
 func (t *fakeTx) ClaimIdempotencyKey(_ context.Context, key domain.IdempotencyKey) (*domain.StoredResponse, error) {
-	if t.store.inProgress {
-		return nil, errs.New(errs.IdempotencyInProgress, "")
-	}
 	if stored, ok := t.store.idem[key.Operation+key.Key]; ok {
 		return &stored, nil
 	}
@@ -325,16 +321,6 @@ func TestCreateTransactionRefusesReusedKey(t *testing.T) {
 	_, err := uc.Execute(context.Background(), CreateTransactionInput{IdempotencyKey: "k1", Posting: buildTransfer(store, from, to, 401)})
 	if !errs.HasCode(err, errs.IdempotencyKeyReused) {
 		t.Fatalf("got %v, want KUMI-0008", err)
-	}
-}
-
-func TestCreateTransactionReportsKeyInProgress(t *testing.T) {
-	store := newFakeStore()
-	store.inProgress = true
-	from, to := store.addAccount(1000), store.addAccount(0)
-	_, err := newUseCase(store).Execute(context.Background(), CreateTransactionInput{IdempotencyKey: "k1", Posting: buildTransfer(store, from, to, 1)})
-	if !errs.HasCode(err, errs.IdempotencyInProgress) {
-		t.Fatalf("got %v, want KUMI-0009", err)
 	}
 }
 

@@ -32,12 +32,9 @@ func TestParseWorkers(t *testing.T) {
 		{[]string{"projector"}, Workers{Projector: true}},
 		{[]string{"relay", "projector"}, Workers{Relay: true, Projector: true}},
 		{[]string{"partitions"}, Workers{Partitions: true}},
-		{[]string{"relay", "partitions"}, Workers{Relay: true, Partitions: true}},
 		{[]string{"holds"}, Workers{Holds: true}},
 		{[]string{"scheduler"}, Workers{Scheduler: true}},
-		{[]string{"holds", "scheduler"}, Workers{Holds: true, Scheduler: true}},
 		{[]string{"closing"}, Workers{Closing: true}},
-		{[]string{"holds", "closing"}, Workers{Holds: true, Closing: true}},
 	} {
 		got, err := ParseWorkers(tc.values)
 		if err != nil || got != tc.want {
@@ -47,6 +44,19 @@ func TestParseWorkers(t *testing.T) {
 	for _, values := range [][]string{nil, {"fees"}} {
 		if _, err := ParseWorkers(values); err == nil {
 			t.Errorf("ParseWorkers(%q): want error", values)
+		}
+	}
+}
+
+func TestJobWorkersUseTheJobsDatabaseOnly(t *testing.T) {
+	for name, workers := range map[string]Workers{
+		"holds":     {Holds: true},
+		"scheduler": {Scheduler: true},
+		"closing":   {Closing: true},
+	} {
+		sel := selection{worker: true, workers: workers}
+		if !sel.usesJobsDB() || sel.usesWriteDB() || sel.usesReadDB() {
+			t.Errorf("%s worker: jobs %v write %v read %v, want jobs only", name, sel.usesJobsDB(), sel.usesWriteDB(), sel.usesReadDB())
 		}
 	}
 }

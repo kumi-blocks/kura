@@ -113,38 +113,6 @@ func TestConcurrentCommitAndCancelOfOneHoldSettleOnce(t *testing.T) {
 	checkInvariants(t, tenantA)
 }
 
-func TestCommitNeverExceedsTheHold(t *testing.T) {
-	b := createBook(t, tenantA, []account{{}, {}}, "BRL")
-	u := newHoldUseCases()
-	payer, payee := b.accounts[0], b.accounts[1]
-	fund(t, u.transfer, b, payer, 10_000)
-
-	rng := rand.New(rand.NewPCG(readSeed(t), 22))
-	var refused int
-	for range settleRaces {
-		amount := 1 + rng.Int64N(500)
-		hold, err := u.placeHold(b, payer, amount)
-		if err != nil {
-			t.Fatalf("place hold: %v", err)
-		}
-		take := 1 + rng.Int64N(amount*2)
-		err = u.commitHold(b, hold, payer, payee, take)
-		switch {
-		case take <= amount && err != nil:
-			t.Fatalf("commit of %d within a hold of %d failed: %v", take, amount, err)
-		case take > amount && !errs.HasCode(err, domain.ErrCommitExceedsHold):
-			t.Fatalf("commit of %d over a hold of %d: got %v, want KURA-0012", take, amount, err)
-		case take > amount:
-			refused++
-			if err := u.cancelHold(b, hold); err != nil {
-				t.Fatalf("cancel after refused commit: %v", err)
-			}
-		}
-	}
-	t.Logf("%d commits over the hold refused", refused)
-	checkInvariants(t, tenantA)
-}
-
 func TestConcurrentHoldsNeverOverdraw(t *testing.T) {
 	b := createBook(t, tenantA, []account{{}, {}}, "BRL")
 	u := newHoldUseCases()
@@ -217,8 +185,8 @@ func TestRandomHoldLifecyclesKeepInvariants(t *testing.T) {
 			t.Errorf("unexpected outcome %s", code)
 		}
 	}
-	if outcomes[routeCommitted] == 0 {
-		t.Fatalf("no hold was committed by route: %v", outcomes)
+	if outcomes[routeCommitted] == 0 || outcomes[string(domain.ErrCommitExceedsHold.Code)] == 0 {
+		t.Fatalf("no hold was committed by route or refused over its amount: %v", outcomes)
 	}
 	checkInvariants(t, tenantA)
 }

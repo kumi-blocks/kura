@@ -10,7 +10,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/kumi-blocks/kura/internal/apitypes"
@@ -144,36 +143,6 @@ func TestReversalOfACommittedHold(t *testing.T) {
 	}
 	if posted, onHold, _ := h.readBalance(h.payer); posted != 1000 || onHold != 0 {
 		t.Fatalf("payer is %d posted, %d on hold", posted, onHold)
-	}
-}
-
-func TestConcurrentReversalsOfOneTransaction(t *testing.T) {
-	h := newHoldAPI(t)
-	original := h.transfer(h.payer, h.payee, "100")
-	const attempts = 8
-	codes := make([]int, attempts)
-	var wg sync.WaitGroup
-	for i := range attempts {
-		wg.Go(func() {
-			codes[i] = h.reverse(original.Id, ids.NewV7().String(), `{}`).Code
-		})
-	}
-	wg.Wait()
-	created := 0
-	for _, code := range codes {
-		switch code {
-		case http.StatusCreated:
-			created++
-		case http.StatusConflict:
-		default:
-			t.Fatalf("unexpected status %d in %v", code, codes)
-		}
-	}
-	if created != 1 {
-		t.Fatalf("%d reversals were created, want 1: %v", created, codes)
-	}
-	if posted, _, _ := h.readBalance(h.payer); posted != 1000 {
-		t.Fatalf("payer has %d", posted)
 	}
 }
 

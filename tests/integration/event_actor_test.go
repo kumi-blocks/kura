@@ -53,7 +53,7 @@ func (a *transactionAPI) postAsApp(legs ...string) *httptest.ResponseRecorder {
 
 func TestATransactionOfAnAppTokenCarriesTheApp(t *testing.T) {
 	api := newTransactionAPI(t)
-	funding, payer := api.openAccount("active", true), api.openAccount("active", false)
+	funding, payer := api.openAccount(true), api.openAccount(false)
 	rec := api.postAsApp(buildLegJSON(funding, "debit", "100"), buildLegJSON(payer, "credit", "100"))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("post: %d %s", rec.Code, rec.Body.String())

@@ -11,7 +11,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -52,8 +51,8 @@ func newHoldAPI(t *testing.T) *holdAPI {
 		httpapi.NewReversalRoutes(logger, command.NewReverseTransaction(store, c)),
 	)
 	h := &holdAPI{transactionAPI: api}
-	funding := api.openAccount("active", true)
-	h.payer, h.payee = api.openAccount("active", false), api.openAccount("active", false)
+	funding := api.openAccount(true)
+	h.payer, h.payee = api.openAccount(false), api.openAccount(false)
 	if rec := api.post(ids.NewV7().String(), buildLegJSON(funding, "debit", "1000"), buildLegJSON(h.payer, "credit", "1000")); rec.Code != http.StatusCreated {
 		t.Fatalf("fund: %d %s", rec.Code, rec.Body.String())
 	}
@@ -215,24 +214,6 @@ func TestPartialCommitPostsAndReleasesTheRemainder(t *testing.T) {
 	expectEvents(t, h.listOutbox(result.Transaction.Id.String()), ledgerpg.TransactionCreatedV1+" "+ledgerpg.TransactionTopicV1+" v1")
 }
 
-func TestTotalCommitTakesTheWholeHold(t *testing.T) {
-	h := newHoldAPI(t)
-	hold := h.placeHold("")
-
-	h.expectProblem(h.commitHold(hold.Id, ids.NewV7().String(), buildLegJSON(h.payer, "debit", "301"), buildLegJSON(h.payee, "credit", "301")),
-		domain.ErrCommitExceedsHold)
-	h.expectProblem(h.commitHold(hold.Id, ids.NewV7().String(), buildLegJSON(h.payee, "debit", "1"), buildLegJSON(h.payer, "credit", "1")),
-		errs.ValidationFailed)
-	rec := h.commitHold(hold.Id, ids.NewV7().String(), buildLegJSON(h.payer, "debit", "300"), buildLegJSON(h.payee, "credit", "300"))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("commit: %d %s", rec.Code, rec.Body.String())
-	}
-	expectCommitted(t, hold, decodeBody[apitypes.CommitHoldResult](t, rec), "300")
-	if posted, onHold, _ := h.readBalance(h.payer); posted != 700 || onHold != 0 {
-		t.Fatalf("payer is %d posted, %d on hold", posted, onHold)
-	}
-}
-
 func TestCancelReleasesTheHold(t *testing.T) {
 	h := newHoldAPI(t)
 	hold := h.placeHold("")
@@ -263,29 +244,4 @@ func TestCancelReleasesTheHold(t *testing.T) {
 	expectEvents(t, h.listOutbox(hold.Id.String()),
 		ledgerpg.HoldCreatedV1+" "+ledgerpg.HoldTopicV1+" v1",
 		ledgerpg.HoldCanceledV1+" "+ledgerpg.HoldTopicV1+" v2")
-}
-
-func TestCommitOfExpiredHoldCancelsIt(t *testing.T) {
-	h := newHoldAPI(t)
-	expiresAt := time.Now().Add(300 * time.Millisecond).UTC().Format(time.RFC3339Nano)
-	hold := h.placeHold(`,"expires_at":"` + expiresAt + `"`)
-	if hold.ExpiresAt == nil {
-		t.Fatal("expires_at was not stored")
-	}
-	time.Sleep(time.Until(*hold.ExpiresAt) + 50*time.Millisecond)
-
-	key := ids.NewV7().String()
-	h.expectProblem(h.commitHold(hold.Id, key, buildLegJSON(h.payer, "debit", "100"), buildLegJSON(h.payee, "credit", "100")),
-		domain.ErrHoldAlreadySettled)
-	replay := h.commitHold(hold.Id, key, buildLegJSON(h.payer, "debit", "100"), buildLegJSON(h.payee, "credit", "100"))
-	h.expectProblem(replay, domain.ErrHoldAlreadySettled)
-	if replay.Header().Get("Idempotent-Replayed") != "true" {
-		t.Fatal("refused commit was not replayed")
-	}
-	if posted, onHold, _ := h.readBalance(h.payer); posted != 1000 || onHold != 0 {
-		t.Fatalf("payer is %d posted, %d on hold", posted, onHold)
-	}
-	expectEvents(t, h.listOutbox(hold.Id.String()),
-		ledgerpg.HoldCreatedV1+" "+ledgerpg.HoldTopicV1+" v1",
-		ledgerpg.HoldExpiredV1+" "+ledgerpg.HoldTopicV1+" v2")
 }

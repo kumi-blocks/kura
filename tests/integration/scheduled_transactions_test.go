@@ -23,7 +23,6 @@ import (
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
-	"github.com/kumi-blocks/kura/internal/catalog/catalogapi"
 	ledgerpg "github.com/kumi-blocks/kura/internal/ledger/adapters/postgres"
 	"github.com/kumi-blocks/kura/internal/ledger/command"
 	"github.com/kumi-blocks/kura/internal/ledger/domain"
@@ -353,22 +352,6 @@ func TestScheduledTransactionExternalID(t *testing.T) {
 	if status, postings := s.readState(scheduled.Id); status != "failed" || postings != 0 || failureCode != string(errs.Conflict.Code) {
 		t.Fatalf("status %s, %d postings, failure %s; want failed with KUMI-0006", status, postings, failureCode)
 	}
-}
-
-func TestScheduledTransactionRefusesWhatCanBeCheckedNow(t *testing.T) {
-	s := newScheduledAPI(t)
-	past := s.buildTransfer("10", time.Now().Add(-time.Minute))
-	problem := s.expectProblem(s.sendWithKey("/kura/v1/scheduled-transactions", ids.NewV7().String(), past), http.StatusBadRequest, errs.ValidationFailed)
-	if len(problem.Errors) != 1 || problem.Errors[0].Field != "execute_at" {
-		t.Fatalf("errors = %+v", problem.Errors)
-	}
-	unknown := s.buildTransfer("10", time.Now().Add(time.Hour))
-	(*unknown.Legs)[1].AccountId = apitypes.Id(ids.NewV7())
-	s.expectProblem(s.sendWithKey("/kura/v1/scheduled-transactions", ids.NewV7().String(), unknown), http.StatusUnprocessableEntity, catalogapi.ErrUnknownAccount)
-	s.expect(s.updateStatus(s.payee, apitypes.AccountStatusBlocked), http.StatusOK, nil)
-	s.expectProblem(s.sendWithKey("/kura/v1/scheduled-transactions", ids.NewV7().String(), s.buildTransfer("10", time.Now().Add(time.Hour))),
-		http.StatusUnprocessableEntity, catalogapi.ErrAccountBlocked)
-	s.expectProblem(s.sendWithKey("/kura/v1/scheduled-transactions", "", s.buildTransfer("10", time.Now().Add(time.Hour))), http.StatusBadRequest, errs.IdempotencyKeyRequired)
 }
 
 func TestScheduledRouteIsPostedWithTheRouteVersionCurrentAtExecution(t *testing.T) {

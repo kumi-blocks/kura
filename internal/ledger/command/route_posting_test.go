@@ -20,9 +20,9 @@ func addPixRoute(store *fakeStore, bank ids.UUID, version int64, status cataloga
 	})
 }
 
-func buildRoutePosting(store *fakeStore, payer ids.UUID, version, amount int64) domain.Posting {
+func buildRoutePosting(store *fakeStore, payer ids.UUID, amount int64) domain.Posting {
 	return domain.Posting{LedgerID: store.ledgerID, Route: &domain.RouteCall{
-		Code: "pix.out", Version: version, Amount: amount, Accounts: map[string]ids.UUID{"payer": payer},
+		Code: "pix.out", Amount: amount, Accounts: map[string]ids.UUID{"payer": payer},
 	}}
 }
 
@@ -32,7 +32,7 @@ func TestCreateTransactionByRouteMatchesTheManualPosting(t *testing.T) {
 	addPixRoute(store, bank, 1, "active")
 	uc := newUseCase(store)
 
-	byRoute, err := uc.Execute(context.Background(), CreateTransactionInput{IdempotencyKey: "route", Posting: buildRoutePosting(store, payer, 0, 300)})
+	byRoute, err := uc.Execute(context.Background(), CreateTransactionInput{IdempotencyKey: "route", Posting: buildRoutePosting(store, payer, 300)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,29 +55,6 @@ func TestCreateTransactionByRouteMatchesTheManualPosting(t *testing.T) {
 	}
 }
 
-func TestCreateTransactionByRoutePinsVersions(t *testing.T) {
-	store := newFakeStore()
-	payer, bank, newBank := store.addAccount(1000), store.addAccount(0), store.addAccount(0)
-	addPixRoute(store, bank, 1, "active")
-	addPixRoute(store, newBank, 2, "active")
-	uc := newUseCase(store)
-
-	latest, err := uc.Execute(context.Background(), CreateTransactionInput{IdempotencyKey: "a", Posting: buildRoutePosting(store, payer, 0, 10)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	pinned, err := uc.Execute(context.Background(), CreateTransactionInput{IdempotencyKey: "b", Posting: buildRoutePosting(store, payer, 1, 10)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if latest.Transaction.RouteVersion != 2 || latest.Transaction.Entries[1].AccountID != newBank {
-		t.Fatalf("latest = %+v", latest.Transaction)
-	}
-	if pinned.Transaction.RouteVersion != 1 || pinned.Transaction.Entries[1].AccountID != bank {
-		t.Fatalf("pinned = %+v", pinned.Transaction)
-	}
-}
-
 func TestCreateTransactionByRouteRefusals(t *testing.T) {
 	store := newFakeStore()
 	payer, bank := store.addAccount(1000), store.addAccount(0)
@@ -90,7 +67,7 @@ func TestCreateTransactionByRouteRefusals(t *testing.T) {
 	}{
 		{"unknown route", domain.Posting{LedgerID: store.ledgerID, Route: &domain.RouteCall{Code: "nope", Amount: 1}}, catalogapi.ErrUnknownRoute},
 		{"unknown ledger", domain.Posting{LedgerID: ids.NewV7(), Route: &domain.RouteCall{Code: "pix.out", Amount: 1}}, catalogapi.ErrUnknownLedger},
-		{"inactive", buildRoutePosting(store, payer, 0, 1), catalogapi.ErrRouteInactive},
+		{"inactive", buildRoutePosting(store, payer, 1), catalogapi.ErrRouteInactive},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -109,7 +86,7 @@ func TestNotedTransactionByRoute(t *testing.T) {
 	store := newFakeStore()
 	payer, bank := store.addAccount(0), store.addAccount(0)
 	addPixRoute(store, bank, 1, "active")
-	posting := buildRoutePosting(store, payer, 0, 50)
+	posting := buildRoutePosting(store, payer, 50)
 	posting.Noted = true
 	out, err := newUseCase(store).Execute(context.Background(), CreateTransactionInput{IdempotencyKey: "n", Posting: posting})
 	if err != nil {

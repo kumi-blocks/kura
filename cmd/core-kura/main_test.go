@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -11,18 +12,26 @@ import (
 	"github.com/kumi-blocks/kura/internal/platform/partition"
 )
 
-func TestRunMigrateRejectsUnknownCommands(t *testing.T) {
-	for _, args := range [][]string{nil, {"down"}, {"up", "status"}} {
-		if err := runMigrate(context.Background(), args, &bytes.Buffer{}); err == nil || err.Error() != migrateUsage {
-			t.Errorf("%v: want usage error, got %v", args, err)
-		}
-	}
-}
-
-func TestRunMigrateNeedsDatabaseURL(t *testing.T) {
+func TestCommandsRefuseBadInvocations(t *testing.T) {
 	t.Setenv("DATABASE_URL", "")
-	if err := runMigrate(context.Background(), []string{"status"}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "DATABASE_URL") {
-		t.Errorf("want DATABASE_URL required, got %v", err)
+	for _, c := range []struct {
+		name  string
+		run   func(context.Context, []string, io.Writer) error
+		usage string
+		bad   [][]string
+		valid []string
+	}{
+		{"migrate", runMigrate, migrateUsage, [][]string{nil, {"down"}, {"up", "status"}}, []string{"status"}},
+		{"partitions", runPartitions, partitionsUsage, [][]string{nil, {"drop"}, {"ensure", "now"}}, []string{"ensure"}},
+	} {
+		for _, args := range c.bad {
+			if err := c.run(context.Background(), args, &bytes.Buffer{}); err == nil || err.Error() != c.usage {
+				t.Errorf("%s %v: want usage error, got %v", c.name, args, err)
+			}
+		}
+		if err := c.run(context.Background(), c.valid, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "DATABASE_URL") {
+			t.Errorf("%s %v: want DATABASE_URL required, got %v", c.name, c.valid, err)
+		}
 	}
 }
 
@@ -40,21 +49,6 @@ func TestWriteStatus(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("want %q in\n%s", want, got)
 		}
-	}
-}
-
-func TestRunPartitionsRejectsUnknownCommands(t *testing.T) {
-	for _, args := range [][]string{nil, {"drop"}, {"ensure", "now"}} {
-		if err := runPartitions(context.Background(), args, &bytes.Buffer{}); err == nil || err.Error() != partitionsUsage {
-			t.Errorf("%v: want usage error, got %v", args, err)
-		}
-	}
-}
-
-func TestRunPartitionsNeedsDatabaseURL(t *testing.T) {
-	t.Setenv("DATABASE_URL", "")
-	if err := runPartitions(context.Background(), []string{"ensure"}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "DATABASE_URL") {
-		t.Errorf("want DATABASE_URL required, got %v", err)
 	}
 }
 

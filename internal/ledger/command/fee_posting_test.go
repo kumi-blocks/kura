@@ -23,7 +23,7 @@ func TestPostingByRouteCarriesTheFeeLegsInTheSameTransaction(t *testing.T) {
 	addPixRoute(store, bank, 1, "active")
 	addPixFee(store, payer, revenue, 15)
 
-	out, err := newUseCase(store).Execute(context.Background(), CreateTransactionInput{IdempotencyKey: "fee", Posting: buildRoutePosting(store, payer, 0, 300)})
+	out, err := newUseCase(store).Execute(context.Background(), CreateTransactionInput{IdempotencyKey: "fee", Posting: buildRoutePosting(store, payer, 300)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestPrincipalPlusFeeWithoutFundsRefusesEverything(t *testing.T) {
 	addPixRoute(store, bank, 1, "active")
 	addPixFee(store, payer, revenue, 15)
 
-	_, err := newUseCase(store).Execute(context.Background(), CreateTransactionInput{IdempotencyKey: "short", Posting: buildRoutePosting(store, payer, 0, 990)})
+	_, err := newUseCase(store).Execute(context.Background(), CreateTransactionInput{IdempotencyKey: "short", Posting: buildRoutePosting(store, payer, 990)})
 	if !errs.HasCode(err, domain.ErrInsufficientFunds) {
 		t.Fatalf("err = %v", err)
 	}
@@ -60,14 +60,14 @@ func TestSimulationBuildsTheSameLegsWithoutCharging(t *testing.T) {
 	addPixRoute(store, bank, 1, "active")
 	addPixFee(store, payer, revenue, 15)
 
-	simulated, err := NewSimulateFees(store, newUseCase(store).keeper.clock).Execute(context.Background(), SimulateFeesInput{Posting: buildRoutePosting(store, payer, 0, 300)})
+	simulated, err := NewSimulateFees(store, newUseCase(store).keeper.clock).Execute(context.Background(), SimulateFeesInput{Posting: buildRoutePosting(store, payer, 300)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(store.charges) != 0 || len(store.saved) != 0 || simulated.FeeVersion != 4 || simulated.RouteVersion != 1 {
 		t.Fatalf("simulation charged or saved: %+v", simulated)
 	}
-	out, err := newUseCase(store).Execute(context.Background(), CreateTransactionInput{IdempotencyKey: "real", Posting: buildRoutePosting(store, payer, 0, 300)})
+	out, err := newUseCase(store).Execute(context.Background(), CreateTransactionInput{IdempotencyKey: "real", Posting: buildRoutePosting(store, payer, 300)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestFeeOverflowIsAnAmountOverflow(t *testing.T) {
 	payer, bank := store.addAccount(1000), store.addAccount(0)
 	addPixRoute(store, bank, 1, "active")
 	store.feeErr = feesapi.ErrFeeOverflow
-	_, err := newUseCase(store).Execute(context.Background(), CreateTransactionInput{IdempotencyKey: "big", Posting: buildRoutePosting(store, payer, 0, 1)})
+	_, err := newUseCase(store).Execute(context.Background(), CreateTransactionInput{IdempotencyKey: "big", Posting: buildRoutePosting(store, payer, 1)})
 	if !errs.HasCode(err, domain.ErrAmountOverflow) {
 		t.Fatalf("err = %v", err)
 	}

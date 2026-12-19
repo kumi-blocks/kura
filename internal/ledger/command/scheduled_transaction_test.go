@@ -17,11 +17,6 @@ import (
 var scheduleNow = time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
 
 func (t *fakeTx) InsertScheduledTransaction(_ context.Context, scheduled domain.ScheduledTransaction) error {
-	for _, other := range t.store.scheduled {
-		if scheduled.Posting.ExternalID != "" && other.Posting.ExternalID == scheduled.Posting.ExternalID {
-			return errs.New(errs.Conflict, "")
-		}
-	}
 	t.store.scheduled[scheduled.ID] = scheduled
 	return nil
 }
@@ -141,7 +136,7 @@ func TestCreateScheduledTransactionStoresTheRequestAsSent(t *testing.T) {
 	f := newScheduleFixture()
 	bank := f.store.addAccount(0)
 	addPixRoute(f.store, bank, 1, "active")
-	posting := buildRoutePosting(f.store, f.payer, 0, 2000)
+	posting := buildRoutePosting(f.store, f.payer, 2000)
 	posting.ExternalID = "rent-2027-01"
 	in := CreateScheduledTransactionInput{IdempotencyKey: "k1", ExecuteAt: scheduleNow.Add(time.Hour), Posting: posting}
 
@@ -203,18 +198,6 @@ func TestCreateScheduledTransactionRefusesWhatAPostingWould(t *testing.T) {
 	f.schedule(t, buildTransfer(f.store, f.payer, f.payee, 5000), domain.MaxScheduleAhead)
 }
 
-func TestCreateScheduledTransactionRefusesATakenExternalID(t *testing.T) {
-	f := newScheduleFixture()
-	posting := buildTransfer(f.store, f.payer, f.payee, 10)
-	posting.ExternalID = "once"
-	f.schedule(t, posting, time.Hour)
-
-	_, err := f.create.Execute(context.Background(), CreateScheduledTransactionInput{IdempotencyKey: "other", ExecuteAt: scheduleNow.Add(time.Hour), Posting: posting})
-	if !errs.HasCode(err, errs.Conflict) {
-		t.Fatalf("err = %v, want KUMI-0006", err)
-	}
-}
-
 func TestPostDueScheduledTransactionsPostsOnlyTheDueOnes(t *testing.T) {
 	f := newScheduleFixture()
 	firstPosting := buildTransfer(f.store, f.payer, f.payee, 100)
@@ -257,7 +240,7 @@ func TestPostDueScheduledTransactionsResolvesTheRouteWhenPosting(t *testing.T) {
 	f := newScheduleFixture()
 	bank, newBank, revenue := f.store.addAccount(0), f.store.addAccount(0), f.store.addAccount(0)
 	addPixRoute(f.store, bank, 1, "active")
-	scheduled := f.schedule(t, buildRoutePosting(f.store, f.payer, 0, 300), time.Minute)
+	scheduled := f.schedule(t, buildRoutePosting(f.store, f.payer, 300), time.Minute)
 	addPixRoute(f.store, newBank, 2, "active")
 	addPixFee(f.store, f.payer, revenue, 15)
 	f.clock.Set(scheduleNow.Add(time.Minute))

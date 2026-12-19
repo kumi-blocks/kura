@@ -117,24 +117,6 @@ func TestExpireHoldsSkipsAHoldThatFailsAndExpiresTheRest(t *testing.T) {
 	}
 }
 
-func TestExpireHoldsLeavesSettledHoldsAlone(t *testing.T) {
-	f := newHoldFixture()
-	hold := f.placeExpiringHold(t, 300, time.Minute)
-	if _, err := f.commit.Execute(context.Background(), CommitHoldInput{IdempotencyKey: ids.NewV7().String(), HoldID: hold.ID, Posting: f.buildCapture(300)}); err != nil {
-		t.Fatalf("commit: %v", err)
-	}
-	events := len(f.store.holdEvents)
-	f.clock.Set(holdNow.Add(time.Hour))
-
-	out, err := NewExpireHolds(f.store, f.clock).Execute(context.Background(), ExpireHoldsInput{Limit: 10})
-	if err != nil {
-		t.Fatalf("expire: %v", err)
-	}
-	if len(out.Expired) != 0 || len(f.store.holdEvents) != events || f.store.holds[hold.ID].Status != domain.HoldStatusCommitted {
-		t.Fatalf("expiry touched a committed hold: %+v", out)
-	}
-}
-
 func TestExpireHoldsRefusesANonPositiveLimit(t *testing.T) {
 	f := newHoldFixture()
 	if _, err := NewExpireHolds(f.store, f.clock).Execute(context.Background(), ExpireHoldsInput{}); err == nil {

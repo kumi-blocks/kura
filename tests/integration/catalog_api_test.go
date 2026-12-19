@@ -175,11 +175,11 @@ func (a *catalogAPI) createAccount(request apitypes.CreateAccountRequest) apityp
 	return account
 }
 
-func (a *catalogAPI) ensureAsset(code string) {
+func (a *catalogAPI) ensureBRL() {
 	a.t.Helper()
-	response := a.send(http.MethodPost, "/kura/v1/assets", apitypes.CreateAssetRequest{Code: code, Name: code, Scale: 2})
+	response := a.send(http.MethodPost, "/kura/v1/assets", apitypes.CreateAssetRequest{Code: "BRL", Name: "BRL", Scale: 2})
 	if response.status != http.StatusCreated && response.status != http.StatusConflict {
-		a.t.Fatalf("create asset %s: %d %s", code, response.status, response.body)
+		a.t.Fatalf("create asset BRL: %d %s", response.status, response.body)
 	}
 }
 
@@ -385,7 +385,7 @@ func (a *catalogAPI) assertAccountFilters(first apitypes.Account, other apitypes
 
 func TestAccountStatusFollowsTheApprovedTransitions(t *testing.T) {
 	api := newCatalogAPI(t)
-	api.ensureAsset("BRL")
+	api.ensureBRL()
 	ledger := api.createLedger(ids.NewV7().String())
 	account := api.createAccount(apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@status", Name: "Status"})
 
@@ -477,7 +477,7 @@ func TestAccountEventIsRolledBackWithTheChange(t *testing.T) {
 
 func TestFailedCloseLeavesNoEvent(t *testing.T) {
 	api := newCatalogAPI(t)
-	api.ensureAsset("BRL")
+	api.ensureBRL()
 	ledger := api.createLedger(ids.NewV7().String())
 	account := api.createAccount(apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@funded", Name: "Funded"})
 	api.execTenant(`INSERT INTO balance_keys (id, tenant_id, account_id, asset_code) VALUES ($1, current_setting('kumi.tenant_id')::uuid, $2, 'BRL')`, ids.NewV7(), account.Id.String())
@@ -496,7 +496,7 @@ func TestFailedCloseLeavesNoEvent(t *testing.T) {
 
 func TestOverdraftLimitIsSetPerBalanceKey(t *testing.T) {
 	api := newCatalogAPI(t)
-	api.ensureAsset("BRL")
+	api.ensureBRL()
 	ledger := api.createLedger(ids.NewV7().String())
 	allow := true
 	overdraft := api.createAccount(apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@overdraft", Name: "Overdraft", AllowOverdraft: &allow})

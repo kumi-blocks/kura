@@ -6,7 +6,7 @@ import (
 )
 
 func TestEveryGroupIsEmbedded(t *testing.T) {
-	for _, group := range []string{"catalog", "ledger", "read"} {
+	for _, group := range []string{"holders", "catalog", "ledger", "read"} {
 		files, err := fs.Glob(FS, group+"/*.sql")
 		if err != nil {
 			t.Fatal(err)

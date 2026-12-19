@@ -171,6 +171,10 @@ func TestEmptyQueryFilterIsRejectedWithItsField(t *testing.T) {
 		"/kura/v1/accounts/" + account + "/balances?at=":                       "at",
 		"/kura/v1/accounts/" + account + "/balances/BRL?min_version=":          "min_version",
 		"/kura/v1/accounts/" + account + "/statement?asset=BRL&cursor=&from=x": "cursor",
+		"/kura/v1/accounts?holder_id=":                                         "holder_id",
+		"/kura/v1/accounts?ledger_id=" + ids.NewV7().String() + "&alias=":      "alias",
+		"/kura/v1/holders?status=":                                             "status",
+		"/kura/v1/ledgers?cursor=":                                             "cursor",
 	} {
 		rec := serve(router, path)
 		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"field":"query.`+field+`"`) ||

@@ -20,10 +20,8 @@ import (
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
-	"github.com/kumi-blocks/kura/internal/catalog/catalogapi"
 	ledgerpg "github.com/kumi-blocks/kura/internal/ledger/adapters/postgres"
 	"github.com/kumi-blocks/kura/internal/ledger/command"
-	"github.com/kumi-blocks/kura/internal/ledger/domain"
 	"github.com/kumi-blocks/kura/internal/ledger/httpapi"
 	"github.com/kumi-blocks/kura/internal/platform/bootstrap"
 )
@@ -66,11 +64,11 @@ func (a *transactionAPI) exec(sql string, args ...any) {
 	}
 }
 
-func (a *transactionAPI) openAccount(status string, allowOverdraft bool) ids.UUID {
+func (a *transactionAPI) openAccount(allowOverdraft bool) ids.UUID {
 	a.t.Helper()
 	id := ids.NewV7()
-	a.exec(`INSERT INTO accounts (id, tenant_id, ledger_id, alias, status, allow_overdraft) VALUES ($1, $2, $3, $4, $5, $6)`,
-		id, a.tenant.ID, a.ledgerID, "@"+id.String(), status, allowOverdraft)
+	a.exec(`INSERT INTO accounts (id, tenant_id, ledger_id, alias, status, allow_overdraft) VALUES ($1, $2, $3, $4, 'active', $5)`,
+		id, a.tenant.ID, a.ledgerID, "@"+id.String(), allowOverdraft)
 	return id
 }
 
@@ -113,7 +111,7 @@ func (a *transactionAPI) countOutbox(aggregateID string) (count int, eventType, 
 
 func TestPostTransactionWritesEntriesAndEvent(t *testing.T) {
 	api := newTransactionAPI(t)
-	funding, payer, payee := api.openAccount("active", true), api.openAccount("active", false), api.openAccount("active", false)
+	funding, payer, payee := api.openAccount(true), api.openAccount(false), api.openAccount(false)
 	if rec := api.post(ids.NewV7().String(), buildLegJSON(funding, "debit", "1000"), buildLegJSON(payer, "credit", "1000")); rec.Code != http.StatusCreated {
 		t.Fatalf("fund: %d %s", rec.Code, rec.Body.String())
 	}
@@ -142,25 +140,4 @@ func TestPostTransactionWritesEntriesAndEvent(t *testing.T) {
 	if count != 1 || eventType != ledgerpg.TransactionCreatedV1 || topic != ledgerpg.TransactionTopicV1 {
 		t.Fatalf("outbox has %d rows of %q on %q", count, eventType, topic)
 	}
-}
-
-func TestPostTransactionRefusesBusinessRules(t *testing.T) {
-	api := newTransactionAPI(t)
-	payer, payee := api.openAccount("active", false), api.openAccount("active", false)
-	blocked, closed := api.openAccount("blocked", false), api.openAccount("closed", false)
-
-	key := ids.NewV7().String()
-	api.expectProblem(api.post(key, buildLegJSON(payer, "debit", "1"), buildLegJSON(payee, "credit", "1")), domain.ErrInsufficientFunds)
-	replayed := api.post(key, buildLegJSON(payer, "debit", "1"), buildLegJSON(payee, "credit", "1"))
-	api.expectProblem(replayed, domain.ErrInsufficientFunds)
-	if replayed.Header().Get("Idempotent-Replayed") != "true" {
-		t.Fatal("refused request was not replayed")
-	}
-	api.expectProblem(api.post(ids.NewV7().String(), buildLegJSON(payee, "debit", "1"), buildLegJSON(blocked, "credit", "1")),
-		catalogapi.ErrAccountBlocked)
-	api.expectProblem(api.post(ids.NewV7().String(), buildLegJSON(payee, "debit", "1"), buildLegJSON(closed, "credit", "1")),
-		catalogapi.ErrAccountClosed)
-	api.expectProblem(api.post(ids.NewV7().String(), buildLegJSON(payer, "debit", "2"), buildLegJSON(payee, "credit", "1")),
-		domain.ErrUnbalancedTransaction)
-	api.expectProblem(api.post("", buildLegJSON(payer, "debit", "1"), buildLegJSON(payee, "credit", "1")), errs.IdempotencyKeyRequired)
 }

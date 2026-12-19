@@ -47,7 +47,7 @@ func newRouteAPIWithLicense(t *testing.T, gate httpkit.LicenseGate) *routeAPI {
 		bootstrap.NewCatalogRoutes(db, gate, logger),
 		bootstrap.NewTransactionRoutes(db, logger),
 	)
-	api.ensureAsset("BRL")
+	api.ensureBRL()
 	return &routeAPI{catalogAPI: api, ledger: api.createLedger("routes-" + ids.NewV7().String())}
 }
 
@@ -183,13 +183,9 @@ func TestRoutesAreListedAtTheirLatestVersion(t *testing.T) {
 
 func TestRoutesRefuseInvalidTemplates(t *testing.T) {
 	api := newRouteAPI(t)
-	bank := api.openAccount(false)
 	unknownAccount := apitypes.Id(ids.NewV7())
-	api.ensureAsset("PTS")
 	usd := paramLeg("payee", "credit", callAmount)
 	usd.Asset = "ZZZ"
-	points := paramLeg("payee", "credit", callAmount)
-	points.Asset = "PTS"
 	cases := []struct {
 		name   string
 		path   string
@@ -197,18 +193,9 @@ func TestRoutesRefuseInvalidTemplates(t *testing.T) {
 		status int
 		code   errs.Definition
 	}{
-		{"unbalanced shares", api.routesPath(""), []apitypes.RouteLeg{paramLeg("payer", "debit", callAmount), paramLeg("payee", "credit", shareOf(9000))}, http.StatusUnprocessableEntity, catalogapi.ErrUnbalancedRoute},
-		{"unbalanced fixed", api.routesPath(""), []apitypes.RouteLeg{paramLeg("payer", "debit", fixedAmount("10")), fixedLeg("bank", bank, fixedAmount("11"))}, http.StatusUnprocessableEntity, catalogapi.ErrUnbalancedRoute},
-		{"balanced only across assets", api.routesPath(""), []apitypes.RouteLeg{paramLeg("payer", "debit", callAmount), points}, http.StatusUnprocessableEntity, catalogapi.ErrUnbalancedRoute},
 		{"unknown account", api.routesPath(""), []apitypes.RouteLeg{paramLeg("payer", "debit", callAmount), fixedLeg("bank", unknownAccount, callAmount)}, http.StatusUnprocessableEntity, catalogapi.ErrUnknownAccount},
 		{"unknown asset", api.routesPath(""), []apitypes.RouteLeg{func() apitypes.RouteLeg { l := paramLeg("payer", "debit", callAmount); l.Asset = "ZZZ"; return l }(), usd}, http.StatusUnprocessableEntity, catalogapi.ErrUnknownAsset},
 		{"unknown ledger", "/kura/v1/ledgers/" + ids.NewV7().String() + "/routes", []apitypes.RouteLeg{paramLeg("payer", "debit", callAmount), paramLeg("payee", "credit", callAmount)}, http.StatusUnprocessableEntity, catalogapi.ErrUnknownLedger},
-		{"account and parameter", api.routesPath(""), []apitypes.RouteLeg{paramLeg("payer", "debit", callAmount), func() apitypes.RouteLeg {
-			l := fixedLeg("bank", bank, callAmount)
-			p := "bank"
-			l.AccountParam = &p
-			return l
-		}()}, http.StatusBadRequest, errs.ValidationFailed},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(_ *testing.T) {

@@ -328,21 +328,3 @@ func TestHolderRoutesNeedTheirScopes(t *testing.T) {
 		})
 	}
 }
-
-func TestEmptyQueryFilterIsRefusedInsteadOfIgnored(t *testing.T) {
-	api := newCatalogAPI(t)
-	ledger := api.createLedger(ids.NewV7().String())
-	api.createAccount(apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@unfiltered", Name: "Unfiltered"})
-
-	for path, field := range map[string]string{
-		"/kura/v1/accounts?holder_id=":                                  "query.holder_id",
-		"/kura/v1/accounts?ledger_id=" + ledger.Id.String() + "&alias=": "query.alias",
-		"/kura/v1/holders?status=":                                      "query.status",
-		"/kura/v1/ledgers?cursor=":                                      "query.cursor",
-	} {
-		problem := api.expectProblem(api.send(http.MethodGet, path, nil), http.StatusBadRequest, errs.ValidationFailed)
-		if len(problem.Errors) != 1 || problem.Errors[0].Field != field || problem.Errors[0].Code != errs.InvalidField.Code {
-			t.Fatalf("%s errors = %+v", path, problem.Errors)
-		}
-	}
-}

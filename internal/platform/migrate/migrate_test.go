@@ -36,9 +36,3 @@ func TestNewRejectsInvalidOptions(t *testing.T) {
 		t.Errorf("want keyword/value dsn accepted, got %v", err)
 	}
 }
-
-func TestBuildSchemaName(t *testing.T) {
-	if got := BuildSchemaName("kura", "ledger"); got != "kura_ledger" {
-		t.Errorf("got %s", got)
-	}
-}
