@@ -153,7 +153,7 @@ O worker roda um relay de outbox por tenant (`kumi-events`). Os tópicos precisa
 
 Os alvos com Docker leem `DOCKER_HOST` do contexto atual do `docker`. O `api-lint` vem do `mk/api.mk` do `kumi-apitools` (repositório `tools`): o Makefile usa `../../tools/kumi-apitools` quando existe, senão clona a versão fixada em `~/.cache/kumi`.
 
-No GitHub, o `ci.yml` roda `make build lint test` em todo PR e merge na `develop`. O `integration.yml` roda `make test-integration test-invariants` só por `workflow_dispatch`. O `openapi.yml` confere o contrato nos PRs de release para a `main`.
+No GitHub, o `ci.yml` roda `make build lint test` em todo PR e merge na `develop`. O `integration.yml` roda `make test-integration test-invariants` só por `workflow_dispatch`. O `openapi.yml` confere o contrato nos PRs para a `develop` e, no push na `develop`, abre ou atualiza o PR do contrato no `kumi-api-docs`.
 
 ## Tópicos
 
