@@ -1,0 +1,32 @@
+name: integration
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GOWORK: "off"
+
+jobs:
+  integration:
+    name: Integration and invariants on Testcontainers
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: kura
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: kumi-blocks/libs
+          ref: develop
+          path: libs
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: kura/go.mod
+          cache-dependency-path: kura/go.sum
+      - run: make -C kura test-integration test-invariants
