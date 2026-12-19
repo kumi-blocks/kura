@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   release:
-    uses: kumi-blocks/tools/.github/workflows/release-pipeline.yml@main
+    uses: kumi-blocks/tools/.github/workflows/release-pipeline.yml@develop
     permissions:
       contents: write
       packages: write
@@ -24,6 +24,5 @@ jobs:
       pull-requests: read
     with:
       images: '[{"name": "core-kura", "target": "service"}]'
-      docs-block: kura
       gitops-file: environments/release/core-kura/image.yaml
     secrets: inherit
