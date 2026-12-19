@@ -61,7 +61,7 @@ func New(logger *slog.Logger, opts Options) (*Maintainer, error) {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	config, err := pgx.ParseConfig(opts.DatabaseURL)
+	config, err := postgres.ParseConfig(opts.DatabaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}

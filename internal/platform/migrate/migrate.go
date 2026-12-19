@@ -59,7 +59,7 @@ func New(logger *slog.Logger, opts Options) (*Migrator, error) {
 	if opts.Source == nil {
 		return nil, errors.New("migrations source is required")
 	}
-	config, err := pgx.ParseConfig(opts.DatabaseURL)
+	config, err := postgres.ParseConfig(opts.DatabaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
