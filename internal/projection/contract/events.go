@@ -25,7 +25,7 @@ func ParseTransactionEvent(data []byte) (TransactionEvent, error) {
 	if err := json.Unmarshal(data, &body); err != nil {
 		return TransactionEvent{}, fmt.Errorf("decode transaction payload: %w", err)
 	}
-	id := contractkit.FromID(body.Id)
+	id := contractkit.FromID(body.ID)
 	if id.IsNil() || body.Version < 1 {
 		return TransactionEvent{}, errors.New("transaction payload without id or version")
 	}
@@ -76,9 +76,9 @@ func parseEntry(e apitypes.Entry, transactionID ids.UUID, description string, cr
 		return domain.StatementEntry{}, fmt.Errorf("version %d is not positive", *e.Version)
 	}
 	return domain.StatementEntry{
-		BalanceRef:    buildBalanceRef(e.AccountId, e.Asset, e.BalanceKey),
+		BalanceRef:    buildBalanceRef(e.AccountID, e.Asset, e.BalanceKey),
 		Version:       *e.Version,
-		EntryID:       contractkit.FromID(e.Id),
+		EntryID:       contractkit.FromID(e.ID),
 		TransactionID: transactionID,
 		Kind:          string(e.Kind),
 		Direction:     string(e.Direction),
@@ -102,7 +102,7 @@ func ParseHoldEvent(data []byte) (HoldEvent, error) {
 	if err := json.Unmarshal(data, &hold); err != nil {
 		return HoldEvent{}, fmt.Errorf("decode hold payload: %w", err)
 	}
-	id := contractkit.FromID(hold.Id)
+	id := contractkit.FromID(hold.ID)
 	if id.IsNil() || hold.Version < 1 {
 		return HoldEvent{}, errors.New("hold payload without id or version")
 	}
@@ -114,7 +114,7 @@ func ParseHoldEvent(data []byte) (HoldEvent, error) {
 		return HoldEvent{}, fmt.Errorf("hold balance_version %d is not positive", hold.BalanceVersion)
 	}
 	change := domain.BalanceChange{
-		BalanceRef: buildBalanceRef(hold.AccountId, hold.Asset, hold.BalanceKey),
+		BalanceRef: buildBalanceRef(hold.AccountID, hold.Asset, hold.BalanceKey),
 		Version:    hold.BalanceVersion,
 		SourceID:   id,
 		ChangedAt:  hold.CreatedAt,
@@ -133,7 +133,7 @@ func ParseHoldEvent(data []byte) (HoldEvent, error) {
 	return HoldEvent{
 		Hold: domain.Hold{
 			ID: id, Version: hold.Version, AccountID: change.AccountID, Status: string(hold.Status),
-			ExternalID: hold.ExternalId, CreatedAt: hold.CreatedAt, Body: data,
+			ExternalID: hold.ExternalID, CreatedAt: hold.CreatedAt, Body: data,
 		},
 		Change: change,
 	}, nil
@@ -144,7 +144,7 @@ func ParseOverdraftLimitEvent(data []byte, version int64) (domain.OverdraftLimit
 	if err := json.Unmarshal(data, &balance); err != nil {
 		return domain.OverdraftLimit{}, fmt.Errorf("decode balance payload: %w", err)
 	}
-	limit := domain.OverdraftLimit{BalanceRef: buildBalanceRef(balance.AccountId, balance.Asset, balance.BalanceKey), Version: version}
+	limit := domain.OverdraftLimit{BalanceRef: buildBalanceRef(balance.AccountID, balance.Asset, balance.BalanceKey), Version: version}
 	if balance.OverdraftLimit != nil {
 		value, err := parseAmount("overdraft_limit", *balance.OverdraftLimit)
 		if err != nil {
@@ -155,7 +155,7 @@ func ParseOverdraftLimitEvent(data []byte, version int64) (domain.OverdraftLimit
 	return limit, nil
 }
 
-func buildBalanceRef(accountID apitypes.Id, asset, key string) domain.BalanceRef {
+func buildBalanceRef(accountID apitypes.ID, asset, key string) domain.BalanceRef {
 	if key == "" {
 		key = domain.DefaultBalanceKey
 	}

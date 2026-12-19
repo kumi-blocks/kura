@@ -16,7 +16,7 @@ type FeeSimulator interface {
 
 func (t *TransactionRoutes) simulateFees(ctx context.Context, in *simulateFeesInput) (*feeSimulationOutput, error) {
 	posting, err := buildPosting(apitypes.CreateTransactionRequest{
-		LedgerId:     contractkit.ToID(in.LedgerID),
+		LedgerID:     contractkit.ToID(in.LedgerID),
 		RouteCode:    &in.RouteCode,
 		RouteVersion: in.Body.RouteVersion,
 		Amount:       &in.Body.Amount,

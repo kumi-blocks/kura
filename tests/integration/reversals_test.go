@@ -57,12 +57,12 @@ func TestReversalMirrorsTheOriginalAndLinksBoth(t *testing.T) {
 	original := h.transfer(h.payer, h.payee, "250")
 	key := ids.NewV7().String()
 
-	first := h.reverse(original.Id, key, `{"description":"Customer refund","external_id":"refund-`+key+`"}`)
+	first := h.reverse(original.ID, key, `{"description":"Customer refund","external_id":"refund-`+key+`"}`)
 	if first.Code != http.StatusCreated {
 		t.Fatalf("reverse: %d %s", first.Code, first.Body.String())
 	}
 	reversal := decodeBody[apitypes.Transaction](t, first)
-	if reversal.Type != apitypes.Reversal || reversal.ReversalOf == nil || *reversal.ReversalOf != original.Id || reversal.Version != 1 {
+	if reversal.Type != apitypes.Reversal || reversal.ReversalOf == nil || *reversal.ReversalOf != original.ID || reversal.Version != 1 {
 		t.Fatalf("unexpected reversal: %+v", reversal)
 	}
 	assertMirroredEntries(t, original, reversal)
@@ -73,14 +73,14 @@ func TestReversalMirrorsTheOriginalAndLinksBoth(t *testing.T) {
 		t.Fatalf("payee has %d", posted)
 	}
 
-	replay := h.reverse(original.Id, key, `{"description":"Customer refund","external_id":"refund-`+key+`"}`)
+	replay := h.reverse(original.ID, key, `{"description":"Customer refund","external_id":"refund-`+key+`"}`)
 	if replay.Code != http.StatusCreated || replay.Header().Get("Idempotent-Replayed") != "true" || replay.Body.String() != first.Body.String() {
 		t.Fatalf("replay: %d %s", replay.Code, replay.Body.String())
 	}
-	h.expectProblem(h.reverse(original.Id, key, `{}`), errs.IdempotencyKeyReused)
-	h.expectProblem(h.reverse(original.Id, "", `{}`), errs.IdempotencyKeyRequired)
-	h.expectProblem(h.reverse(original.Id, ids.NewV7().String(), `{}`), domain.ErrTransactionAlreadyReversed)
-	h.expectProblem(h.reverse(reversal.Id, ids.NewV7().String(), `{}`), domain.ErrTransactionNotReversible)
+	h.expectProblem(h.reverse(original.ID, key, `{}`), errs.IdempotencyKeyReused)
+	h.expectProblem(h.reverse(original.ID, "", `{}`), errs.IdempotencyKeyRequired)
+	h.expectProblem(h.reverse(original.ID, ids.NewV7().String(), `{}`), domain.ErrTransactionAlreadyReversed)
+	h.expectProblem(h.reverse(reversal.ID, ids.NewV7().String(), `{}`), domain.ErrTransactionNotReversible)
 	h.expectProblem(h.reverse(ids.NewV7(), ids.NewV7().String(), `{}`), errs.NotFound)
 	h.expectReversalEvents(original, reversal)
 }
@@ -92,7 +92,7 @@ func assertMirroredEntries(t *testing.T, original, reversal apitypes.Transaction
 	}
 	for i, e := range reversal.Entries {
 		o := original.Entries[i]
-		if e.AccountId != o.AccountId || e.Amount != o.Amount || e.Direction == o.Direction || *e.Version != *o.Version+1 || *e.BalanceBefore != *o.BalanceAfter {
+		if e.AccountID != o.AccountID || e.Amount != o.Amount || e.Direction == o.Direction || *e.Version != *o.Version+1 || *e.BalanceBefore != *o.BalanceAfter {
 			t.Fatalf("entry %d %+v does not mirror %+v", i, e, o)
 		}
 	}
@@ -100,12 +100,12 @@ func assertMirroredEntries(t *testing.T, original, reversal apitypes.Transaction
 
 func (h *holdAPI) expectReversalEvents(original, reversal apitypes.Transaction) {
 	h.t.Helper()
-	expectEvents(h.t, h.listOutbox(reversal.Id.String()), ledgerpg.TransactionCreatedV1+" "+ledgerpg.TransactionTopicV1+" v1")
-	expectEvents(h.t, h.listOutbox(original.Id.String()),
+	expectEvents(h.t, h.listOutbox(reversal.ID.String()), ledgerpg.TransactionCreatedV1+" "+ledgerpg.TransactionTopicV1+" v1")
+	expectEvents(h.t, h.listOutbox(original.ID.String()),
 		ledgerpg.TransactionCreatedV1+" "+ledgerpg.TransactionTopicV1+" v1",
 		ledgerpg.TransactionReversedV1+" "+ledgerpg.TransactionTopicV1+" v2")
-	reversed := h.readReversalPayload(original.Id.String())
-	if reversed.ReversedBy == nil || *reversed.ReversedBy != reversal.Id || reversed.Version != 2 || len(reversed.Entries) != len(original.Entries) {
+	reversed := h.readReversalPayload(original.ID.String())
+	if reversed.ReversedBy == nil || *reversed.ReversedBy != reversal.ID || reversed.Version != 2 || len(reversed.Entries) != len(original.Entries) {
 		h.t.Fatalf("unexpected reversed payload: %+v", reversed)
 	}
 }
@@ -115,15 +115,15 @@ func TestReversalFollowsTheOverdraftRules(t *testing.T) {
 	original := h.transfer(h.payer, h.payee, "400")
 	h.transfer(h.payee, h.payer, "300")
 
-	h.expectProblem(h.reverse(original.Id, ids.NewV7().String(), `{}`), domain.ErrInsufficientFunds)
+	h.expectProblem(h.reverse(original.ID, ids.NewV7().String(), `{}`), domain.ErrInsufficientFunds)
 	if posted, _, _ := h.readBalance(h.payee); posted != 100 {
 		t.Fatalf("payee has %d after a refused reversal", posted)
 	}
 	small := h.transfer(h.payer, h.payee, "50")
 	h.exec(`UPDATE accounts SET status = 'blocked' WHERE id = $1`, h.payee)
-	h.expectProblem(h.reverse(small.Id, ids.NewV7().String(), `{}`), catalogapi.ErrAccountBlocked)
+	h.expectProblem(h.reverse(small.ID, ids.NewV7().String(), `{}`), catalogapi.ErrAccountBlocked)
 	h.exec(`UPDATE accounts SET status = 'active' WHERE id = $1`, h.payee)
-	if rec := h.reverse(small.Id, ids.NewV7().String(), `{}`); rec.Code != http.StatusCreated {
+	if rec := h.reverse(small.ID, ids.NewV7().String(), `{}`); rec.Code != http.StatusCreated {
 		t.Fatalf("reverse: %d %s", rec.Code, rec.Body.String())
 	}
 }
@@ -131,13 +131,13 @@ func TestReversalFollowsTheOverdraftRules(t *testing.T) {
 func TestReversalOfACommittedHold(t *testing.T) {
 	h := newHoldAPI(t)
 	hold := h.placeHold("")
-	rec := h.commitHold(hold.Id, ids.NewV7().String(), buildLegJSON(h.payer, "debit", "200"), buildLegJSON(h.payee, "credit", "200"))
+	rec := h.commitHold(hold.ID, ids.NewV7().String(), buildLegJSON(h.payer, "debit", "200"), buildLegJSON(h.payee, "credit", "200"))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("commit: %d %s", rec.Code, rec.Body.String())
 	}
 	committed := decodeBody[apitypes.CommitHoldResult](t, rec)
 
-	reversal := h.reverse(committed.Transaction.Id, ids.NewV7().String(), `{}`)
+	reversal := h.reverse(committed.Transaction.ID, ids.NewV7().String(), `{}`)
 	if reversal.Code != http.StatusCreated {
 		t.Fatalf("reverse: %d %s", reversal.Code, reversal.Body.String())
 	}
@@ -150,36 +150,36 @@ func TestProjectionShowsTheReversalLink(t *testing.T) {
 	client := newKuraClient(t, startKura(t))
 	asset := "R" + strings.ToUpper(strings.ReplaceAll(ids.NewV7().String(), "-", "")[20:32])
 	source, destination := client.createAccounts(asset)
-	original := client.transfer(source.LedgerId, source, destination, asset, "700")
+	original := client.transfer(source.LedgerID, source, destination, asset, "700")
 
 	var partial, reversal apitypes.Transaction
-	client.expect(client.send(http.MethodPost, "/kura/v1/transactions/"+original.Id.String()+"/reversal", map[string]any{
+	client.expect(client.send(http.MethodPost, "/kura/v1/transactions/"+original.ID.String()+"/reversal", map[string]any{
 		"legs": []map[string]any{
-			{"account_id": source.Id, "direction": "debit", "amount": "200", "asset": asset},
-			{"account_id": destination.Id, "direction": "credit", "amount": "200", "asset": asset},
+			{"account_id": source.ID, "direction": "debit", "amount": "200", "asset": asset},
+			{"account_id": destination.ID, "direction": "credit", "amount": "200", "asset": asset},
 		},
 	}), http.StatusCreated, &partial)
-	client.expect(client.send(http.MethodPost, "/kura/v1/transactions/"+original.Id.String()+"/reversal", map[string]any{"description": "refund"}), http.StatusCreated, &reversal)
-	statementPath := "/kura/v1/accounts/" + destination.Id.String() + "/statement?asset=" + asset
+	client.expect(client.send(http.MethodPost, "/kura/v1/transactions/"+original.ID.String()+"/reversal", map[string]any{"description": "refund"}), http.StatusCreated, &reversal)
+	statementPath := "/kura/v1/accounts/" + destination.ID.String() + "/statement?asset=" + asset
 	testkit.WaitFor(t, "the projection of the reversal", func() bool {
 		var got apitypes.Transaction
-		response := client.send(http.MethodGet, "/kura/v1/transactions/"+original.Id.String()+"?min_version=1", nil)
+		response := client.send(http.MethodGet, "/kura/v1/transactions/"+original.ID.String()+"?min_version=1", nil)
 		if response.status != http.StatusOK || json.Unmarshal(response.body, &got) != nil {
 			return false
 		}
 		return got.ReversedBy != nil && client.send(http.MethodGet, statementPath+"&min_version=3", nil).status == http.StatusOK
 	})
 
-	assertStatementLinks(t, client.readStatement(destination.Id, url.Values{"asset": {asset}}), original, partial, reversal)
+	assertStatementLinks(t, client.readStatement(destination.ID, url.Values{"asset": {asset}}), original, partial, reversal)
 	var balance apitypes.Balance
-	client.expect(client.send(http.MethodGet, "/kura/v1/accounts/"+destination.Id.String()+"/balances/"+asset+"?min_version=3", nil), http.StatusOK, &balance)
+	client.expect(client.send(http.MethodGet, "/kura/v1/accounts/"+destination.ID.String()+"/balances/"+asset+"?min_version=3", nil), http.StatusOK, &balance)
 	if balance.Posted != "0" || balance.Version != 3 {
 		t.Errorf("destination balance = %+v, want 0 at version 3", balance)
 	}
 
 	var got apitypes.Transaction
-	client.expect(client.send(http.MethodGet, "/kura/v1/transactions/"+original.Id.String(), nil), http.StatusOK, &got)
-	if got.Version != 3 || got.ReversedBy == nil || *got.ReversedBy != reversal.Id || got.Reversals == nil || len(*got.Reversals) != 2 {
+	client.expect(client.send(http.MethodGet, "/kura/v1/transactions/"+original.ID.String(), nil), http.StatusOK, &got)
+	if got.Version != 3 || got.ReversedBy == nil || *got.ReversedBy != reversal.ID || got.Reversals == nil || len(*got.Reversals) != 2 {
 		t.Errorf("original transaction = %+v", got)
 	}
 }
@@ -190,13 +190,13 @@ func assertStatementLinks(t *testing.T, statement apitypes.StatementList, origin
 		t.Fatalf("statement = %+v", statement.Data)
 	}
 	newest, middle, oldest := statement.Data[0], statement.Data[1], statement.Data[2]
-	if newest.TransactionId != reversal.Id || newest.ReversalOf == nil || *newest.ReversalOf != original.Id || newest.BalanceAfter != "0" {
+	if newest.TransactionID != reversal.ID || newest.ReversalOf == nil || *newest.ReversalOf != original.ID || newest.BalanceAfter != "0" {
 		t.Errorf("reversal entry = %+v", newest)
 	}
-	if middle.TransactionId != partial.Id || middle.ReversalOf == nil || *middle.ReversalOf != original.Id || middle.Amount != "200" {
+	if middle.TransactionID != partial.ID || middle.ReversalOf == nil || *middle.ReversalOf != original.ID || middle.Amount != "200" {
 		t.Errorf("partial reversal entry = %+v", middle)
 	}
-	if oldest.TransactionId != original.Id || oldest.ReversedBy == nil || *oldest.ReversedBy != reversal.Id ||
+	if oldest.TransactionID != original.ID || oldest.ReversedBy == nil || *oldest.ReversedBy != reversal.ID ||
 		oldest.ReversedAmount == nil || *oldest.ReversedAmount != "700" {
 		t.Errorf("original entry = %+v", oldest)
 	}

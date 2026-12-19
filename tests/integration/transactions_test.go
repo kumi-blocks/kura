@@ -136,7 +136,7 @@ func TestPostTransactionWritesEntriesAndEvent(t *testing.T) {
 	}
 	api.expectProblem(api.post(key, buildLegJSON(payer, "debit", "401"), buildLegJSON(payee, "credit", "401")), errs.IdempotencyKeyReused)
 
-	count, eventType, topic := api.countOutbox(created.Id.String())
+	count, eventType, topic := api.countOutbox(created.ID.String())
 	if count != 1 || eventType != ledgerpg.TransactionCreatedV1 || topic != ledgerpg.TransactionTopicV1 {
 		t.Fatalf("outbox has %d rows of %q on %q", count, eventType, topic)
 	}

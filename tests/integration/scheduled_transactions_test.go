@@ -33,7 +33,7 @@ const scheduleLead = 300 * time.Millisecond
 
 type scheduledAPI struct {
 	*routeAPI
-	payer, payee apitypes.Id
+	payer, payee apitypes.ID
 }
 
 func newScheduledAPI(t *testing.T) *scheduledAPI {
@@ -48,10 +48,10 @@ func newScheduledAPI(t *testing.T) *scheduledAPI {
 	s := &scheduledAPI{routeAPI: api, payer: api.openAccount(false), payee: api.openAccount(false)}
 	funding := api.openAccount(true)
 	legs := []apitypes.Leg{
-		{AccountId: funding, Direction: "debit", Amount: "1000", Asset: "BRL"},
-		{AccountId: s.payer, Direction: "credit", Amount: "1000", Asset: "BRL"},
+		{AccountID: funding, Direction: "debit", Amount: "1000", Asset: "BRL"},
+		{AccountID: s.payer, Direction: "credit", Amount: "1000", Asset: "BRL"},
 	}
-	api.expect(api.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerId: api.ledger.Id, Legs: &legs}), http.StatusCreated, nil)
+	api.expect(api.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerID: api.ledger.ID, Legs: &legs}), http.StatusCreated, nil)
 	return s
 }
 
@@ -89,10 +89,10 @@ func (s *scheduledAPI) sendWithKey(path, key string, body any) catalogResponse {
 
 func (s *scheduledAPI) buildTransfer(amount string, executeAt time.Time) apitypes.CreateScheduledTransactionRequest {
 	legs := []apitypes.Leg{
-		{AccountId: s.payer, Direction: "debit", Amount: amount, Asset: "BRL"},
-		{AccountId: s.payee, Direction: "credit", Amount: amount, Asset: "BRL"},
+		{AccountID: s.payer, Direction: "debit", Amount: amount, Asset: "BRL"},
+		{AccountID: s.payee, Direction: "credit", Amount: amount, Asset: "BRL"},
 	}
-	return apitypes.CreateScheduledTransactionRequest{LedgerId: s.ledger.Id, ExecuteAt: executeAt, Legs: &legs}
+	return apitypes.CreateScheduledTransactionRequest{LedgerID: s.ledger.ID, ExecuteAt: executeAt, Legs: &legs}
 }
 
 func (s *scheduledAPI) schedule(request apitypes.CreateScheduledTransactionRequest) apitypes.ScheduledTransaction {
@@ -102,7 +102,7 @@ func (s *scheduledAPI) schedule(request apitypes.CreateScheduledTransactionReque
 	return scheduled
 }
 
-func (s *scheduledAPI) cancel(id apitypes.Id) catalogResponse {
+func (s *scheduledAPI) cancel(id apitypes.ID) catalogResponse {
 	s.t.Helper()
 	return s.sendWithKey("/kura/v1/scheduled-transactions/"+id.String()+"/cancel", "", nil)
 }
@@ -116,7 +116,7 @@ func (s *scheduledAPI) runDue(poster *command.PostDueScheduledTransactions) comm
 	return out
 }
 
-func (s *scheduledAPI) readPosted(account apitypes.Id) (posted, version int64) {
+func (s *scheduledAPI) readPosted(account apitypes.ID) (posted, version int64) {
 	s.t.Helper()
 	tx := beginScoped(s.t, connect(s.t, shared.appURL), productSchema, s.tenant.ID.String())
 	defer func() { _ = tx.Rollback(context.Background()) }()
@@ -128,14 +128,14 @@ func (s *scheduledAPI) readPosted(account apitypes.Id) (posted, version int64) {
 	return posted, version
 }
 
-func (s *scheduledAPI) readState(id apitypes.Id) (status string, postings int) {
+func (s *scheduledAPI) readState(id apitypes.ID) (status string, postings int) {
 	s.t.Helper()
 	s.queryTenant(&status, `SELECT status FROM scheduled_transactions WHERE id = $1`, id)
 	s.queryTenant(&postings, `SELECT count(*) FROM transactions WHERE scheduled_transaction_id = $1`, id)
 	return status, postings
 }
 
-func (s *scheduledAPI) expectEventTypes(id apitypes.Id, want ...string) {
+func (s *scheduledAPI) expectEventTypes(id apitypes.ID, want ...string) {
 	s.t.Helper()
 	rows := s.listOutbox(id.String())
 	got := make([]string, 0, len(rows))
@@ -160,7 +160,7 @@ func TestScheduledTransactionIsPostedOnceByTwoSchedulers(t *testing.T) {
 	scheduled := make([]apitypes.ScheduledTransaction, 0, 6)
 	for i := range 6 {
 		request := s.buildTransfer("100", executeAt)
-		request.ExternalId = ptr("rent-" + ids.NewV7().String())
+		request.ExternalID = ptr("rent-" + ids.NewV7().String())
 		if i == 0 {
 			request.Description = ptr("Rent")
 		}
@@ -174,15 +174,15 @@ func TestScheduledTransactionIsPostedOnceByTwoSchedulers(t *testing.T) {
 	seen := s.runInParallel(newScheduledPoster(t), newScheduledPoster(t))
 
 	for _, item := range scheduled {
-		if seen[ids.UUID(item.Id)] != 1 {
-			t.Fatalf("scheduled transaction %s posted %d times by the two schedulers", item.Id, seen[ids.UUID(item.Id)])
+		if seen[ids.UUID(item.ID)] != 1 {
+			t.Fatalf("scheduled transaction %s posted %d times by the two schedulers", item.ID, seen[ids.UUID(item.ID)])
 		}
-		s.expectPostedOnce(item.Id)
+		s.expectPostedOnce(item.ID)
 	}
 	if posted, _ := s.readPosted(s.payer); posted != 400 {
 		t.Fatalf("payer has %d, want 400", posted)
 	}
-	s.expectProjectedPosting(scheduled[0].Id, executeAt)
+	s.expectProjectedPosting(scheduled[0].ID, executeAt)
 }
 
 func (s *scheduledAPI) runInParallel(posters ...*command.PostDueScheduledTransactions) map[ids.UUID]int {
@@ -202,7 +202,7 @@ func (s *scheduledAPI) runInParallel(posters ...*command.PostDueScheduledTransac
 	return seen
 }
 
-func (s *scheduledAPI) expectPostedOnce(id apitypes.Id) {
+func (s *scheduledAPI) expectPostedOnce(id apitypes.ID) {
 	s.t.Helper()
 	if status, postings := s.readState(id); status != "posted" || postings != 1 {
 		s.t.Fatalf("%s is %s with %d postings, want posted once", id, status, postings)
@@ -210,18 +210,18 @@ func (s *scheduledAPI) expectPostedOnce(id apitypes.Id) {
 	s.expectEventTypes(id, ledgerpg.ScheduledTransactionCreatedV1, ledgerpg.ScheduledTransactionPostedV1)
 }
 
-func (s *scheduledAPI) expectProjectedPosting(id apitypes.Id, executeAt time.Time) {
+func (s *scheduledAPI) expectProjectedPosting(id apitypes.ID, executeAt time.Time) {
 	s.t.Helper()
 	t := s.t
 	var got apitypes.ScheduledTransaction
 	s.expect(s.send(http.MethodGet, "/kura/v1/scheduled-transactions/"+id.String()+"?min_version=2", nil), http.StatusOK, &got)
-	if got.Status != apitypes.ScheduledTransactionStatusPosted || got.Version != 2 || got.TransactionId == nil || got.ExecutedAt == nil ||
+	if got.Status != apitypes.ScheduledTransactionStatusPosted || got.Version != 2 || got.TransactionID == nil || got.ExecutedAt == nil ||
 		got.ExecutedAt.Before(executeAt) || *got.Description != "Rent" {
 		t.Fatalf("projected = %+v", got)
 	}
 	var transaction apitypes.Transaction
-	s.expect(s.send(http.MethodGet, "/kura/v1/transactions/"+got.TransactionId.String(), nil), http.StatusOK, &transaction)
-	if transaction.ScheduledTransactionId == nil || *transaction.ScheduledTransactionId != got.Id || *transaction.ExternalId != *got.ExternalId ||
+	s.expect(s.send(http.MethodGet, "/kura/v1/transactions/"+got.TransactionID.String(), nil), http.StatusOK, &transaction)
+	if transaction.ScheduledTransactionID == nil || *transaction.ScheduledTransactionID != got.ID || *transaction.ExternalID != *got.ExternalID ||
 		!transaction.CreatedAt.Equal(*got.ExecutedAt) || transaction.Type != apitypes.Posting {
 		t.Fatalf("transaction = %+v", transaction)
 	}
@@ -236,25 +236,25 @@ func TestScheduledTransactionFailsOnInsufficientFundsWithoutMovingMoney(t *testi
 
 	out := s.runDue(newScheduledPoster(t))
 
-	if !slices.ContainsFunc(out.Failed, func(f domain.ScheduledTransaction) bool { return f.ID == ids.UUID(scheduled.Id) }) {
-		t.Fatalf("failed = %+v, want %s", out.Failed, scheduled.Id)
+	if !slices.ContainsFunc(out.Failed, func(f domain.ScheduledTransaction) bool { return f.ID == ids.UUID(scheduled.ID) }) {
+		t.Fatalf("failed = %+v, want %s", out.Failed, scheduled.ID)
 	}
-	if status, postings := s.readState(scheduled.Id); status != "failed" || postings != 0 {
+	if status, postings := s.readState(scheduled.ID); status != "failed" || postings != 0 {
 		t.Fatalf("status %s with %d postings, want failed and none", status, postings)
 	}
 	if posted, version := s.readPosted(s.payer); posted != 1000 || version != versionBefore {
 		t.Fatalf("payer %d at version %d, want 1000 at %d", posted, version, versionBefore)
 	}
-	s.expectEventTypes(scheduled.Id, ledgerpg.ScheduledTransactionCreatedV1, ledgerpg.ScheduledTransactionFailedV1)
+	s.expectEventTypes(scheduled.ID, ledgerpg.ScheduledTransactionCreatedV1, ledgerpg.ScheduledTransactionFailedV1)
 
 	var got apitypes.ScheduledTransaction
-	s.expect(s.send(http.MethodGet, "/kura/v1/scheduled-transactions/"+scheduled.Id.String()+"?min_version=2", nil), http.StatusOK, &got)
+	s.expect(s.send(http.MethodGet, "/kura/v1/scheduled-transactions/"+scheduled.ID.String()+"?min_version=2", nil), http.StatusOK, &got)
 	if got.Status != apitypes.ScheduledTransactionStatusFailed || got.Failure == nil || got.Failure.Code != string(domain.ErrInsufficientFunds.Code) ||
-		got.Failure.Detail == nil || got.TransactionId != nil {
+		got.Failure.Detail == nil || got.TransactionID != nil {
 		t.Fatalf("projected = %+v", got)
 	}
-	s.expectProblem(s.cancel(scheduled.Id), http.StatusConflict, domain.ErrScheduledTransactionNotPending)
-	if again := s.runDue(newScheduledPoster(t)); slices.ContainsFunc(again.Failed, func(f domain.ScheduledTransaction) bool { return f.ID == ids.UUID(scheduled.Id) }) {
+	s.expectProblem(s.cancel(scheduled.ID), http.StatusConflict, domain.ErrScheduledTransactionNotPending)
+	if again := s.runDue(newScheduledPoster(t)); slices.ContainsFunc(again.Failed, func(f domain.ScheduledTransaction) bool { return f.ID == ids.UUID(scheduled.ID) }) {
 		t.Fatal("a failed scheduled transaction ran again")
 	}
 }
@@ -262,7 +262,7 @@ func TestScheduledTransactionFailsOnInsufficientFundsWithoutMovingMoney(t *testi
 func TestCancelRetriedWithItsKeyReplaysTheFirstAnswer(t *testing.T) {
 	s := newScheduledAPI(t)
 	scheduled := s.schedule(s.buildTransfer("10", time.Now().Add(time.Hour)))
-	path := "/kura/v1/scheduled-transactions/" + scheduled.Id.String() + "/cancel"
+	path := "/kura/v1/scheduled-transactions/" + scheduled.ID.String() + "/cancel"
 	key := ids.NewV7().String()
 
 	first := s.sendWithKey(path, key, nil)
@@ -271,7 +271,7 @@ func TestCancelRetriedWithItsKeyReplaysTheFirstAnswer(t *testing.T) {
 		t.Fatalf("first %d %s, replay %d %s", first.status, first.body, replay.status, replay.body)
 	}
 	s.expectProblem(s.sendWithKey(path, ids.NewV7().String(), nil), http.StatusConflict, domain.ErrScheduledTransactionNotPending)
-	s.expectEventTypes(scheduled.Id, ledgerpg.ScheduledTransactionCreatedV1, ledgerpg.ScheduledTransactionCanceledV1)
+	s.expectEventTypes(scheduled.ID, ledgerpg.ScheduledTransactionCreatedV1, ledgerpg.ScheduledTransactionCanceledV1)
 }
 
 func TestCancelRacingTheSchedulerNeverPostsACanceledTransaction(t *testing.T) {
@@ -288,28 +288,28 @@ func TestCancelRacingTheSchedulerNeverPostsACanceledTransaction(t *testing.T) {
 	var wg sync.WaitGroup
 	wg.Go(func() { s.runDue(poster) })
 	for i, item := range scheduled {
-		wg.Go(func() { cancels[i] = s.cancel(item.Id) })
+		wg.Go(func() { cancels[i] = s.cancel(item.ID) })
 	}
 	wg.Wait()
 	s.runDue(poster)
 
 	canceled := 0
 	for i, item := range scheduled {
-		status, postings := s.readState(item.Id)
+		status, postings := s.readState(item.ID)
 		switch cancels[i].status {
 		case http.StatusOK:
 			canceled++
 			if status != "canceled" || postings != 0 {
-				t.Fatalf("%s canceled with 200 is %s with %d postings", item.Id, status, postings)
+				t.Fatalf("%s canceled with 200 is %s with %d postings", item.ID, status, postings)
 			}
-			s.expectEventTypes(item.Id, ledgerpg.ScheduledTransactionCreatedV1, ledgerpg.ScheduledTransactionCanceledV1)
+			s.expectEventTypes(item.ID, ledgerpg.ScheduledTransactionCreatedV1, ledgerpg.ScheduledTransactionCanceledV1)
 		case http.StatusConflict:
 			s.expectProblem(cancels[i], http.StatusConflict, domain.ErrScheduledTransactionNotPending)
 			if status != "posted" || postings != 1 {
-				t.Fatalf("%s refused to cancel is %s with %d postings", item.Id, status, postings)
+				t.Fatalf("%s refused to cancel is %s with %d postings", item.ID, status, postings)
 			}
 		default:
-			t.Fatalf("cancel of %s: %d %s", item.Id, cancels[i].status, cancels[i].body)
+			t.Fatalf("cancel of %s: %d %s", item.ID, cancels[i].status, cancels[i].body)
 		}
 	}
 	if posted, _ := s.readPosted(s.payer); posted != 1000-int64(10*(len(scheduled)-canceled)) {
@@ -317,14 +317,14 @@ func TestCancelRacingTheSchedulerNeverPostsACanceledTransaction(t *testing.T) {
 	}
 	t.Logf("%d of %d canceled before the scheduler took them", canceled, len(scheduled))
 
-	s.expectProblem(s.cancel(apitypes.Id(ids.NewV7())), http.StatusNotFound, errs.NotFound)
+	s.expectProblem(s.cancel(apitypes.ID(ids.NewV7())), http.StatusNotFound, errs.NotFound)
 }
 
 func TestScheduledTransactionExternalID(t *testing.T) {
 	s := newScheduledAPI(t)
 	externalID := "once-" + ids.NewV7().String()
 	request := s.buildTransfer("10", time.Now().Add(time.Hour))
-	request.ExternalId = &externalID
+	request.ExternalID = &externalID
 	key := ids.NewV7().String()
 	first := s.sendWithKey("/kura/v1/scheduled-transactions", key, request)
 	s.expect(first, http.StatusCreated, nil)
@@ -336,20 +336,20 @@ func TestScheduledTransactionExternalID(t *testing.T) {
 
 	taken := "taken-" + ids.NewV7().String()
 	legs := []apitypes.Leg{
-		{AccountId: s.payer, Direction: "debit", Amount: "1", Asset: "BRL"},
-		{AccountId: s.payee, Direction: "credit", Amount: "1", Asset: "BRL"},
+		{AccountID: s.payer, Direction: "debit", Amount: "1", Asset: "BRL"},
+		{AccountID: s.payee, Direction: "credit", Amount: "1", Asset: "BRL"},
 	}
-	s.expect(s.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerId: s.ledger.Id, ExternalId: &taken, Legs: &legs}), http.StatusCreated, nil)
+	s.expect(s.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerID: s.ledger.ID, ExternalID: &taken, Legs: &legs}), http.StatusCreated, nil)
 	executeAt := time.Now().Add(scheduleLead)
 	clash := s.buildTransfer("10", executeAt)
-	clash.ExternalId = &taken
+	clash.ExternalID = &taken
 	scheduled := s.schedule(clash)
 	waitUntilDue(executeAt)
 	s.runDue(newScheduledPoster(t))
 
 	var failureCode string
-	s.queryTenant(&failureCode, `SELECT failure_code FROM scheduled_transactions WHERE id = $1`, scheduled.Id)
-	if status, postings := s.readState(scheduled.Id); status != "failed" || postings != 0 || failureCode != string(errs.Conflict.Code) {
+	s.queryTenant(&failureCode, `SELECT failure_code FROM scheduled_transactions WHERE id = $1`, scheduled.ID)
+	if status, postings := s.readState(scheduled.ID); status != "failed" || postings != 0 || failureCode != string(errs.Conflict.Code) {
 		t.Fatalf("status %s, %d postings, failure %s; want failed with KUMI-0006", status, postings, failureCode)
 	}
 }
@@ -362,7 +362,7 @@ func TestScheduledRouteIsPostedWithTheRouteVersionCurrentAtExecution(t *testing.
 	code, amount := "pix.out", "250"
 	accounts := apitypes.AccountsByParam{"payer": s.payer}
 	scheduled := s.schedule(apitypes.CreateScheduledTransactionRequest{
-		LedgerId: s.ledger.Id, ExecuteAt: executeAt, RouteCode: &code, Amount: &amount, Accounts: &accounts,
+		LedgerID: s.ledger.ID, ExecuteAt: executeAt, RouteCode: &code, Amount: &amount, Accounts: &accounts,
 	})
 	if scheduled.RouteVersion != nil || scheduled.Legs != nil || *scheduled.Amount != "250" {
 		t.Fatalf("scheduled = %+v, want the call as sent", scheduled)
@@ -373,13 +373,13 @@ func TestScheduledRouteIsPostedWithTheRouteVersionCurrentAtExecution(t *testing.
 	s.runDue(newScheduledPoster(t))
 
 	var got apitypes.ScheduledTransaction
-	s.expect(s.send(http.MethodGet, "/kura/v1/scheduled-transactions/"+scheduled.Id.String()+"?min_version=2", nil), http.StatusOK, &got)
-	if got.Status != apitypes.ScheduledTransactionStatusPosted || got.TransactionId == nil {
+	s.expect(s.send(http.MethodGet, "/kura/v1/scheduled-transactions/"+scheduled.ID.String()+"?min_version=2", nil), http.StatusOK, &got)
+	if got.Status != apitypes.ScheduledTransactionStatusPosted || got.TransactionID == nil {
 		t.Fatalf("scheduled = %+v", got)
 	}
 	var transaction apitypes.Transaction
-	s.expect(s.send(http.MethodGet, "/kura/v1/transactions/"+got.TransactionId.String(), nil), http.StatusOK, &transaction)
-	if transaction.RouteVersion == nil || *transaction.RouteVersion != 2 || transaction.Entries[1].AccountId != newBank {
+	s.expect(s.send(http.MethodGet, "/kura/v1/transactions/"+got.TransactionID.String(), nil), http.StatusOK, &transaction)
+	if transaction.RouteVersion == nil || *transaction.RouteVersion != 2 || transaction.Entries[1].AccountID != newBank {
 		t.Fatalf("transaction = %+v, want route version 2 crediting the new bank", transaction)
 	}
 	if posted, _ := s.readPosted(newBank); posted != 250 {
@@ -387,11 +387,11 @@ func TestScheduledRouteIsPostedWithTheRouteVersionCurrentAtExecution(t *testing.
 	}
 
 	var list apitypes.ScheduledTransactionList
-	s.expect(s.send(http.MethodGet, "/kura/v1/scheduled-transactions?status=posted&ledger_id="+s.ledger.Id.String(), nil), http.StatusOK, &list)
-	if len(list.Data) != 1 || list.Data[0].Id != scheduled.Id {
+	s.expect(s.send(http.MethodGet, "/kura/v1/scheduled-transactions?status=posted&ledger_id="+s.ledger.ID.String(), nil), http.StatusOK, &list)
+	if len(list.Data) != 1 || list.Data[0].ID != scheduled.ID {
 		t.Fatalf("list = %+v", list)
 	}
-	s.expect(s.send(http.MethodGet, "/kura/v1/scheduled-transactions?status=scheduled&ledger_id="+s.ledger.Id.String(), nil), http.StatusOK, &list)
+	s.expect(s.send(http.MethodGet, "/kura/v1/scheduled-transactions?status=scheduled&ledger_id="+s.ledger.ID.String(), nil), http.StatusOK, &list)
 	if len(list.Data) != 0 {
 		t.Fatalf("scheduled list = %+v, want empty", list)
 	}
@@ -418,7 +418,7 @@ func TestSchedulerWorkerPostsADueTransactionWithinOneInterval(t *testing.T) {
 	executeAt := time.Now().Add(500 * time.Millisecond)
 	scheduled := s.schedule(s.buildTransfer("100", executeAt))
 	for {
-		status, _ := s.readState(scheduled.Id)
+		status, _ := s.readState(scheduled.ID)
 		if status != "scheduled" {
 			break
 		}
@@ -427,7 +427,7 @@ func TestSchedulerWorkerPostsADueTransactionWithinOneInterval(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if status, postings := s.readState(scheduled.Id); status != "posted" || postings != 1 {
+	if status, postings := s.readState(scheduled.ID); status != "posted" || postings != 1 {
 		t.Fatalf("status %s with %d postings, want posted once", status, postings)
 	}
 }

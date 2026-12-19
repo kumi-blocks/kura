@@ -10,9 +10,9 @@ import (
 
 func ToHold(h domain.Hold) apitypes.Hold {
 	out := apitypes.Hold{
-		Id:              contractkit.ToID(h.ID),
-		LedgerId:        contractkit.ToID(h.LedgerID),
-		AccountId:       contractkit.ToID(h.AccountID),
+		ID:              contractkit.ToID(h.ID),
+		LedgerID:        contractkit.ToID(h.LedgerID),
+		AccountID:       contractkit.ToID(h.AccountID),
 		Amount:          strconv.FormatInt(h.Amount, 10),
 		Asset:           string(h.Asset),
 		BalanceKey:      h.BalanceKey,
@@ -28,14 +28,14 @@ func ToHold(h domain.Hold) apitypes.Hold {
 		out.CancelReason = &reason
 	}
 	if h.ExternalID != "" {
-		out.ExternalId = &h.ExternalID
+		out.ExternalID = &h.ExternalID
 	}
 	if h.Description != "" {
 		out.Description = &h.Description
 	}
 	if !h.TransactionID.IsNil() {
 		transactionID := contractkit.ToID(h.TransactionID)
-		out.TransactionId = &transactionID
+		out.TransactionID = &transactionID
 	}
 	if h.ExpiresAt != nil {
 		expiresAt := contractkit.ToTimestamp(*h.ExpiresAt)

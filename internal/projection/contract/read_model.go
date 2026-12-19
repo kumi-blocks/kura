@@ -11,7 +11,7 @@ import (
 
 func ToBalance(b domain.Balance) apitypes.Balance {
 	out := apitypes.Balance{
-		AccountId:  contractkit.ToID(b.AccountID),
+		AccountID:  contractkit.ToID(b.AccountID),
 		Asset:      b.Asset,
 		BalanceKey: b.BalanceKey,
 		Posted:     strconv.FormatInt(b.Posted, 10),
@@ -29,8 +29,8 @@ func ToBalance(b domain.Balance) apitypes.Balance {
 
 func ToStatementEntry(e domain.StatementEntry) apitypes.StatementEntry {
 	out := apitypes.StatementEntry{
-		EntryId:       contractkit.ToID(e.EntryID),
-		TransactionId: contractkit.ToID(e.TransactionID),
+		EntryID:       contractkit.ToID(e.EntryID),
+		TransactionID: contractkit.ToID(e.TransactionID),
 		Kind:          apitypes.EntryKind(e.Kind),
 		Direction:     apitypes.Direction(e.Direction),
 		Amount:        strconv.FormatInt(e.Amount, 10),
@@ -47,7 +47,7 @@ func ToStatementEntry(e domain.StatementEntry) apitypes.StatementEntry {
 	}
 	if !e.GroupID.IsNil() {
 		groupID := contractkit.ToID(e.GroupID)
-		out.GroupId = &groupID
+		out.GroupID = &groupID
 	}
 	if !e.ReversalOf.IsNil() {
 		reversalOf := contractkit.ToID(e.ReversalOf)

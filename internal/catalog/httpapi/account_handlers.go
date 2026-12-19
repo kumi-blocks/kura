@@ -15,7 +15,7 @@ import (
 func (c *CatalogRoutes) createAccount(ctx context.Context, in *createAccountInput) (*accountOutput, error) {
 	body := in.Body
 	input := command.CreateAccountInput{
-		LedgerID: contractkit.FromID(body.LedgerId), HolderID: readOptionalID(body.HolderId), ExternalID: body.ExternalId,
+		LedgerID: contractkit.FromID(body.LedgerID), HolderID: readOptionalID(body.HolderID), ExternalID: body.ExternalID,
 		Alias: body.Alias, Name: body.Name, Metadata: readMetadata(body.Metadata),
 	}
 	if body.NormalSide != nil {
@@ -31,7 +31,7 @@ func (c *CatalogRoutes) createAccount(ctx context.Context, in *createAccountInpu
 	return &accountOutput{Body: contract.ToAccount(account)}, nil
 }
 
-func readOptionalID(id *apitypes.Id) *ids.UUID {
+func readOptionalID(id *apitypes.ID) *ids.UUID {
 	if id == nil {
 		return nil
 	}
@@ -41,7 +41,7 @@ func readOptionalID(id *apitypes.Id) *ids.UUID {
 
 func (c *CatalogRoutes) updateAccount(ctx context.Context, in *updateAccountInput) (*accountOutput, error) {
 	body := in.Body
-	changes := domain.AccountChanges{Name: body.Name, HolderID: readOptionalID(body.HolderId), Metadata: readMetadata(body.Metadata)}
+	changes := domain.AccountChanges{Name: body.Name, HolderID: readOptionalID(body.HolderID), Metadata: readMetadata(body.Metadata)}
 	if body.Status != nil {
 		status := domain.AccountStatus(*body.Status)
 		changes.Status = &status

@@ -42,7 +42,7 @@ func TestReverseTransactionReturnsLinkedReversal(t *testing.T) {
 	description, externalID := "Customer refund", "refund-1"
 
 	out, err := reverse(reverser, &reverseTransactionInput{TransactionID: originalID, IdempotencyKey: "key-1",
-		Body: apitypes.ReverseTransactionRequest{Description: &description, ExternalId: &externalID}})
+		Body: apitypes.ReverseTransactionRequest{Description: &description, ExternalID: &externalID}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,8 +70,8 @@ func TestReverseTransactionMapsRefusals(t *testing.T) {
 func TestReverseTransactionReadsPartialLegs(t *testing.T) {
 	payer, payee, cash := ids.NewV7(), ids.NewV7(), "cash"
 	legs := []apitypes.ReversalLeg{
-		{AccountId: contractkit.ToID(payer), Direction: "debit", Amount: "200", Asset: "BRL"},
-		{AccountId: contractkit.ToID(payee), Direction: "credit", Amount: "200", Asset: "BRL", BalanceKey: &cash},
+		{AccountID: contractkit.ToID(payer), Direction: "debit", Amount: "200", Asset: "BRL"},
+		{AccountID: contractkit.ToID(payee), Direction: "credit", Amount: "200", Asset: "BRL", BalanceKey: &cash},
 	}
 	reverser := &fakeReverser{}
 
@@ -87,8 +87,8 @@ func TestReverseTransactionReadsPartialLegs(t *testing.T) {
 
 func TestReverseTransactionRefusesAmountsBeyondInt64(t *testing.T) {
 	legs := []apitypes.ReversalLeg{
-		{AccountId: contractkit.ToID(ids.NewV7()), Direction: "debit", Amount: "9223372036854775808", Asset: "BRL"},
-		{AccountId: contractkit.ToID(ids.NewV7()), Direction: "credit", Amount: "1", Asset: "BRL"},
+		{AccountID: contractkit.ToID(ids.NewV7()), Direction: "debit", Amount: "9223372036854775808", Asset: "BRL"},
+		{AccountID: contractkit.ToID(ids.NewV7()), Direction: "credit", Amount: "1", Asset: "BRL"},
 	}
 	reverser := &fakeReverser{}
 

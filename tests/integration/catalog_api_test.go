@@ -218,7 +218,7 @@ func (a *catalogAPI) listOutbox(aggregateID string) []catalogOutboxRow {
 	return result
 }
 
-func (a *catalogAPI) updateStatus(accountID apitypes.Id, status apitypes.AccountStatus) catalogResponse {
+func (a *catalogAPI) updateStatus(accountID apitypes.ID, status apitypes.AccountStatus) catalogResponse {
 	return a.send(http.MethodPatch, "/kura/v1/accounts/"+accountID.String(), apitypes.UpdateAccountRequest{Status: &status})
 }
 
@@ -234,7 +234,7 @@ func TestLedgersAreCreatedReadAndPagedByCursor(t *testing.T) {
 	}
 
 	var fetched apitypes.Ledger
-	api.expect(api.send(http.MethodGet, "/kura/v1/ledgers/"+created[1].Id.String(), nil), http.StatusOK, &fetched)
+	api.expect(api.send(http.MethodGet, "/kura/v1/ledgers/"+created[1].ID.String(), nil), http.StatusOK, &fetched)
 	if fetched.Name != prefix+"b" {
 		t.Fatalf("name = %q", fetched.Name)
 	}
@@ -244,17 +244,17 @@ func TestLedgersAreCreatedReadAndPagedByCursor(t *testing.T) {
 	if len(first.Data) != 2 || !first.Page.HasMore || first.Page.NextCursor == nil {
 		t.Fatalf("first page = %+v", first.Page)
 	}
-	if first.Data[0].Id != created[2].Id || first.Data[1].Id != created[1].Id {
+	if first.Data[0].ID != created[2].ID || first.Data[1].ID != created[1].ID {
 		t.Fatal("ledgers are not newest first")
 	}
 	api.expect(api.send(http.MethodGet, "/kura/v1/ledgers?limit=2&cursor="+*first.Page.NextCursor, nil), http.StatusOK, &second)
-	if len(second.Data) == 0 || second.Data[0].Id != created[0].Id {
+	if len(second.Data) == 0 || second.Data[0].ID != created[0].ID {
 		t.Fatalf("second page starts at %v", second.Data)
 	}
 
 	api.expectProblem(api.send(http.MethodPost, "/kura/v1/ledgers", apitypes.CreateLedgerRequest{Name: prefix + "a"}), http.StatusConflict, errs.Conflict)
 	api.expectProblem(api.send(http.MethodGet, "/kura/v1/ledgers/"+ids.NewV7().String(), nil), http.StatusNotFound, errs.NotFound)
-	behind := api.send(http.MethodGet, "/kura/v1/ledgers/"+created[0].Id.String()+"?min_version=2", nil)
+	behind := api.send(http.MethodGet, "/kura/v1/ledgers/"+created[0].ID.String()+"?min_version=2", nil)
 	api.expectProblem(behind, http.StatusConflict, errs.Conflict)
 	if behind.headers.Get("Retry-After") == "" {
 		t.Fatal("Retry-After is missing")
@@ -304,8 +304,8 @@ func TestAssetsAreRegisteredOnceAndReadByCode(t *testing.T) {
 
 	var fetched apitypes.Asset
 	api.expect(api.send(http.MethodGet, "/kura/v1/assets/"+code, nil), http.StatusOK, &fetched)
-	if fetched.Id != asset.Id {
-		t.Fatalf("fetched %s, want %s", fetched.Id, asset.Id)
+	if fetched.ID != asset.ID {
+		t.Fatalf("fetched %s, want %s", fetched.ID, asset.ID)
 	}
 	api.expectProblem(api.send(http.MethodGet, "/kura/v1/assets/ZZZ", nil), http.StatusNotFound, errs.NotFound)
 
@@ -314,7 +314,7 @@ func TestAssetsAreRegisteredOnceAndReadByCode(t *testing.T) {
 	if len(list.Data) == 0 {
 		t.Fatal("asset list is empty")
 	}
-	if events := api.listOutbox(asset.Id.String()); len(events) != 1 || events[0].eventType != "kura.asset.created.v1" || events[0].topic != "kura.asset.v1" {
+	if events := api.listOutbox(asset.ID.String()); len(events) != 1 || events[0].eventType != "kura.asset.created.v1" || events[0].topic != "kura.asset.v1" {
 		t.Fatalf("asset events = %+v", events)
 	}
 }
@@ -324,60 +324,60 @@ func TestAccountsAreOpenedListedAndFilteredWithCursor(t *testing.T) {
 	ledger := api.createLedger(ids.NewV7().String())
 	other := api.createLedger(ids.NewV7().String())
 	externalID := "customer-" + ids.NewV7().String()
-	first := api.createAccount(apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@one", Name: "One", ExternalId: &externalID})
-	api.createAccount(apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@two", Name: "Two"})
-	api.createAccount(apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@three", Name: "Three"})
-	api.createAccount(apitypes.CreateAccountRequest{LedgerId: other.Id, Alias: "@one", Name: "Other"})
+	first := api.createAccount(apitypes.CreateAccountRequest{LedgerID: ledger.ID, Alias: "@one", Name: "One", ExternalID: &externalID})
+	api.createAccount(apitypes.CreateAccountRequest{LedgerID: ledger.ID, Alias: "@two", Name: "Two"})
+	api.createAccount(apitypes.CreateAccountRequest{LedgerID: ledger.ID, Alias: "@three", Name: "Three"})
+	api.createAccount(apitypes.CreateAccountRequest{LedgerID: other.ID, Alias: "@one", Name: "Other"})
 
 	if first.Status != apitypes.AccountStatusActive || first.NormalSide != apitypes.NormalSide("credit") || first.AllowOverdraft || first.Version != 1 {
 		t.Fatalf("defaults = %+v", first)
 	}
-	api.expectProblem(api.send(http.MethodPost, "/kura/v1/accounts", apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@one", Name: "Dup"}), http.StatusConflict, errs.Conflict)
-	api.expectProblem(api.send(http.MethodPost, "/kura/v1/accounts", apitypes.CreateAccountRequest{LedgerId: apitypes.Id(ids.NewV7()), Alias: "@x", Name: "X"}), http.StatusUnprocessableEntity, domain.ErrUnknownLedger)
+	api.expectProblem(api.send(http.MethodPost, "/kura/v1/accounts", apitypes.CreateAccountRequest{LedgerID: ledger.ID, Alias: "@one", Name: "Dup"}), http.StatusConflict, errs.Conflict)
+	api.expectProblem(api.send(http.MethodPost, "/kura/v1/accounts", apitypes.CreateAccountRequest{LedgerID: apitypes.ID(ids.NewV7()), Alias: "@x", Name: "X"}), http.StatusUnprocessableEntity, domain.ErrUnknownLedger)
 
 	api.assertAccountPages(ledger, other, first)
 	api.assertAccountFilters(first, other, externalID)
 
 	var fetched apitypes.Account
-	api.expect(api.send(http.MethodGet, "/kura/v1/accounts/"+first.Id.String(), nil), http.StatusOK, &fetched)
-	if fetched.ExternalId == nil || *fetched.ExternalId != externalID {
+	api.expect(api.send(http.MethodGet, "/kura/v1/accounts/"+first.ID.String(), nil), http.StatusOK, &fetched)
+	if fetched.ExternalID == nil || *fetched.ExternalID != externalID {
 		t.Fatalf("fetched = %+v", fetched)
 	}
 	api.expectProblem(api.send(http.MethodGet, "/kura/v1/accounts/not-a-uuid", nil), http.StatusBadRequest, errs.ValidationFailed)
 
-	events := api.listOutbox(first.Id.String())
+	events := api.listOutbox(first.ID.String())
 	if len(events) != 1 || events[0].eventType != "kura.account.created.v1" || events[0].topic != "kura.account.v1" || events[0].version != 1 {
 		t.Fatalf("account events = %+v", events)
 	}
 	var payload apitypes.Account
-	if err := json.Unmarshal(events[0].payload, &payload); err != nil || payload.Id != first.Id || payload.Alias != "@one" {
+	if err := json.Unmarshal(events[0].payload, &payload); err != nil || payload.ID != first.ID || payload.Alias != "@one" {
 		t.Fatalf("payload = %s (%v)", events[0].payload, err)
 	}
 }
 
 func (a *catalogAPI) assertAccountPages(ledger, other apitypes.Ledger, first apitypes.Account) {
 	a.t.Helper()
-	filter := "/kura/v1/accounts?ledger_id=" + ledger.Id.String()
+	filter := "/kura/v1/accounts?ledger_id=" + ledger.ID.String()
 	var page1, page2 apitypes.AccountList
 	a.expect(a.send(http.MethodGet, filter+"&limit=2", nil), http.StatusOK, &page1)
 	if len(page1.Data) != 2 || !page1.Page.HasMore {
 		a.t.Fatalf("page 1 = %d items, %+v", len(page1.Data), page1.Page)
 	}
 	a.expect(a.send(http.MethodGet, filter+"&limit=2&cursor="+*page1.Page.NextCursor, nil), http.StatusOK, &page2)
-	if len(page2.Data) != 1 || page2.Page.HasMore || page2.Data[0].Id != first.Id {
+	if len(page2.Data) != 1 || page2.Page.HasMore || page2.Data[0].ID != first.ID {
 		a.t.Fatalf("page 2 = %+v", page2)
 	}
-	a.expectProblem(a.send(http.MethodGet, "/kura/v1/accounts?ledger_id="+other.Id.String()+"&limit=2&cursor="+*page1.Page.NextCursor, nil), http.StatusBadRequest, errs.InvalidCursor)
+	a.expectProblem(a.send(http.MethodGet, "/kura/v1/accounts?ledger_id="+other.ID.String()+"&limit=2&cursor="+*page1.Page.NextCursor, nil), http.StatusBadRequest, errs.InvalidCursor)
 }
 
 func (a *catalogAPI) assertAccountFilters(first apitypes.Account, other apitypes.Ledger, externalID string) {
 	a.t.Helper()
 	var byExternal, byAlias apitypes.AccountList
 	a.expect(a.send(http.MethodGet, "/kura/v1/accounts?external_id="+externalID, nil), http.StatusOK, &byExternal)
-	if len(byExternal.Data) != 1 || byExternal.Data[0].Id != first.Id {
+	if len(byExternal.Data) != 1 || byExternal.Data[0].ID != first.ID {
 		a.t.Fatalf("by external_id = %+v", byExternal.Data)
 	}
-	a.expect(a.send(http.MethodGet, "/kura/v1/accounts?alias=@one&ledger_id="+other.Id.String(), nil), http.StatusOK, &byAlias)
+	a.expect(a.send(http.MethodGet, "/kura/v1/accounts?alias=@one&ledger_id="+other.ID.String(), nil), http.StatusOK, &byAlias)
 	if len(byAlias.Data) != 1 || byAlias.Data[0].Name != "Other" {
 		a.t.Fatalf("by alias = %+v", byAlias.Data)
 	}
@@ -387,50 +387,50 @@ func TestAccountStatusFollowsTheApprovedTransitions(t *testing.T) {
 	api := newCatalogAPI(t)
 	api.ensureBRL()
 	ledger := api.createLedger(ids.NewV7().String())
-	account := api.createAccount(apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@status", Name: "Status"})
+	account := api.createAccount(apitypes.CreateAccountRequest{LedgerID: ledger.ID, Alias: "@status", Name: "Status"})
 
 	var updated apitypes.Account
-	api.expect(api.updateStatus(account.Id, apitypes.AccountStatusBlocked), http.StatusOK, &updated)
+	api.expect(api.updateStatus(account.ID, apitypes.AccountStatusBlocked), http.StatusOK, &updated)
 	if updated.Status != apitypes.AccountStatusBlocked || updated.Version != 2 {
 		t.Fatalf("blocked = %+v", updated)
 	}
-	api.expect(api.updateStatus(account.Id, apitypes.AccountStatusActive), http.StatusOK, &updated)
-	api.expect(api.updateStatus(account.Id, apitypes.AccountStatusActive), http.StatusOK, &updated)
+	api.expect(api.updateStatus(account.ID, apitypes.AccountStatusActive), http.StatusOK, &updated)
+	api.expect(api.updateStatus(account.ID, apitypes.AccountStatusActive), http.StatusOK, &updated)
 	if updated.Version != 3 {
 		t.Fatalf("a repeated status must not change the version: %d", updated.Version)
 	}
 	rename := "Renamed"
-	api.expect(api.send(http.MethodPatch, "/kura/v1/accounts/"+account.Id.String(), apitypes.UpdateAccountRequest{Name: &rename}), http.StatusOK, &updated)
+	api.expect(api.send(http.MethodPatch, "/kura/v1/accounts/"+account.ID.String(), apitypes.UpdateAccountRequest{Name: &rename}), http.StatusOK, &updated)
 	if updated.Name != rename || updated.Version != 4 {
 		t.Fatalf("renamed = %+v", updated)
 	}
-	api.expectProblem(api.send(http.MethodPatch, "/kura/v1/accounts/"+account.Id.String(), `{}`), http.StatusBadRequest, errs.ValidationFailed)
+	api.expectProblem(api.send(http.MethodPatch, "/kura/v1/accounts/"+account.ID.String(), `{}`), http.StatusBadRequest, errs.ValidationFailed)
 
-	api.execTenant(`INSERT INTO balance_keys (id, tenant_id, account_id, asset_code) VALUES ($1, current_setting('kumi.tenant_id')::uuid, $2, 'BRL')`, ids.NewV7(), account.Id.String())
-	api.execTenant(`INSERT INTO balances (account_id, asset_code, balance_key, tenant_id, posted, version) VALUES ($1, 'BRL', 'default', current_setting('kumi.tenant_id')::uuid, 100, 1)`, account.Id.String())
-	api.expectProblem(api.updateStatus(account.Id, apitypes.AccountStatusClosed), http.StatusUnprocessableEntity, domain.ErrAccountHasPendingBalanceOrHolds)
+	api.execTenant(`INSERT INTO balance_keys (id, tenant_id, account_id, asset_code) VALUES ($1, current_setting('kumi.tenant_id')::uuid, $2, 'BRL')`, ids.NewV7(), account.ID.String())
+	api.execTenant(`INSERT INTO balances (account_id, asset_code, balance_key, tenant_id, posted, version) VALUES ($1, 'BRL', 'default', current_setting('kumi.tenant_id')::uuid, 100, 1)`, account.ID.String())
+	api.expectProblem(api.updateStatus(account.ID, apitypes.AccountStatusClosed), http.StatusUnprocessableEntity, domain.ErrAccountHasPendingBalanceOrHolds)
 
-	api.execTenant(`UPDATE balances SET posted = 0, on_hold = 10 WHERE account_id = $1`, account.Id.String())
+	api.execTenant(`UPDATE balances SET posted = 0, on_hold = 10 WHERE account_id = $1`, account.ID.String())
 	api.execTenant(`INSERT INTO holds (id, tenant_id, ledger_id, account_id, asset_code, balance_key, amount, balance_version)
-		VALUES ($1, current_setting('kumi.tenant_id')::uuid, $2, $3, 'BRL', 'default', 10, 1)`, ids.NewV7(), ledger.Id.String(), account.Id.String())
-	api.expectProblem(api.updateStatus(account.Id, apitypes.AccountStatusClosed), http.StatusUnprocessableEntity, domain.ErrAccountHasPendingBalanceOrHolds)
+		VALUES ($1, current_setting('kumi.tenant_id')::uuid, $2, $3, 'BRL', 'default', 10, 1)`, ids.NewV7(), ledger.ID.String(), account.ID.String())
+	api.expectProblem(api.updateStatus(account.ID, apitypes.AccountStatusClosed), http.StatusUnprocessableEntity, domain.ErrAccountHasPendingBalanceOrHolds)
 
-	api.execTenant(`UPDATE holds SET status = 'canceled', settled_at = now() WHERE account_id = $1`, account.Id.String())
-	api.execTenant(`UPDATE balances SET on_hold = 0 WHERE account_id = $1`, account.Id.String())
-	api.expect(api.updateStatus(account.Id, apitypes.AccountStatusClosed), http.StatusOK, &updated)
+	api.execTenant(`UPDATE holds SET status = 'canceled', settled_at = now() WHERE account_id = $1`, account.ID.String())
+	api.execTenant(`UPDATE balances SET on_hold = 0 WHERE account_id = $1`, account.ID.String())
+	api.expect(api.updateStatus(account.ID, apitypes.AccountStatusClosed), http.StatusOK, &updated)
 	if updated.Status != apitypes.AccountStatusClosed || updated.Version != 5 {
 		t.Fatalf("closed = %+v", updated)
 	}
 	for _, status := range []apitypes.AccountStatus{apitypes.AccountStatusActive, apitypes.AccountStatusBlocked, apitypes.AccountStatusClosed} {
-		api.expectProblem(api.updateStatus(account.Id, status), http.StatusConflict, domain.ErrInvalidAccountStatusTransition)
+		api.expectProblem(api.updateStatus(account.ID, status), http.StatusConflict, domain.ErrInvalidAccountStatusTransition)
 	}
-	api.expectProblem(api.updateStatus(apitypes.Id(ids.NewV7()), apitypes.AccountStatusBlocked), http.StatusNotFound, errs.NotFound)
+	api.expectProblem(api.updateStatus(apitypes.ID(ids.NewV7()), apitypes.AccountStatusBlocked), http.StatusNotFound, errs.NotFound)
 
 	wantEvents := []string{
 		"kura.account.created.v1", "kura.account.status_changed.v1", "kura.account.status_changed.v1",
 		"kura.account.updated.v1", "kura.account.status_changed.v1",
 	}
-	events := api.listOutbox(account.Id.String())
+	events := api.listOutbox(account.ID.String())
 	if len(events) != len(wantEvents) {
 		t.Fatalf("events = %+v", events)
 	}
@@ -452,7 +452,7 @@ func TestAccountEventIsRolledBackWithTheChange(t *testing.T) {
 	var created domain.Account
 	err := store.RunInTx(ctx, func(ctx context.Context) error {
 		var createErr error
-		created, createErr = createAccount.Execute(ctx, command.CreateAccountInput{LedgerID: ids.UUID(ledger.Id), Alias: "@rollback", Name: "Rollback"})
+		created, createErr = createAccount.Execute(ctx, command.CreateAccountInput{LedgerID: ids.UUID(ledger.ID), Alias: "@rollback", Name: "Rollback"})
 		if createErr != nil {
 			return createErr
 		}
@@ -466,7 +466,7 @@ func TestAccountEventIsRolledBackWithTheChange(t *testing.T) {
 		t.Fatalf("events after rollback = %+v", events)
 	}
 
-	committed, err := createAccount.Execute(ctx, command.CreateAccountInput{LedgerID: ids.UUID(ledger.Id), Alias: "@rollback", Name: "Committed"})
+	committed, err := createAccount.Execute(ctx, command.CreateAccountInput{LedgerID: ids.UUID(ledger.ID), Alias: "@rollback", Name: "Committed"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -479,17 +479,17 @@ func TestFailedCloseLeavesNoEvent(t *testing.T) {
 	api := newCatalogAPI(t)
 	api.ensureBRL()
 	ledger := api.createLedger(ids.NewV7().String())
-	account := api.createAccount(apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@funded", Name: "Funded"})
-	api.execTenant(`INSERT INTO balance_keys (id, tenant_id, account_id, asset_code) VALUES ($1, current_setting('kumi.tenant_id')::uuid, $2, 'BRL')`, ids.NewV7(), account.Id.String())
-	api.execTenant(`INSERT INTO balances (account_id, asset_code, balance_key, tenant_id, posted, version) VALUES ($1, 'BRL', 'default', current_setting('kumi.tenant_id')::uuid, -5, 1)`, account.Id.String())
+	account := api.createAccount(apitypes.CreateAccountRequest{LedgerID: ledger.ID, Alias: "@funded", Name: "Funded"})
+	api.execTenant(`INSERT INTO balance_keys (id, tenant_id, account_id, asset_code) VALUES ($1, current_setting('kumi.tenant_id')::uuid, $2, 'BRL')`, ids.NewV7(), account.ID.String())
+	api.execTenant(`INSERT INTO balances (account_id, asset_code, balance_key, tenant_id, posted, version) VALUES ($1, 'BRL', 'default', current_setting('kumi.tenant_id')::uuid, -5, 1)`, account.ID.String())
 
-	api.expectProblem(api.updateStatus(account.Id, apitypes.AccountStatusClosed), http.StatusUnprocessableEntity, domain.ErrAccountHasPendingBalanceOrHolds)
+	api.expectProblem(api.updateStatus(account.ID, apitypes.AccountStatusClosed), http.StatusUnprocessableEntity, domain.ErrAccountHasPendingBalanceOrHolds)
 	var fetched apitypes.Account
-	api.expect(api.send(http.MethodGet, "/kura/v1/accounts/"+account.Id.String(), nil), http.StatusOK, &fetched)
+	api.expect(api.send(http.MethodGet, "/kura/v1/accounts/"+account.ID.String(), nil), http.StatusOK, &fetched)
 	if fetched.Status != apitypes.AccountStatusActive || fetched.Version != 1 {
 		t.Fatalf("account changed: %+v", fetched)
 	}
-	if events := api.listOutbox(account.Id.String()); len(events) != 1 {
+	if events := api.listOutbox(account.ID.String()); len(events) != 1 {
 		t.Fatalf("events = %+v", events)
 	}
 }
@@ -499,9 +499,9 @@ func TestOverdraftLimitIsSetPerBalanceKey(t *testing.T) {
 	api.ensureBRL()
 	ledger := api.createLedger(ids.NewV7().String())
 	allow := true
-	overdraft := api.createAccount(apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@overdraft", Name: "Overdraft", AllowOverdraft: &allow})
-	plain := api.createAccount(apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@plain", Name: "Plain"})
-	path := "/kura/v1/accounts/" + overdraft.Id.String() + "/balances/BRL"
+	overdraft := api.createAccount(apitypes.CreateAccountRequest{LedgerID: ledger.ID, Alias: "@overdraft", Name: "Overdraft", AllowOverdraft: &allow})
+	plain := api.createAccount(apitypes.CreateAccountRequest{LedgerID: ledger.ID, Alias: "@plain", Name: "Plain"})
+	path := "/kura/v1/accounts/" + overdraft.ID.String() + "/balances/BRL"
 
 	var balance apitypes.Balance
 	api.expect(api.send(http.MethodPut, path, `{"overdraft_limit":"50000"}`), http.StatusOK, &balance)
@@ -519,17 +519,17 @@ func TestOverdraftLimitIsSetPerBalanceKey(t *testing.T) {
 		t.Fatalf("savings = %+v", savings)
 	}
 
-	problem := api.expectProblem(api.send(http.MethodPut, "/kura/v1/accounts/"+plain.Id.String()+"/balances/BRL", `{"overdraft_limit":"1"}`), http.StatusBadRequest, errs.ValidationFailed)
+	problem := api.expectProblem(api.send(http.MethodPut, "/kura/v1/accounts/"+plain.ID.String()+"/balances/BRL", `{"overdraft_limit":"1"}`), http.StatusBadRequest, errs.ValidationFailed)
 	if len(problem.Errors) != 1 || problem.Errors[0].Field != "overdraft_limit" {
 		t.Fatalf("problem = %+v", problem)
 	}
-	api.expect(api.send(http.MethodPut, "/kura/v1/accounts/"+plain.Id.String()+"/balances/BRL", `{}`), http.StatusOK, nil)
+	api.expect(api.send(http.MethodPut, "/kura/v1/accounts/"+plain.ID.String()+"/balances/BRL", `{}`), http.StatusOK, nil)
 	api.expectProblem(api.send(http.MethodPut, path, `{"overdraft_limit":"-1"}`), http.StatusBadRequest, errs.ValidationFailed)
 	api.expectProblem(api.send(http.MethodPut, path, `{"overdraft_limit":"99999999999999999999"}`), http.StatusBadRequest, errs.ValidationFailed)
 	api.expectProblem(api.send(http.MethodPut, path+"?balance_key=Bad!", `{}`), http.StatusBadRequest, errs.ValidationFailed)
-	api.expectProblem(api.send(http.MethodPut, "/kura/v1/accounts/"+overdraft.Id.String()+"/balances/XAU", `{}`), http.StatusUnprocessableEntity, domain.ErrUnknownAsset)
+	api.expectProblem(api.send(http.MethodPut, "/kura/v1/accounts/"+overdraft.ID.String()+"/balances/XAU", `{}`), http.StatusUnprocessableEntity, domain.ErrUnknownAsset)
 	api.expectProblem(api.send(http.MethodPut, "/kura/v1/accounts/"+ids.NewV7().String()+"/balances/BRL", `{}`), http.StatusNotFound, errs.NotFound)
 
-	api.expect(api.updateStatus(plain.Id, apitypes.AccountStatusClosed), http.StatusOK, nil)
-	api.expectProblem(api.send(http.MethodPut, "/kura/v1/accounts/"+plain.Id.String()+"/balances/BRL", `{}`), http.StatusUnprocessableEntity, domain.ErrAccountClosed)
+	api.expect(api.updateStatus(plain.ID, apitypes.AccountStatusClosed), http.StatusOK, nil)
+	api.expectProblem(api.send(http.MethodPut, "/kura/v1/accounts/"+plain.ID.String()+"/balances/BRL", `{}`), http.StatusUnprocessableEntity, domain.ErrAccountClosed)
 }

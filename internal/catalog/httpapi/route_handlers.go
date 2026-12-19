@@ -69,8 +69,8 @@ func readRouteLeg(problems *httpkit.FieldErrors, field string, leg apitypes.Rout
 	if leg.BalanceKey != nil {
 		out.BalanceKey = *leg.BalanceKey
 	}
-	if leg.AccountId != nil {
-		out.AccountID = contractkit.FromID(*leg.AccountId)
+	if leg.AccountID != nil {
+		out.AccountID = contractkit.FromID(*leg.AccountID)
 	}
 	if leg.AccountParam != nil {
 		out.AccountParam = *leg.AccountParam

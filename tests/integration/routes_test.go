@@ -51,14 +51,14 @@ func newRouteAPIWithLicense(t *testing.T, gate httpkit.LicenseGate) *routeAPI {
 	return &routeAPI{catalogAPI: api, ledger: api.createLedger("routes-" + ids.NewV7().String())}
 }
 
-func (a *routeAPI) openAccount(allowOverdraft bool) apitypes.Id {
+func (a *routeAPI) openAccount(allowOverdraft bool) apitypes.ID {
 	a.t.Helper()
 	alias := "@" + ids.NewV7().String()
-	return a.createAccount(apitypes.CreateAccountRequest{LedgerId: a.ledger.Id, Alias: alias, Name: alias, AllowOverdraft: &allowOverdraft}).Id
+	return a.createAccount(apitypes.CreateAccountRequest{LedgerID: a.ledger.ID, Alias: alias, Name: alias, AllowOverdraft: &allowOverdraft}).ID
 }
 
 func (a *routeAPI) routesPath(suffix string) string {
-	return "/kura/v1/ledgers/" + a.ledger.Id.String() + "/routes" + suffix
+	return "/kura/v1/ledgers/" + a.ledger.ID.String() + "/routes" + suffix
 }
 
 func (a *routeAPI) postTransaction(key string, body apitypes.CreateTransactionRequest) catalogResponse {
@@ -92,8 +92,8 @@ func paramLeg(name string, direction apitypes.Direction, amount apitypes.RouteAm
 	return apitypes.RouteLeg{Name: name, AccountParam: &name, Direction: direction, Asset: "BRL", Amount: amount}
 }
 
-func fixedLeg(name string, account apitypes.Id, amount apitypes.RouteAmount) apitypes.RouteLeg {
-	return apitypes.RouteLeg{Name: name, AccountId: &account, Direction: "credit", Asset: "BRL", Amount: amount}
+func fixedLeg(name string, account apitypes.ID, amount apitypes.RouteAmount) apitypes.RouteLeg {
+	return apitypes.RouteLeg{Name: name, AccountID: &account, Direction: "credit", Asset: "BRL", Amount: amount}
 }
 
 var callAmount = apitypes.RouteAmount{Source: apitypes.RouteAmountSourceAmount}
@@ -121,7 +121,7 @@ func TestRoutesAreVersionedDeactivatedAndPublished(t *testing.T) {
 	description := "second"
 	var updated apitypes.Route
 	api.expect(api.send(http.MethodPut, api.routesPath("/pix.out"), apitypes.UpdateRouteRequest{Description: &description, Legs: legs}), http.StatusOK, &updated)
-	if updated.Version != 2 || updated.Id == created.Id || *updated.Description != "second" {
+	if updated.Version != 2 || updated.ID == created.ID || *updated.Description != "second" {
 		t.Fatalf("updated = %+v", updated)
 	}
 
@@ -130,7 +130,7 @@ func TestRoutesAreVersionedDeactivatedAndPublished(t *testing.T) {
 	var inactive, again apitypes.Route
 	api.expect(api.send(http.MethodDelete, api.routesPath("/pix.out"), nil), http.StatusOK, &inactive)
 	api.expect(api.send(http.MethodDelete, api.routesPath("/pix.out"), nil), http.StatusOK, &again)
-	if inactive.Version != 3 || inactive.Status != apitypes.RouteStatusInactive || again.Id != inactive.Id {
+	if inactive.Version != 3 || inactive.Status != apitypes.RouteStatusInactive || again.ID != inactive.ID {
 		t.Fatalf("inactive = %+v, again = %+v", inactive, again)
 	}
 
@@ -151,7 +151,7 @@ func (a *routeAPI) assertRouteVersions() {
 
 func (a *routeAPI) assertRouteEvents(code string, wantTypes ...string) {
 	a.t.Helper()
-	events := a.listOutbox(a.ledger.Id.String() + "/" + code)
+	events := a.listOutbox(a.ledger.ID.String() + "/" + code)
 	if len(events) != len(wantTypes) {
 		a.t.Fatalf("events = %d", len(events))
 	}
@@ -183,7 +183,7 @@ func TestRoutesAreListedAtTheirLatestVersion(t *testing.T) {
 
 func TestRoutesRefuseInvalidTemplates(t *testing.T) {
 	api := newRouteAPI(t)
-	unknownAccount := apitypes.Id(ids.NewV7())
+	unknownAccount := apitypes.ID(ids.NewV7())
 	usd := paramLeg("payee", "credit", callAmount)
 	usd.Asset = "ZZZ"
 	cases := []struct {
@@ -225,39 +225,39 @@ func TestPostingByRouteEqualsTheManualPosting(t *testing.T) {
 	amount := "12345"
 	var byRoute apitypes.Transaction
 	api.expect(api.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{
-		LedgerId: api.ledger.Id, RouteCode: ptr("card.sale"), Amount: &amount,
+		LedgerID: api.ledger.ID, RouteCode: ptr("card.sale"), Amount: &amount,
 		Accounts: &apitypes.AccountsByParam{"payer": payerA, "merchant": merchantA},
 	}), http.StatusCreated, &byRoute)
 	manualLegs := []apitypes.Leg{
-		{AccountId: payerB, Direction: "debit", Amount: "12345", Asset: "BRL"},
-		{AccountId: merchantB, Direction: "credit", Amount: "12036", Asset: "BRL"},
-		{AccountId: fee, Direction: "credit", Amount: "309", Asset: "BRL"},
-		{AccountId: payerB, Direction: "debit", Amount: "30", Asset: "BRL"},
-		{AccountId: merchantB, Direction: "credit", Amount: "30", Asset: "BRL"},
+		{AccountID: payerB, Direction: "debit", Amount: "12345", Asset: "BRL"},
+		{AccountID: merchantB, Direction: "credit", Amount: "12036", Asset: "BRL"},
+		{AccountID: fee, Direction: "credit", Amount: "309", Asset: "BRL"},
+		{AccountID: payerB, Direction: "debit", Amount: "30", Asset: "BRL"},
+		{AccountID: merchantB, Direction: "credit", Amount: "30", Asset: "BRL"},
 	}
 	var manual apitypes.Transaction
-	api.expect(api.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerId: api.ledger.Id, Legs: &manualLegs}), http.StatusCreated, &manual)
+	api.expect(api.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerID: api.ledger.ID, Legs: &manualLegs}), http.StatusCreated, &manual)
 
 	if byRoute.RouteCode == nil || *byRoute.RouteCode != "card.sale" || byRoute.RouteVersion == nil || *byRoute.RouteVersion != 1 || manual.RouteVersion != nil {
 		t.Fatalf("route fields: %v %v", byRoute.RouteCode, byRoute.RouteVersion)
 	}
-	compareTwinEntries(t, byRoute, manual, map[apitypes.Id]apitypes.Id{payerA: payerB, merchantA: merchantB, fee: fee}, fee)
+	compareTwinEntries(t, byRoute, manual, map[apitypes.ID]apitypes.ID{payerA: payerB, merchantA: merchantB, fee: fee}, fee)
 	var stored int64
-	api.queryTenant(&stored, `SELECT route_version FROM transactions WHERE id = $1`, byRoute.Id)
+	api.queryTenant(&stored, `SELECT route_version FROM transactions WHERE id = $1`, byRoute.ID)
 	if stored != 1 {
 		t.Fatalf("stored route_version = %d", stored)
 	}
 }
 
-func compareTwinEntries(t *testing.T, byRoute, manual apitypes.Transaction, twin map[apitypes.Id]apitypes.Id, shared apitypes.Id) {
+func compareTwinEntries(t *testing.T, byRoute, manual apitypes.Transaction, twin map[apitypes.ID]apitypes.ID, shared apitypes.ID) {
 	t.Helper()
 	if len(byRoute.Entries) != len(manual.Entries) {
 		t.Fatalf("entries %d vs %d", len(byRoute.Entries), len(manual.Entries))
 	}
 	for i, entry := range byRoute.Entries {
 		other := manual.Entries[i]
-		sameLeg := twin[entry.AccountId] == other.AccountId && entry.Direction == other.Direction && entry.Amount == other.Amount && entry.Kind == other.Kind
-		sameBalance := entry.AccountId == shared || (*entry.BalanceBefore == *other.BalanceBefore && *entry.BalanceAfter == *other.BalanceAfter && *entry.Version == *other.Version)
+		sameLeg := twin[entry.AccountID] == other.AccountID && entry.Direction == other.Direction && entry.Amount == other.Amount && entry.Kind == other.Kind
+		sameBalance := entry.AccountID == shared || (*entry.BalanceBefore == *other.BalanceBefore && *entry.BalanceAfter == *other.BalanceAfter && *entry.Version == *other.Version)
 		if !sameLeg || !sameBalance {
 			t.Fatalf("entry %d: %+v vs %+v", i, entry, other)
 		}
@@ -273,14 +273,14 @@ func TestPostingByRouteFollowsVersionsAndRefusals(t *testing.T) {
 
 	call := func(version *int64, accounts apitypes.AccountsByParam, code string) catalogResponse {
 		amount := "100"
-		return api.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerId: api.ledger.Id, RouteCode: &code, RouteVersion: version, Amount: &amount, Accounts: &accounts})
+		return api.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerID: api.ledger.ID, RouteCode: &code, RouteVersion: version, Amount: &amount, Accounts: &accounts})
 	}
 	payerOnly := apitypes.AccountsByParam{"payer": payer}
 	var latest, pinned apitypes.Transaction
 	api.expect(call(nil, payerOnly, "pix.out"), http.StatusCreated, &latest)
 	api.expect(call(ptr(int64(1)), payerOnly, "pix.out"), http.StatusCreated, &pinned)
-	if *latest.RouteVersion != 2 || latest.Entries[1].AccountId != newBank || *pinned.RouteVersion != 1 || pinned.Entries[1].AccountId != oldBank {
-		t.Fatalf("latest v%d %s, pinned v%d %s", *latest.RouteVersion, latest.Entries[1].AccountId, *pinned.RouteVersion, pinned.Entries[1].AccountId)
+	if *latest.RouteVersion != 2 || latest.Entries[1].AccountID != newBank || *pinned.RouteVersion != 1 || pinned.Entries[1].AccountID != oldBank {
+		t.Fatalf("latest v%d %s, pinned v%d %s", *latest.RouteVersion, latest.Entries[1].AccountID, *pinned.RouteVersion, pinned.Entries[1].AccountID)
 	}
 
 	api.expectProblem(call(nil, apitypes.AccountsByParam{}, "pix.out"), http.StatusUnprocessableEntity, catalogapi.ErrRouteMismatch)

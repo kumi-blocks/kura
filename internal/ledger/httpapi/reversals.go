@@ -39,7 +39,7 @@ func (r *ReversalRoutes) reverseTransaction(ctx context.Context, in *reverseTran
 
 func buildReversalRequest(body apitypes.ReverseTransactionRequest) (domain.ReversalRequest, error) {
 	request := domain.ReversalRequest{
-		ExternalID:  readOptional(body.ExternalId),
+		ExternalID:  readOptional(body.ExternalID),
 		Description: readOptional(body.Description),
 		Metadata:    readMetadata(body.Metadata),
 	}

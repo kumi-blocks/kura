@@ -11,8 +11,8 @@ import (
 func ToScheduledTransaction(s domain.ScheduledTransaction) apitypes.ScheduledTransaction {
 	p := s.Posting
 	out := apitypes.ScheduledTransaction{
-		Id:        contractkit.ToID(s.ID),
-		LedgerId:  contractkit.ToID(p.LedgerID),
+		ID:        contractkit.ToID(s.ID),
+		LedgerID:  contractkit.ToID(p.LedgerID),
 		Status:    apitypes.ScheduledTransactionStatus(s.Status),
 		ExecuteAt: contractkit.ToTimestamp(s.ExecuteAt),
 		Version:   s.Version,
@@ -20,14 +20,14 @@ func ToScheduledTransaction(s domain.ScheduledTransaction) apitypes.ScheduledTra
 		Metadata:  contractkit.ToMetadata(p.Metadata),
 	}
 	if p.ExternalID != "" {
-		out.ExternalId = &p.ExternalID
+		out.ExternalID = &p.ExternalID
 	}
 	if p.Description != "" {
 		out.Description = &p.Description
 	}
 	if !p.GroupID.IsNil() {
 		groupID := contractkit.ToID(p.GroupID)
-		out.GroupId = &groupID
+		out.GroupID = &groupID
 	}
 	if p.Route != nil {
 		addRouteCall(&out, *p.Route)
@@ -40,7 +40,7 @@ func ToScheduledTransaction(s domain.ScheduledTransaction) apitypes.ScheduledTra
 	}
 	if !s.TransactionID.IsNil() {
 		transactionID := contractkit.ToID(s.TransactionID)
-		out.TransactionId = &transactionID
+		out.TransactionID = &transactionID
 	}
 	if s.FailureCode != "" {
 		failure := apitypes.ScheduledTransactionFailure{Code: string(s.FailureCode)}
@@ -79,7 +79,7 @@ func addRouteCall(out *apitypes.ScheduledTransaction, call domain.RouteCall) {
 func toLeg(leg domain.Leg) apitypes.Leg {
 	balanceKey := leg.BalanceKey
 	return apitypes.Leg{
-		AccountId:  contractkit.ToID(leg.AccountID),
+		AccountID:  contractkit.ToID(leg.AccountID),
 		Direction:  apitypes.Direction(leg.Direction),
 		Amount:     strconv.FormatInt(leg.Amount, 10),
 		Asset:      string(leg.Asset),

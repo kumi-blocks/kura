@@ -14,13 +14,13 @@ import (
 
 func ParseLedgerEvent(data []byte) (domain.Ledger, error) {
 	var body apitypes.Ledger
-	snapshot, err := decodeSnapshot(data, &body, "ledger", func() (apitypes.Id, int64) { return body.Id, body.Version })
+	snapshot, err := decodeSnapshot(data, &body, "ledger", func() (apitypes.ID, int64) { return body.ID, body.Version })
 	return domain.Ledger{Snapshot: snapshot}, err
 }
 
 func ParseAssetEvent(data []byte) (domain.Asset, error) {
 	var body apitypes.Asset
-	snapshot, err := decodeSnapshot(data, &body, "asset", func() (apitypes.Id, int64) { return body.Id, body.Version })
+	snapshot, err := decodeSnapshot(data, &body, "asset", func() (apitypes.ID, int64) { return body.ID, body.Version })
 	if err == nil && body.Code == "" {
 		err = errors.New("asset payload without code")
 	}
@@ -29,15 +29,15 @@ func ParseAssetEvent(data []byte) (domain.Asset, error) {
 
 func ParseAccountEvent(data []byte) (domain.Account, error) {
 	var body apitypes.Account
-	snapshot, err := decodeSnapshot(data, &body, "account", func() (apitypes.Id, int64) { return body.Id, body.Version })
+	snapshot, err := decodeSnapshot(data, &body, "account", func() (apitypes.ID, int64) { return body.ID, body.Version })
 	if err != nil {
 		return domain.Account{}, err
 	}
 	account := domain.Account{
-		Snapshot: snapshot, LedgerID: contractkit.FromID(body.LedgerId), ExternalID: body.ExternalId, Alias: body.Alias,
+		Snapshot: snapshot, LedgerID: contractkit.FromID(body.LedgerID), ExternalID: body.ExternalID, Alias: body.Alias,
 	}
-	if body.HolderId != nil {
-		holderID := contractkit.FromID(*body.HolderId)
+	if body.HolderID != nil {
+		holderID := contractkit.FromID(*body.HolderID)
 		account.HolderID = &holderID
 	}
 	if account.LedgerID.IsNil() {
@@ -48,11 +48,11 @@ func ParseAccountEvent(data []byte) (domain.Account, error) {
 
 func ParseRouteEvent(data []byte) (domain.Route, error) {
 	var body apitypes.Route
-	snapshot, err := decodeSnapshot(data, &body, "route", func() (apitypes.Id, int64) { return body.Id, body.Version })
+	snapshot, err := decodeSnapshot(data, &body, "route", func() (apitypes.ID, int64) { return body.ID, body.Version })
 	if err != nil {
 		return domain.Route{}, err
 	}
-	route := domain.Route{Snapshot: snapshot, LedgerID: contractkit.FromID(body.LedgerId), Code: body.Code}
+	route := domain.Route{Snapshot: snapshot, LedgerID: contractkit.FromID(body.LedgerID), Code: body.Code}
 	if route.LedgerID.IsNil() || route.Code == "" {
 		return domain.Route{}, errors.New("route payload without ledger_id or code")
 	}
@@ -62,11 +62,11 @@ func ParseRouteEvent(data []byte) (domain.Route, error) {
 
 func ParseFeePackageEvent(data []byte) (domain.FeePackage, error) {
 	var body apitypes.FeePackage
-	snapshot, err := decodeSnapshot(data, &body, "fee package", func() (apitypes.Id, int64) { return body.Id, body.Version })
+	snapshot, err := decodeSnapshot(data, &body, "fee package", func() (apitypes.ID, int64) { return body.ID, body.Version })
 	if err != nil {
 		return domain.FeePackage{}, err
 	}
-	pkg := domain.FeePackage{Snapshot: snapshot, LedgerID: contractkit.FromID(body.LedgerId), RouteCode: body.RouteCode}
+	pkg := domain.FeePackage{Snapshot: snapshot, LedgerID: contractkit.FromID(body.LedgerID), RouteCode: body.RouteCode}
 	if pkg.LedgerID.IsNil() || pkg.RouteCode == "" {
 		return domain.FeePackage{}, errors.New("fee package payload without ledger_id or route_code")
 	}
@@ -75,18 +75,18 @@ func ParseFeePackageEvent(data []byte) (domain.FeePackage, error) {
 
 func ParseHolderEvent(data []byte) (domain.Holder, error) {
 	var body apitypes.Holder
-	snapshot, err := decodeSnapshot(data, &body, "holder", func() (apitypes.Id, int64) { return body.Id, body.Version })
+	snapshot, err := decodeSnapshot(data, &body, "holder", func() (apitypes.ID, int64) { return body.ID, body.Version })
 	return domain.Holder{Snapshot: snapshot, Type: string(body.Type), Status: string(body.Status)}, err
 }
 
 func ParseScheduledTransactionEvent(data []byte) (domain.ScheduledTransaction, error) {
 	var body apitypes.ScheduledTransaction
-	snapshot, err := decodeSnapshot(data, &body, "scheduled transaction", func() (apitypes.Id, int64) { return body.Id, body.Version })
+	snapshot, err := decodeSnapshot(data, &body, "scheduled transaction", func() (apitypes.ID, int64) { return body.ID, body.Version })
 	if err != nil {
 		return domain.ScheduledTransaction{}, err
 	}
 	scheduled := domain.ScheduledTransaction{
-		Snapshot: snapshot, LedgerID: contractkit.FromID(body.LedgerId), Status: string(body.Status), ExternalID: body.ExternalId,
+		Snapshot: snapshot, LedgerID: contractkit.FromID(body.LedgerID), Status: string(body.Status), ExternalID: body.ExternalID,
 	}
 	if scheduled.LedgerID.IsNil() || !body.Status.Valid() {
 		return domain.ScheduledTransaction{}, errors.New("scheduled transaction payload without ledger_id or a known status")
@@ -94,7 +94,7 @@ func ParseScheduledTransactionEvent(data []byte) (domain.ScheduledTransaction, e
 	return scheduled, nil
 }
 
-func decodeSnapshot(data []byte, body any, name string, readIdentity func() (apitypes.Id, int64)) (domain.Snapshot, error) {
+func decodeSnapshot(data []byte, body any, name string, readIdentity func() (apitypes.ID, int64)) (domain.Snapshot, error) {
 	if err := json.Unmarshal(data, body); err != nil {
 		return domain.Snapshot{}, fmt.Errorf("decode %s payload: %w", name, err)
 	}

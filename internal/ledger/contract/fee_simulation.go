@@ -10,7 +10,7 @@ import (
 
 func ToFeeSimulation(p domain.Posting) apitypes.FeeSimulation {
 	out := apitypes.FeeSimulation{
-		LedgerId:     contractkit.ToID(p.LedgerID),
+		LedgerID:     contractkit.ToID(p.LedgerID),
 		RouteCode:    p.RouteCode,
 		RouteVersion: p.RouteVersion,
 		Legs:         make([]apitypes.SimulatedLeg, 0, len(p.Legs)),
@@ -23,7 +23,7 @@ func ToFeeSimulation(p domain.Posting) apitypes.FeeSimulation {
 	}
 	for _, leg := range p.Legs {
 		out.Legs = append(out.Legs, apitypes.SimulatedLeg{
-			AccountId:  contractkit.ToID(leg.AccountID),
+			AccountID:  contractkit.ToID(leg.AccountID),
 			Kind:       apitypes.EntryKind(leg.ReadKind()),
 			Direction:  apitypes.Direction(leg.Direction),
 			Amount:     strconv.FormatInt(leg.Amount, 10),

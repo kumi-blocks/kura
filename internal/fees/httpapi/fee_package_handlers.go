@@ -86,8 +86,8 @@ func readFee(problems *httpkit.FieldErrors, field string, fee apitypes.Fee) doma
 
 func readFeeAccount(account apitypes.FeeAccount) domain.FeeAccount {
 	out := domain.FeeAccount{BalanceKey: domain.DefaultBalanceKey}
-	if account.AccountId != nil {
-		out.AccountID = contractkit.FromID(*account.AccountId)
+	if account.AccountID != nil {
+		out.AccountID = contractkit.FromID(*account.AccountID)
 	}
 	if account.AccountParam != nil {
 		out.AccountParam = *account.AccountParam
@@ -100,13 +100,13 @@ func readFeeAccount(account apitypes.FeeAccount) domain.FeeAccount {
 
 func readExemptions(body apitypes.FeeExemptions) domain.Exemptions {
 	var out domain.Exemptions
-	if body.AccountIds != nil {
-		for _, id := range *body.AccountIds {
+	if body.AccountIDs != nil {
+		for _, id := range *body.AccountIDs {
 			out.AccountIDs = append(out.AccountIDs, contractkit.FromID(id))
 		}
 	}
-	if body.HolderIds != nil {
-		for _, id := range *body.HolderIds {
+	if body.HolderIDs != nil {
+		for _, id := range *body.HolderIDs {
 			out.HolderIDs = append(out.HolderIDs, contractkit.FromID(id))
 		}
 	}

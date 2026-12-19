@@ -11,7 +11,7 @@ import (
 )
 
 func (h *HolderRoutes) createHolder(ctx context.Context, in *createHolderInput) (*holderOutput, error) {
-	document, err := domain.ParseDocument(string(in.Body.Document), domain.HolderType(in.Body.Type))
+	document, err := domain.ParseDocument(in.Body.Document, domain.HolderType(in.Body.Type))
 	if err != nil {
 		var problems httpkit.FieldErrors
 		problems.Add("body.document", err.Error())

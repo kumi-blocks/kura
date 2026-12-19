@@ -9,7 +9,7 @@ import (
 
 func ToHolder(h domain.Holder) apitypes.Holder {
 	return apitypes.Holder{
-		Id:        contractkit.ToID(h.ID),
+		ID:        contractkit.ToID(h.ID),
 		Document:  h.Document.Number(),
 		Type:      apitypes.HolderType(h.Type),
 		Name:      h.Name,

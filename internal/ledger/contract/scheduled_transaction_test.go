@@ -35,8 +35,8 @@ func TestToScheduledTransactionWithLegs(t *testing.T) {
 
 func expectFailedHeader(t *testing.T, got apitypes.ScheduledTransaction, executedAt time.Time) {
 	t.Helper()
-	if got.Status != apitypes.ScheduledTransactionStatusFailed || got.Version != 2 || *got.ExternalId != "rent" || *got.Description != "Rent" ||
-		got.GroupId == nil || (*got.Metadata)["k"] != "v" || !got.ExecutedAt.Equal(executedAt) || got.CanceledAt != nil || got.TransactionId != nil {
+	if got.Status != apitypes.ScheduledTransactionStatusFailed || got.Version != 2 || *got.ExternalID != "rent" || *got.Description != "Rent" ||
+		got.GroupID == nil || (*got.Metadata)["k"] != "v" || !got.ExecutedAt.Equal(executedAt) || got.CanceledAt != nil || got.TransactionID != nil {
 		t.Fatalf("got %+v", got)
 	}
 	if got.Failure == nil || got.Failure.Code != "KURA-0001" || *got.Failure.Detail != "not enough" {
@@ -67,8 +67,8 @@ func TestToScheduledTransactionWithRoute(t *testing.T) {
 	if *got.RouteCode != "pix.out" || *got.Amount != "300" || (*got.Accounts)["payer"].String() != payer.String() || got.RouteVersion != nil || got.Legs != nil {
 		t.Fatalf("got %+v", got)
 	}
-	if got.TransactionId == nil || got.TransactionId.String() != transactionID.String() || got.Failure != nil {
-		t.Fatalf("transaction_id %v, failure %v", got.TransactionId, got.Failure)
+	if got.TransactionID == nil || got.TransactionID.String() != transactionID.String() || got.Failure != nil {
+		t.Fatalf("transaction_id %v, failure %v", got.TransactionID, got.Failure)
 	}
 	s.Posting.Route.Version = 3
 	if pinned := ToScheduledTransaction(s); pinned.RouteVersion == nil || *pinned.RouteVersion != 3 {
@@ -79,10 +79,10 @@ func TestToScheduledTransactionWithRoute(t *testing.T) {
 func TestToTransactionCarriesTheScheduledTransaction(t *testing.T) {
 	scheduledID := ids.NewV7()
 	got := ToTransaction(domain.Transaction{ID: ids.NewV7(), ScheduledTransactionID: scheduledID, Version: 1})
-	if got.ScheduledTransactionId == nil || got.ScheduledTransactionId.String() != scheduledID.String() {
-		t.Fatalf("scheduled_transaction_id %v", got.ScheduledTransactionId)
+	if got.ScheduledTransactionID == nil || got.ScheduledTransactionID.String() != scheduledID.String() {
+		t.Fatalf("scheduled_transaction_id %v", got.ScheduledTransactionID)
 	}
-	if plain := ToTransaction(domain.Transaction{ID: ids.NewV7(), Version: 1}); plain.ScheduledTransactionId != nil {
+	if plain := ToTransaction(domain.Transaction{ID: ids.NewV7(), Version: 1}); plain.ScheduledTransactionID != nil {
 		t.Fatal("a transaction posted directly shows scheduled_transaction_id")
 	}
 }

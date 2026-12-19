@@ -10,15 +10,15 @@ import (
 
 func ToTransaction(t domain.Transaction) apitypes.Transaction {
 	out := apitypes.Transaction{
-		Id:        contractkit.ToID(t.ID),
-		LedgerId:  contractkit.ToID(t.LedgerID),
+		ID:        contractkit.ToID(t.ID),
+		LedgerID:  contractkit.ToID(t.LedgerID),
 		Type:      apitypes.TransactionType(t.Type),
 		Version:   t.Version,
 		CreatedAt: t.CreatedAt.UTC(),
 		Entries:   make([]apitypes.Entry, 0, len(t.Entries)),
 	}
 	if t.ExternalID != "" {
-		out.ExternalId = &t.ExternalID
+		out.ExternalID = &t.ExternalID
 	}
 	if t.Description != "" {
 		out.Description = &t.Description
@@ -31,7 +31,7 @@ func ToTransaction(t domain.Transaction) apitypes.Transaction {
 	}
 	if !t.HoldID.IsNil() {
 		holdID := contractkit.ToID(t.HoldID)
-		out.HoldId = &holdID
+		out.HoldID = &holdID
 	}
 	if !t.ReversalOf.IsNil() {
 		reversalOf := contractkit.ToID(t.ReversalOf)
@@ -43,15 +43,15 @@ func ToTransaction(t domain.Transaction) apitypes.Transaction {
 	}
 	if !t.ScheduledTransactionID.IsNil() {
 		scheduledTransactionID := contractkit.ToID(t.ScheduledTransactionID)
-		out.ScheduledTransactionId = &scheduledTransactionID
+		out.ScheduledTransactionID = &scheduledTransactionID
 	}
 	out.Metadata = contractkit.ToMetadata(t.Metadata)
 	if !t.GroupID.IsNil() {
 		groupID := contractkit.ToID(t.GroupID)
-		out.GroupId = &groupID
+		out.GroupID = &groupID
 	}
 	if len(t.Reversals) > 0 {
-		reversals := make([]apitypes.Id, 0, len(t.Reversals))
+		reversals := make([]apitypes.ID, 0, len(t.Reversals))
 		for _, reversalID := range t.Reversals {
 			reversals = append(reversals, contractkit.ToID(reversalID))
 		}
@@ -65,8 +65,8 @@ func ToTransaction(t domain.Transaction) apitypes.Transaction {
 
 func toEntry(kind domain.TransactionType, e domain.Entry) apitypes.Entry {
 	out := apitypes.Entry{
-		Id:         contractkit.ToID(e.ID),
-		AccountId:  contractkit.ToID(e.AccountID),
+		ID:         contractkit.ToID(e.ID),
+		AccountID:  contractkit.ToID(e.AccountID),
 		Kind:       apitypes.EntryKind(e.Kind),
 		Direction:  apitypes.Direction(e.Direction),
 		Amount:     strconv.FormatInt(e.Amount, 10),

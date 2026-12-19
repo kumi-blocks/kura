@@ -91,23 +91,23 @@ func TestHoldersAreRegisteredReadUpdatedAndPaged(t *testing.T) {
 func (a *catalogAPI) assertHolderReads(person apitypes.Holder, cpf string) {
 	a.t.Helper()
 	var fetched apitypes.Holder
-	a.expect(a.send(http.MethodGet, "/kura/v1/holders/"+person.Id.String(), nil), http.StatusOK, &fetched)
-	if fetched.Id != person.Id || fetched.Document != cpf || fetched.Type != apitypes.Individual {
+	a.expect(a.send(http.MethodGet, "/kura/v1/holders/"+person.ID.String(), nil), http.StatusOK, &fetched)
+	if fetched.ID != person.ID || fetched.Document != cpf || fetched.Type != apitypes.Individual {
 		a.t.Fatalf("fetched = %+v", fetched)
 	}
 	a.expectProblem(a.send(http.MethodGet, "/kura/v1/holders/"+ids.NewV7().String(), nil), http.StatusNotFound, errs.NotFound)
-	a.expectProblem(a.send(http.MethodGet, "/kura/v1/holders/"+person.Id.String()+"?min_version=2", nil), http.StatusConflict, errs.Conflict)
+	a.expectProblem(a.send(http.MethodGet, "/kura/v1/holders/"+person.ID.String()+"?min_version=2", nil), http.StatusConflict, errs.Conflict)
 }
 
 func (a *catalogAPI) assertHolderPages(person, company apitypes.Holder) {
 	a.t.Helper()
 	var first, second, companies apitypes.HolderList
 	a.expect(a.send(http.MethodGet, "/kura/v1/holders?limit=1", nil), http.StatusOK, &first)
-	if len(first.Data) != 1 || first.Data[0].Id != company.Id || !first.Page.HasMore {
+	if len(first.Data) != 1 || first.Data[0].ID != company.ID || !first.Page.HasMore {
 		a.t.Fatalf("first page = %+v", first)
 	}
 	a.expect(a.send(http.MethodGet, "/kura/v1/holders?limit=1&cursor="+*first.Page.NextCursor, nil), http.StatusOK, &second)
-	if len(second.Data) != 1 || second.Data[0].Id != person.Id {
+	if len(second.Data) != 1 || second.Data[0].ID != person.ID {
 		a.t.Fatalf("second page = %+v", second)
 	}
 	a.expect(a.send(http.MethodGet, "/kura/v1/holders?type=company", nil), http.StatusOK, &companies)
@@ -121,7 +121,7 @@ func (a *catalogAPI) assertHolderPages(person, company apitypes.Holder) {
 
 func (a *catalogAPI) assertHolderUpdates(person apitypes.Holder, cpf string) {
 	a.t.Helper()
-	path := "/kura/v1/holders/" + person.Id.String()
+	path := "/kura/v1/holders/" + person.ID.String()
 	inactive, rename := apitypes.HolderStatusInactive, "Maria Silva"
 	var updated apitypes.Holder
 	a.expect(a.send(http.MethodPatch, path, apitypes.UpdateHolderRequest{Status: &inactive, Name: &rename}), http.StatusOK, &updated)
@@ -136,13 +136,13 @@ func (a *catalogAPI) assertHolderUpdates(person apitypes.Holder, cpf string) {
 	a.expectProblem(a.send(http.MethodPatch, path, `{"document":"52998224725"}`), http.StatusBadRequest, errs.ValidationFailed)
 	a.expectProblem(a.send(http.MethodPatch, "/kura/v1/holders/"+ids.NewV7().String(), apitypes.UpdateHolderRequest{Name: &rename}), http.StatusNotFound, errs.NotFound)
 
-	events := a.listOutbox(person.Id.String())
+	events := a.listOutbox(person.ID.String())
 	if len(events) != 2 || events[0].eventType != "kura.holder.created.v1" || events[1].eventType != "kura.holder.updated.v1" ||
 		events[0].topic != "kura.holder.v1" || events[1].version != 2 {
 		a.t.Fatalf("holder events = %+v", events)
 	}
 	var payload apitypes.Holder
-	if err := json.Unmarshal(events[1].payload, &payload); err != nil || payload.Id != person.Id || payload.Status != inactive {
+	if err := json.Unmarshal(events[1].payload, &payload); err != nil || payload.ID != person.ID || payload.Status != inactive {
 		a.t.Fatalf("payload = %s (%v)", events[1].payload, err)
 	}
 }
@@ -185,44 +185,44 @@ func TestAccountsAreLinkedToHoldersAndListedByHolder(t *testing.T) {
 	holder := api.createHolder(generateCPF(), apitypes.Individual, "Maria")
 	other := api.createHolder(generateCPF(), apitypes.Individual, "João")
 
-	linked := api.createAccount(apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@linked", Name: "Linked", HolderId: &holder.Id})
-	if linked.HolderId == nil || *linked.HolderId != holder.Id {
+	linked := api.createAccount(apitypes.CreateAccountRequest{LedgerID: ledger.ID, Alias: "@linked", Name: "Linked", HolderID: &holder.ID})
+	if linked.HolderID == nil || *linked.HolderID != holder.ID {
 		t.Fatalf("linked = %+v", linked)
 	}
-	later := api.createAccount(apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@later", Name: "Later"})
-	if later.HolderId != nil {
+	later := api.createAccount(apitypes.CreateAccountRequest{LedgerID: ledger.ID, Alias: "@later", Name: "Later"})
+	if later.HolderID != nil {
 		t.Fatalf("later = %+v", later)
 	}
 	var updated apitypes.Account
-	api.expect(api.send(http.MethodPatch, "/kura/v1/accounts/"+later.Id.String(), apitypes.UpdateAccountRequest{HolderId: &holder.Id}), http.StatusOK, &updated)
-	if updated.HolderId == nil || *updated.HolderId != holder.Id || updated.Version != 2 {
+	api.expect(api.send(http.MethodPatch, "/kura/v1/accounts/"+later.ID.String(), apitypes.UpdateAccountRequest{HolderID: &holder.ID}), http.StatusOK, &updated)
+	if updated.HolderID == nil || *updated.HolderID != holder.ID || updated.Version != 2 {
 		t.Fatalf("updated = %+v", updated)
 	}
-	api.createAccount(apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@other", Name: "Other", HolderId: &other.Id})
+	api.createAccount(apitypes.CreateAccountRequest{LedgerID: ledger.ID, Alias: "@other", Name: "Other", HolderID: &other.ID})
 
 	api.assertHolderAccountPages(holder, later, linked)
 	api.assertUnknownHolderIsRefused(ledger, linked)
 
-	events := api.listOutbox(later.Id.String())
+	events := api.listOutbox(later.ID.String())
 	var payload apitypes.Account
 	if len(events) != 2 || events[1].eventType != "kura.account.updated.v1" {
 		t.Fatalf("account events = %+v", events)
 	}
-	if err := json.Unmarshal(events[1].payload, &payload); err != nil || payload.HolderId == nil || *payload.HolderId != holder.Id {
+	if err := json.Unmarshal(events[1].payload, &payload); err != nil || payload.HolderID == nil || *payload.HolderID != holder.ID {
 		t.Fatalf("payload = %s (%v)", events[1].payload, err)
 	}
 }
 
 func (a *catalogAPI) assertHolderAccountPages(holder apitypes.Holder, newest, oldest apitypes.Account) {
 	a.t.Helper()
-	for _, path := range []string{"/kura/v1/accounts?holder_id=" + holder.Id.String() + "&", "/kura/v1/holders/" + holder.Id.String() + "/accounts?"} {
+	for _, path := range []string{"/kura/v1/accounts?holder_id=" + holder.ID.String() + "&", "/kura/v1/holders/" + holder.ID.String() + "/accounts?"} {
 		var page1, page2 apitypes.AccountList
 		a.expect(a.send(http.MethodGet, path+"limit=1", nil), http.StatusOK, &page1)
-		if len(page1.Data) != 1 || page1.Data[0].Id != newest.Id || !page1.Page.HasMore {
+		if len(page1.Data) != 1 || page1.Data[0].ID != newest.ID || !page1.Page.HasMore {
 			a.t.Fatalf("%s page 1 = %+v", path, page1)
 		}
 		a.expect(a.send(http.MethodGet, path+"limit=1&cursor="+*page1.Page.NextCursor, nil), http.StatusOK, &page2)
-		if len(page2.Data) != 1 || page2.Data[0].Id != oldest.Id || page2.Page.HasMore {
+		if len(page2.Data) != 1 || page2.Data[0].ID != oldest.ID || page2.Page.HasMore {
 			a.t.Fatalf("%s page 2 = %+v", path, page2)
 		}
 	}
@@ -237,9 +237,9 @@ func (a *catalogAPI) assertHolderAccountPages(holder apitypes.Holder, newest, ol
 
 func (a *catalogAPI) assertUnknownHolderIsRefused(ledger apitypes.Ledger, account apitypes.Account) {
 	a.t.Helper()
-	unknown := apitypes.Id(ids.NewV7())
-	a.expectProblem(a.send(http.MethodPost, "/kura/v1/accounts", apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@ghost", Name: "Ghost", HolderId: &unknown}), http.StatusUnprocessableEntity, holdersapi.ErrUnknownHolder)
-	a.expectProblem(a.send(http.MethodPatch, "/kura/v1/accounts/"+account.Id.String(), apitypes.UpdateAccountRequest{HolderId: &unknown}), http.StatusUnprocessableEntity, holdersapi.ErrUnknownHolder)
+	unknown := apitypes.ID(ids.NewV7())
+	a.expectProblem(a.send(http.MethodPost, "/kura/v1/accounts", apitypes.CreateAccountRequest{LedgerID: ledger.ID, Alias: "@ghost", Name: "Ghost", HolderID: &unknown}), http.StatusUnprocessableEntity, holdersapi.ErrUnknownHolder)
+	a.expectProblem(a.send(http.MethodPatch, "/kura/v1/accounts/"+account.ID.String(), apitypes.UpdateAccountRequest{HolderID: &unknown}), http.StatusUnprocessableEntity, holdersapi.ErrUnknownHolder)
 }
 
 func TestHoldersStayInsideTheirTenant(t *testing.T) {
@@ -247,29 +247,29 @@ func TestHoldersStayInsideTheirTenant(t *testing.T) {
 	cpf := generateCPF()
 	holder := owner.createHolder(cpf, apitypes.Individual, "Maria")
 	ownerLedger := owner.createLedger(ids.NewV7().String())
-	owner.createAccount(apitypes.CreateAccountRequest{LedgerId: ownerLedger.Id, Alias: "@owner", Name: "Owner", HolderId: &holder.Id})
+	owner.createAccount(apitypes.CreateAccountRequest{LedgerID: ownerLedger.ID, Alias: "@owner", Name: "Owner", HolderID: &holder.ID})
 
-	intruder.expectProblem(intruder.send(http.MethodGet, "/kura/v1/holders/"+holder.Id.String(), nil), http.StatusNotFound, errs.NotFound)
-	intruder.expectProblem(intruder.send(http.MethodGet, "/kura/v1/holders/"+holder.Id.String()+"/accounts", nil), http.StatusNotFound, errs.NotFound)
+	intruder.expectProblem(intruder.send(http.MethodGet, "/kura/v1/holders/"+holder.ID.String(), nil), http.StatusNotFound, errs.NotFound)
+	intruder.expectProblem(intruder.send(http.MethodGet, "/kura/v1/holders/"+holder.ID.String()+"/accounts", nil), http.StatusNotFound, errs.NotFound)
 	rename := "Stolen"
-	intruder.expectProblem(intruder.send(http.MethodPatch, "/kura/v1/holders/"+holder.Id.String(), apitypes.UpdateHolderRequest{Name: &rename}), http.StatusNotFound, errs.NotFound)
+	intruder.expectProblem(intruder.send(http.MethodPatch, "/kura/v1/holders/"+holder.ID.String(), apitypes.UpdateHolderRequest{Name: &rename}), http.StatusNotFound, errs.NotFound)
 	var holders apitypes.HolderList
 	intruder.expect(intruder.send(http.MethodGet, "/kura/v1/holders?limit=200", nil), http.StatusOK, &holders)
 	for _, seen := range holders.Data {
-		if seen.Id == holder.Id {
+		if seen.ID == holder.ID {
 			t.Fatal("the intruder lists the owner's holder")
 		}
 	}
 	var accounts apitypes.AccountList
-	intruder.expect(intruder.send(http.MethodGet, "/kura/v1/accounts?holder_id="+holder.Id.String(), nil), http.StatusOK, &accounts)
+	intruder.expect(intruder.send(http.MethodGet, "/kura/v1/accounts?holder_id="+holder.ID.String(), nil), http.StatusOK, &accounts)
 	if len(accounts.Data) != 0 {
 		t.Fatalf("the intruder lists %d accounts of the owner's holder", len(accounts.Data))
 	}
 	intruderLedger := intruder.createLedger(ids.NewV7().String())
-	intruder.expectProblem(intruder.send(http.MethodPost, "/kura/v1/accounts", apitypes.CreateAccountRequest{LedgerId: intruderLedger.Id, Alias: "@steal", Name: "Steal", HolderId: &holder.Id}), http.StatusUnprocessableEntity, holdersapi.ErrUnknownHolder)
+	intruder.expectProblem(intruder.send(http.MethodPost, "/kura/v1/accounts", apitypes.CreateAccountRequest{LedgerID: intruderLedger.ID, Alias: "@steal", Name: "Steal", HolderID: &holder.ID}), http.StatusUnprocessableEntity, holdersapi.ErrUnknownHolder)
 
 	same := intruder.createHolder(cpf, apitypes.Individual, "Maria in another tenant")
-	if same.Id == holder.Id {
+	if same.ID == holder.ID {
 		t.Fatal("a document must be unique per tenant, not across tenants")
 	}
 }
@@ -308,8 +308,8 @@ func TestHolderRoutesNeedTheirScopes(t *testing.T) {
 	}{
 		{"read scope reads", http.MethodGet, "/kura/v1/holders", httpkit.ScopeHoldersRead, http.StatusOK},
 		{"read scope cannot write", http.MethodPost, "/kura/v1/holders", httpkit.ScopeHoldersRead, http.StatusForbidden},
-		{"holder accounts need the accounts scope", http.MethodGet, "/kura/v1/holders/" + holder.Id.String() + "/accounts", httpkit.ScopeHoldersRead, http.StatusForbidden},
-		{"accounts scope lists holder accounts", http.MethodGet, "/kura/v1/holders/" + holder.Id.String() + "/accounts", httpkit.ScopeAccountsRead, http.StatusOK},
+		{"holder accounts need the accounts scope", http.MethodGet, "/kura/v1/holders/" + holder.ID.String() + "/accounts", httpkit.ScopeHoldersRead, http.StatusForbidden},
+		{"accounts scope lists holder accounts", http.MethodGet, "/kura/v1/holders/" + holder.ID.String() + "/accounts", httpkit.ScopeAccountsRead, http.StatusOK},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

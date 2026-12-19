@@ -227,13 +227,13 @@ func seedReadModel(t *testing.T, tenantID string) {
 func TestTenantReadingAResourceOfAnotherThroughTheAPIGetsNotFound(t *testing.T) {
 	owner, intruder := newTenantAPI(t, tenantA), newTenantAPI(t, tenantB)
 	ledger := owner.createLedger(ids.NewV7().String())
-	account := owner.createAccount(apitypes.CreateAccountRequest{LedgerId: ledger.Id, Alias: "@isolated", Name: "Isolated"})
-	for _, path := range []string{"/kura/v1/ledgers/" + ledger.Id.String(), "/kura/v1/accounts/" + account.Id.String()} {
+	account := owner.createAccount(apitypes.CreateAccountRequest{LedgerID: ledger.ID, Alias: "@isolated", Name: "Isolated"})
+	for _, path := range []string{"/kura/v1/ledgers/" + ledger.ID.String(), "/kura/v1/accounts/" + account.ID.String()} {
 		owner.expect(owner.send(http.MethodGet, path, nil), http.StatusOK, nil)
 		intruder.expectProblem(intruder.send(http.MethodGet, path, nil), http.StatusNotFound, errs.NotFound)
 	}
 	rename := "Stolen"
-	intruder.expectProblem(intruder.send(http.MethodPatch, "/kura/v1/accounts/"+account.Id.String(), apitypes.UpdateAccountRequest{Name: &rename}), http.StatusNotFound, errs.NotFound)
+	intruder.expectProblem(intruder.send(http.MethodPatch, "/kura/v1/accounts/"+account.ID.String(), apitypes.UpdateAccountRequest{Name: &rename}), http.StatusNotFound, errs.NotFound)
 }
 
 func TestTenantCannotReachRowsOfAnother(t *testing.T) {
@@ -281,34 +281,39 @@ func TestQueryWithoutTenantFilterSeesOnlyItsTenant(t *testing.T) {
 			t.Cleanup(pool.Close)
 			db := pgstore.NewDB(pool, pgstore.WithSchema(productSchema, "ledger", "catalog", "holders"))
 			for _, tenantID := range []string{owner, intruder} {
-				id, err := ids.Parse(tenantID)
-				if err != nil {
-					t.Fatal(err)
-				}
-				err = db.InTx(tenancy.WithTenant(ctx, tenancy.Tenant{ID: id}), func(ctx context.Context, tx pgx.Tx) error {
-					for _, relation := range relations {
-						rows, queryErr := tx.Query(ctx, "SELECT DISTINCT tenant_id::text FROM "+relation)
-						if queryErr != nil {
-							return queryErr
-						}
-						seen, collectErr := pgx.CollectRows(rows, pgx.RowTo[string])
-						if collectErr != nil {
-							return collectErr
-						}
-						if slices.ContainsFunc(seen, func(other string) bool { return other != tenantID }) {
-							t.Errorf("%s as %s: tenants %v", relation, tenantID, seen)
-						}
-						if slices.Contains(seeded, relation) && !slices.Equal(seen, []string{tenantID}) {
-							t.Errorf("%s as %s: tenants %v, want its own rows", relation, tenantID, seen)
-						}
-					}
-					return nil
-				}, pgstore.WithReadOnly())
-				if err != nil {
-					t.Fatal(err)
-				}
+				checkSeesOnlyItsTenant(t, db, relations, seeded, tenantID)
 			}
 		})
+	}
+}
+
+func checkSeesOnlyItsTenant(t *testing.T, db *pgstore.DB, relations, seeded []string, tenantID string) {
+	t.Helper()
+	id, err := ids.Parse(tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.InTx(tenancy.WithTenant(context.Background(), tenancy.Tenant{ID: id}), func(ctx context.Context, tx pgx.Tx) error {
+		for _, relation := range relations {
+			rows, queryErr := tx.Query(ctx, "SELECT DISTINCT tenant_id::text FROM "+relation)
+			if queryErr != nil {
+				return queryErr
+			}
+			seen, collectErr := pgx.CollectRows(rows, pgx.RowTo[string])
+			if collectErr != nil {
+				return collectErr
+			}
+			if slices.ContainsFunc(seen, func(other string) bool { return other != tenantID }) {
+				t.Errorf("%s as %s: tenants %v", relation, tenantID, seen)
+			}
+			if slices.Contains(seeded, relation) && !slices.Equal(seen, []string{tenantID}) {
+				t.Errorf("%s as %s: tenants %v, want its own rows", relation, tenantID, seen)
+			}
+		}
+		return nil
+	}, pgstore.WithReadOnly())
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

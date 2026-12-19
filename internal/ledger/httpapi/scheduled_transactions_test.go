@@ -52,7 +52,7 @@ func TestCreateScheduledTransactionReturnsTheScheduledTransaction(t *testing.T) 
 	payer := ids.NewV7()
 	code, amount, externalID := "pix.out", "300", "rent"
 	body := apitypes.CreateScheduledTransactionRequest{
-		LedgerId: contractkit.ToID(ids.NewV7()), ExternalId: &externalID, RouteCode: &code, Amount: &amount,
+		LedgerID: contractkit.ToID(ids.NewV7()), ExternalID: &externalID, RouteCode: &code, Amount: &amount,
 		ExecuteAt: time.Date(2027, 1, 5, 9, 0, 0, 123_456_000, time.FixedZone("", -3*3600)),
 		Accounts:  &apitypes.AccountsByParam{"payer": contractkit.ToID(payer)},
 	}
@@ -82,9 +82,9 @@ func TestCreateScheduledTransactionRejectsInvalidRequests(t *testing.T) {
 		body  apitypes.CreateScheduledTransactionRequest
 		field string
 	}{
-		{"no legs and no route", apitypes.CreateScheduledTransactionRequest{LedgerId: contractkit.ToID(ids.NewV7())}, "body.legs"},
-		{"route without amount", apitypes.CreateScheduledTransactionRequest{LedgerId: contractkit.ToID(ids.NewV7()), RouteCode: &code}, "body.amount"},
-		{"legs with route", apitypes.CreateScheduledTransactionRequest{LedgerId: contractkit.ToID(ids.NewV7()), RouteCode: &code, Legs: &[]apitypes.Leg{leg, leg}}, "body.legs"},
+		{"no legs and no route", apitypes.CreateScheduledTransactionRequest{LedgerID: contractkit.ToID(ids.NewV7())}, "body.legs"},
+		{"route without amount", apitypes.CreateScheduledTransactionRequest{LedgerID: contractkit.ToID(ids.NewV7()), RouteCode: &code}, "body.amount"},
+		{"legs with route", apitypes.CreateScheduledTransactionRequest{LedgerID: contractkit.ToID(ids.NewV7()), RouteCode: &code, Legs: &[]apitypes.Leg{leg, leg}}, "body.legs"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

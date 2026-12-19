@@ -46,7 +46,7 @@ func newExpiryRunner(t *testing.T) *expiry.Runner {
 func (h *holdAPI) placeShortHold(ttl time.Duration) (id string, deadline time.Time) {
 	h.t.Helper()
 	hold := h.placeHold(`,"expires_at":"` + time.Now().Add(ttl).UTC().Format(time.RFC3339Nano) + `"`)
-	return hold.Id.String(), *hold.ExpiresAt
+	return hold.ID.String(), *hold.ExpiresAt
 }
 
 func (h *holdAPI) readHoldState(id string) string {

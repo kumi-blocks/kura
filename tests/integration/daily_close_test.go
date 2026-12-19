@@ -114,14 +114,14 @@ func (d *dailyCloseAPI) post(path, body string) catalogResponse {
 	return catalogResponse{status: rec.Code, body: rec.Body.Bytes(), headers: rec.Header()}
 }
 
-func (d *dailyCloseAPI) transfer(from, to apitypes.Id, amount string, noted bool) apitypes.Transaction {
+func (d *dailyCloseAPI) transfer(from, to apitypes.ID, amount string, noted bool) apitypes.Transaction {
 	d.t.Helper()
 	legs := []apitypes.Leg{
-		{AccountId: from, Direction: "debit", Amount: amount, Asset: "BRL"},
-		{AccountId: to, Direction: "credit", Amount: amount, Asset: "BRL"},
+		{AccountID: from, Direction: "debit", Amount: amount, Asset: "BRL"},
+		{AccountID: to, Direction: "credit", Amount: amount, Asset: "BRL"},
 	}
 	var transaction apitypes.Transaction
-	d.expect(d.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerId: d.ledger.Id, Legs: &legs, Noted: &noted}), http.StatusCreated, &transaction)
+	d.expect(d.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerID: d.ledger.ID, Legs: &legs, Noted: &noted}), http.StatusCreated, &transaction)
 	return transaction
 }
 
@@ -134,16 +134,16 @@ func (d *dailyCloseAPI) runEveryKindOfMovement() {
 	d.pay("1000", payer)
 
 	transfer := d.transfer(payer, payee, "700", false)
-	d.expect(d.post("/kura/v1/transactions/"+transfer.Id.String()+"/reversal", `{}`), http.StatusCreated, nil)
+	d.expect(d.post("/kura/v1/transactions/"+transfer.ID.String()+"/reversal", `{}`), http.StatusCreated, nil)
 	d.transfer(payer, payee, "5", true)
 
-	hold := `{"ledger_id":"` + d.ledger.Id.String() + `","account_id":"` + payer.String() + `","amount":"300","asset":"BRL"}`
+	hold := `{"ledger_id":"` + d.ledger.ID.String() + `","account_id":"` + payer.String() + `","amount":"300","asset":"BRL"}`
 	var committed, canceled apitypes.Hold
 	d.expect(d.post("/kura/v1/holds", hold), http.StatusCreated, &committed)
 	d.expect(d.post("/kura/v1/holds", hold), http.StatusCreated, &canceled)
 	capture := `{"legs":[` + buildLegJSON(ids.UUID(payer), "debit", "250") + `,` + buildLegJSON(ids.UUID(payee), "credit", "250") + `]}`
-	d.expect(d.post("/kura/v1/holds/"+committed.Id.String()+"/commit", capture), http.StatusOK, nil)
-	d.expect(d.post("/kura/v1/holds/"+canceled.Id.String()+"/cancel", ""), http.StatusOK, nil)
+	d.expect(d.post("/kura/v1/holds/"+committed.ID.String()+"/commit", capture), http.StatusOK, nil)
+	d.expect(d.post("/kura/v1/holds/"+canceled.ID.String()+"/cancel", ""), http.StatusOK, nil)
 }
 
 type storedBalance struct {
@@ -151,7 +151,7 @@ type storedBalance struct {
 	posted, onHold int64
 }
 
-func (d *dailyCloseAPI) listLedgerBalances(ledger apitypes.Id) map[domain.BalanceRef]storedBalance {
+func (d *dailyCloseAPI) listLedgerBalances(ledger apitypes.ID) map[domain.BalanceRef]storedBalance {
 	d.t.Helper()
 	tx := beginScoped(d.t, connect(d.t, shared.appURL), productSchema, d.tenant.ID.String())
 	rows, err := tx.Query(context.Background(), `SELECT b.account_id, b.asset_code, b.balance_key, b.posted, b.on_hold
@@ -174,7 +174,7 @@ func (d *dailyCloseAPI) listLedgerBalances(ledger apitypes.Id) map[domain.Balanc
 	return balances
 }
 
-func (d *dailyCloseAPI) countCompletedEvents(ledger apitypes.Id, day time.Time) int {
+func (d *dailyCloseAPI) countCompletedEvents(ledger apitypes.ID, day time.Time) int {
 	d.t.Helper()
 	var count int
 	d.queryTenant(&count, `SELECT count(*) FROM outbox WHERE aggregate_id = $1 AND event_type = $2`,
@@ -215,7 +215,7 @@ func TestDailyCloseClosesEveryKindOfMovementBalancedAndCatchesUpInOrder(t *testi
 	createdAt := d.ledger.CreatedAt
 	first := closing.ReadDayOf(createdAt, time.UTC)
 	_, thirdEnds := closing.ComputeDayBounds(closing.AddDays(first, 2), time.UTC)
-	closer := d.newCloser(thirdEnds, ids.UUID(d.ledger.Id))
+	closer := d.newCloser(thirdEnds, ids.UUID(d.ledger.ID))
 
 	out := d.closeDays(closer)
 	if len(out.Closed) != 3 {
@@ -226,7 +226,7 @@ func TestDailyCloseClosesEveryKindOfMovementBalancedAndCatchesUpInOrder(t *testi
 			t.Fatalf("close %d is %s, want %s", i, closing.FormatDay(report.Day), closing.FormatDay(want))
 		}
 	}
-	expectBalanceRowsMatchTheTruth(t, out.Closed, d.listLedgerBalances(d.ledger.Id))
+	expectBalanceRowsMatchTheTruth(t, out.Closed, d.listLedgerBalances(d.ledger.ID))
 	if out.Closed[0].TransactionsCount == 0 || len(out.Closed[0].Assets) != 1 || out.Closed[0].Assets[0].NotedDebits != 5 {
 		t.Fatalf("first day: %+v", out.Closed[0])
 	}
@@ -239,7 +239,7 @@ func TestDailyCloseClosesEveryKindOfMovementBalancedAndCatchesUpInOrder(t *testi
 		t.Fatalf("a rerun closed %d days again", len(again.Closed))
 	}
 	for _, report := range out.Closed {
-		if n := d.countCompletedEvents(d.ledger.Id, report.Day); n != 1 {
+		if n := d.countCompletedEvents(d.ledger.ID, report.Day); n != 1 {
 			t.Fatalf("%s has %d completed events", closing.FormatDay(report.Day), n)
 		}
 	}
@@ -248,7 +248,7 @@ func TestDailyCloseClosesEveryKindOfMovementBalancedAndCatchesUpInOrder(t *testi
 
 func (d *dailyCloseAPI) expectClosesServed(reports []closing.Report) {
 	d.t.Helper()
-	closes := "/kura/v1/ledgers/" + d.ledger.Id.String() + "/closes"
+	closes := "/kura/v1/ledgers/" + d.ledger.ID.String() + "/closes"
 	var list apitypes.DailyCloseList
 	d.expect(d.send(http.MethodGet, closes+"?limit=2", nil), http.StatusOK, &list)
 	if len(list.Data) != 2 || !list.Page.HasMore || list.Data[0].Day.String() != closing.FormatDay(reports[2].Day) {
@@ -281,13 +281,13 @@ func (d *dailyCloseAPI) expectDayServed(closes string, first closing.Report) {
 	}
 	for i, balance := range balances.Data {
 		want := first.Balances[i]
-		if ids.UUID(balance.AccountId) != want.Ref.AccountID || balance.ClosingPosted != strconv.FormatInt(want.ClosingPosted, 10) {
+		if ids.UUID(balance.AccountID) != want.Ref.AccountID || balance.ClosingPosted != strconv.FormatInt(want.ClosingPosted, 10) {
 			d.t.Fatalf("balance %d: %+v, closed %+v", i, balance, want)
 		}
 	}
 	payee := first.Balances[0].Ref.AccountID
 	d.expect(d.send(http.MethodGet, day+"/balances?account_id="+payee.String()+"&asset=BRL", nil), http.StatusOK, &balances)
-	if len(balances.Data) == 0 || ids.UUID(balances.Data[0].AccountId) != payee {
+	if len(balances.Data) == 0 || ids.UUID(balances.Data[0].AccountID) != payee {
 		d.t.Fatalf("filtered: %+v", balances.Data)
 	}
 }
@@ -304,7 +304,7 @@ func TestDailyCloseIsTakenByOneWorkerWhenTwoRunTogether(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			out, err := d.newCloser(ends, ids.UUID(d.ledger.Id)).Execute(tenancy.WithTenant(context.Background(), d.tenant))
+			out, err := d.newCloser(ends, ids.UUID(d.ledger.ID)).Execute(tenancy.WithTenant(context.Background(), d.tenant))
 			if err != nil {
 				t.Error(err)
 				return
@@ -317,16 +317,16 @@ func TestDailyCloseIsTakenByOneWorkerWhenTwoRunTogether(t *testing.T) {
 		t.Fatalf("the workers closed %v days, want the 4 between them", closed)
 	}
 	for day := range 4 {
-		if n := d.countCompletedEvents(d.ledger.Id, closing.AddDays(first, day)); n != 1 {
+		if n := d.countCompletedEvents(d.ledger.ID, closing.AddDays(first, day)); n != 1 {
 			t.Fatalf("day %d has %d completed events", day, n)
 		}
 	}
 	var rows int
-	d.queryTenant(&rows, `SELECT count(*) FROM daily_closes WHERE ledger_id = $1`, d.ledger.Id)
+	d.queryTenant(&rows, `SELECT count(*) FROM daily_closes WHERE ledger_id = $1`, d.ledger.ID)
 	if rows != 4 {
 		t.Fatalf("%d closes stored, want 4", rows)
 	}
-	if again := d.closeDays(d.newCloser(ends, ids.UUID(d.ledger.Id))); len(again.Closed) != 0 {
+	if again := d.closeDays(d.newCloser(ends, ids.UUID(d.ledger.ID))); len(again.Closed) != 0 {
 		t.Fatalf("closed %d days again", len(again.Closed))
 	}
 }
@@ -336,14 +336,14 @@ func TestDailyCloseReportsATamperedOperation(t *testing.T) {
 	transfer := d.transfer(d.funding, d.settlement, "100", false)
 	admin := connect(t, shared.adminURL)
 	tag, err := admin.Exec(context.Background(), `UPDATE kura_ledger.operations SET posted_after = posted_after + 1
-		WHERE transaction_id = $1 AND account_id = $2`, transfer.Id, d.settlement)
+		WHERE transaction_id = $1 AND account_id = $2`, transfer.ID, d.settlement)
 	if err != nil || tag.RowsAffected() != 1 {
 		t.Fatalf("tamper: %v, %d rows", err, tag.RowsAffected())
 	}
 
 	first := closing.ReadDayOf(d.ledger.CreatedAt, time.UTC)
 	_, ends := closing.ComputeDayBounds(first, time.UTC)
-	out := d.closeDays(d.newCloser(ends, ids.UUID(d.ledger.Id)))
+	out := d.closeDays(d.newCloser(ends, ids.UUID(d.ledger.ID)))
 	if len(out.Closed) != 1 || out.Closed[0].Status != closing.StatusUnbalanced {
 		t.Fatalf("closes: %+v", out.Closed)
 	}
@@ -354,13 +354,13 @@ func TestDailyCloseReportsATamperedOperation(t *testing.T) {
 	}
 
 	var summary apitypes.DailyClose
-	d.expect(d.send(http.MethodGet, "/kura/v1/ledgers/"+d.ledger.Id.String()+"/closes/"+closing.FormatDay(first), nil), http.StatusOK, &summary)
+	d.expect(d.send(http.MethodGet, "/kura/v1/ledgers/"+d.ledger.ID.String()+"/closes/"+closing.FormatDay(first), nil), http.StatusOK, &summary)
 	if summary.Status != apitypes.Unbalanced || len(summary.Discrepancies) != 1 ||
 		summary.Discrepancies[0].Check != apitypes.EntriesMatchOperations {
 		t.Fatalf("served: %+v", summary)
 	}
 	var stored int
-	d.queryTenant(&stored, `SELECT count(*) FROM daily_close_discrepancies WHERE ledger_id = $1`, d.ledger.Id)
+	d.queryTenant(&stored, `SELECT count(*) FROM daily_close_discrepancies WHERE ledger_id = $1`, d.ledger.ID)
 	if stored != 1 {
 		t.Fatalf("%d discrepancies stored", stored)
 	}

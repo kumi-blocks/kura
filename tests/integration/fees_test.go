@@ -25,11 +25,11 @@ import (
 
 type feeAPI struct {
 	*routeAPI
-	settlement, revenue, funding apitypes.Id
+	settlement, revenue, funding apitypes.ID
 }
 
 type feeLeg struct {
-	account   apitypes.Id
+	account   apitypes.ID
 	kind      apitypes.EntryKind
 	direction apitypes.Direction
 	amount    string
@@ -61,16 +61,16 @@ func newFeeAPI(t *testing.T) *feeAPI {
 	return f
 }
 
-func (f *feeAPI) fund(account apitypes.Id, amount string) {
+func (f *feeAPI) fund(account apitypes.ID, amount string) {
 	f.t.Helper()
 	legs := []apitypes.Leg{
-		{AccountId: f.funding, Direction: "debit", Amount: amount, Asset: "BRL"},
-		{AccountId: account, Direction: "credit", Amount: amount, Asset: "BRL"},
+		{AccountID: f.funding, Direction: "debit", Amount: amount, Asset: "BRL"},
+		{AccountID: account, Direction: "credit", Amount: amount, Asset: "BRL"},
 	}
-	f.expect(f.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerId: f.ledger.Id, Legs: &legs}), http.StatusCreated, nil)
+	f.expect(f.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerID: f.ledger.ID, Legs: &legs}), http.StatusCreated, nil)
 }
 
-func (f *feeAPI) openPayer(amount string) apitypes.Id {
+func (f *feeAPI) openPayer(amount string) apitypes.ID {
 	f.t.Helper()
 	payer := f.openAccount(false)
 	f.fund(payer, amount)
@@ -86,7 +86,7 @@ func (f *feeAPI) putFees(code string, request apitypes.PutFeePackageRequest) cat
 	return f.send(http.MethodPut, f.feesPath(code, ""), request)
 }
 
-func (f *feeAPI) simulate(amount string, payer apitypes.Id) apitypes.FeeSimulation {
+func (f *feeAPI) simulate(amount string, payer apitypes.ID) apitypes.FeeSimulation {
 	f.t.Helper()
 	var simulation apitypes.FeeSimulation
 	accounts := apitypes.AccountsByParam{"payer": payer}
@@ -94,27 +94,27 @@ func (f *feeAPI) simulate(amount string, payer apitypes.Id) apitypes.FeeSimulati
 	return simulation
 }
 
-func (f *feeAPI) payByRoute(key, code, amount string, payer apitypes.Id) catalogResponse {
+func (f *feeAPI) payByRoute(key, code, amount string, payer apitypes.ID) catalogResponse {
 	f.t.Helper()
 	accounts := apitypes.AccountsByParam{"payer": payer}
-	return f.postTransaction(key, apitypes.CreateTransactionRequest{LedgerId: f.ledger.Id, RouteCode: &code, Amount: &amount, Accounts: &accounts})
+	return f.postTransaction(key, apitypes.CreateTransactionRequest{LedgerID: f.ledger.ID, RouteCode: &code, Amount: &amount, Accounts: &accounts})
 }
 
-func (f *feeAPI) pay(amount string, payer apitypes.Id) apitypes.Transaction {
+func (f *feeAPI) pay(amount string, payer apitypes.ID) apitypes.Transaction {
 	f.t.Helper()
 	var transaction apitypes.Transaction
 	f.expect(f.payByRoute(ids.NewV7().String(), "pix.out", amount, payer), http.StatusCreated, &transaction)
 	return transaction
 }
 
-func (f *feeAPI) readPosted(account apitypes.Id) int64 {
+func (f *feeAPI) readPosted(account apitypes.ID) int64 {
 	f.t.Helper()
 	var posted int64
 	f.queryTenant(&posted, `SELECT COALESCE(sum(posted), 0) FROM balances WHERE account_id = $1 AND asset_code = 'BRL'`, account)
 	return posted
 }
 
-func (f *feeAPI) expectPosted(want map[apitypes.Id]int64) {
+func (f *feeAPI) expectPosted(want map[apitypes.ID]int64) {
 	f.t.Helper()
 	for account, posted := range want {
 		if got := f.readPosted(account); got != posted {
@@ -123,16 +123,16 @@ func (f *feeAPI) expectPosted(want map[apitypes.Id]int64) {
 	}
 }
 
-func (f *feeAPI) readUsage(payer apitypes.Id) int64 {
+func (f *feeAPI) readUsage(payer apitypes.ID) int64 {
 	f.t.Helper()
 	var used int64
-	f.queryTenant(&used, `SELECT COALESCE(sum(used), 0) FROM fee_usage WHERE ledger_id = $1 AND account_id = $2`, f.ledger.Id, payer)
+	f.queryTenant(&used, `SELECT COALESCE(sum(used), 0) FROM fee_usage WHERE ledger_id = $1 AND account_id = $2`, f.ledger.ID, payer)
 	return used
 }
 
-func buildFee(name string, credit apitypes.Id, tiers ...apitypes.FeeTier) apitypes.Fee {
+func buildFee(name string, credit apitypes.ID, tiers ...apitypes.FeeTier) apitypes.Fee {
 	payer := "payer"
-	return apitypes.Fee{Name: name, Asset: "BRL", Debit: apitypes.FeeAccount{AccountParam: &payer}, Credit: apitypes.FeeAccount{AccountId: &credit}, Tiers: tiers}
+	return apitypes.Fee{Name: name, Asset: "BRL", Debit: apitypes.FeeAccount{AccountParam: &payer}, Credit: apitypes.FeeAccount{AccountID: &credit}, Tiers: tiers}
 }
 
 func buildTier(from, fixed string, basisPoints int32) apitypes.FeeTier {
@@ -142,7 +142,7 @@ func buildTier(from, fixed string, basisPoints int32) apitypes.FeeTier {
 func listEntryLegs(transaction apitypes.Transaction) []feeLeg {
 	legs := make([]feeLeg, 0, len(transaction.Entries))
 	for _, e := range transaction.Entries {
-		legs = append(legs, feeLeg{e.AccountId, e.Kind, e.Direction, e.Amount, e.Asset, e.BalanceKey})
+		legs = append(legs, feeLeg{e.AccountID, e.Kind, e.Direction, e.Amount, e.Asset, e.BalanceKey})
 	}
 	return legs
 }
@@ -150,14 +150,14 @@ func listEntryLegs(transaction apitypes.Transaction) []feeLeg {
 func listSimulatedLegs(simulation apitypes.FeeSimulation) []feeLeg {
 	legs := make([]feeLeg, 0, len(simulation.Legs))
 	for _, l := range simulation.Legs {
-		legs = append(legs, feeLeg{l.AccountId, l.Kind, l.Direction, l.Amount, l.Asset, l.BalanceKey})
+		legs = append(legs, feeLeg{l.AccountID, l.Kind, l.Direction, l.Amount, l.Asset, l.BalanceKey})
 	}
 	return legs
 }
 
-func readFeeCredit(transaction apitypes.Transaction, account apitypes.Id) string {
+func readFeeCredit(transaction apitypes.Transaction, account apitypes.ID) string {
 	for _, e := range transaction.Entries {
-		if e.Kind == apitypes.EntryKindFee && e.Direction == "credit" && e.AccountId == account {
+		if e.Kind == apitypes.EntryKindFee && e.Direction == "credit" && e.AccountID == account {
 			return e.Amount
 		}
 	}
@@ -203,10 +203,10 @@ func TestPixByRouteChargesItsFeeAtomicallyAndMatchesTheSimulation(t *testing.T) 
 	if entry := transaction.Entries[2]; *entry.BalanceBefore != "50000" || *entry.BalanceAfter != "49900" {
 		t.Fatalf("fee entry = %+v", entry)
 	}
-	f.expectPosted(map[apitypes.Id]int64{payer: 49900, f.settlement: 50000, f.revenue: 100})
+	f.expectPosted(map[apitypes.ID]int64{payer: 49900, f.settlement: 50000, f.revenue: 100})
 
 	var stored int
-	f.queryTenant(&stored, `SELECT count(*) FROM entries WHERE transaction_id = $1 AND kind = 'fee'`, transaction.Id)
+	f.queryTenant(&stored, `SELECT count(*) FROM entries WHERE transaction_id = $1 AND kind = 'fee'`, transaction.ID)
 	if stored != 2 {
 		t.Fatalf("stored %d fee entries in the transaction", stored)
 	}
@@ -217,15 +217,15 @@ func TestFeeExemptionsByAccountHolderAndFreePostingsPerMonth(t *testing.T) {
 	holder := f.createHolder(generateCPF(), apitypes.Individual, "Maria")
 	exempt, free := f.openPayer("10000"), f.openPayer("10000")
 	alias := "@" + ids.NewV7().String()
-	held := f.createAccount(apitypes.CreateAccountRequest{LedgerId: f.ledger.Id, Alias: alias, Name: alias, HolderId: &holder.Id}).Id
+	held := f.createAccount(apitypes.CreateAccountRequest{LedgerID: f.ledger.ID, Alias: alias, Name: alias, HolderID: &holder.ID}).ID
 	f.fund(held, "10000")
 	freePerMonth := int64(2)
 	f.expect(f.putFees("pix.out", apitypes.PutFeePackageRequest{
 		Fees:       []apitypes.Fee{buildFee("pix", f.revenue, buildTier("0", "40", 0))},
-		Exemptions: &apitypes.FeeExemptions{AccountIds: &[]apitypes.Id{exempt}, HolderIds: &[]apitypes.Id{holder.Id}, FreePerMonth: &freePerMonth},
+		Exemptions: &apitypes.FeeExemptions{AccountIDs: &[]apitypes.ID{exempt}, HolderIDs: &[]apitypes.ID{holder.ID}, FreePerMonth: &freePerMonth},
 	}), http.StatusCreated, nil)
 
-	for _, payer := range []apitypes.Id{exempt, held} {
+	for _, payer := range []apitypes.ID{exempt, held} {
 		if transaction := f.pay("100", payer); len(transaction.Entries) != 2 {
 			t.Fatalf("an exempt payer paid a fee: %+v", transaction.Entries)
 		}
@@ -248,7 +248,7 @@ func TestFeeExemptionsByAccountHolderAndFreePostingsPerMonth(t *testing.T) {
 	if readFeeCredit(transaction, f.revenue) != "40" || f.readUsage(free) != 3 {
 		t.Fatalf("third posting: fee %s, used %d", readFeeCredit(transaction, f.revenue), f.readUsage(free))
 	}
-	f.expectPosted(map[apitypes.Id]int64{exempt: 9900, held: 9900, free: 10000 - 300 - 40, f.revenue: 40})
+	f.expectPosted(map[apitypes.ID]int64{exempt: 9900, held: 9900, free: 10000 - 300 - 40, f.revenue: 40})
 }
 
 func TestPrincipalPlusFeeWithoutFundsRefusesEverything(t *testing.T) {
@@ -268,7 +268,7 @@ func TestPrincipalPlusFeeWithoutFundsRefusesEverything(t *testing.T) {
 	if replay.headers.Get("Idempotent-Replayed") != "true" {
 		t.Fatal("the refusal was not replayed")
 	}
-	f.expectPosted(map[apitypes.Id]int64{payer: 900, f.settlement: 100, f.revenue: 0})
+	f.expectPosted(map[apitypes.ID]int64{payer: 900, f.settlement: 100, f.revenue: 0})
 	if used := f.readUsage(payer); used != 1 {
 		t.Fatalf("the refused posting counted: used %d", used)
 	}
@@ -282,7 +282,7 @@ func TestPrincipalPlusFeeWithoutFundsRefusesEverything(t *testing.T) {
 	if readFeeCredit(transaction, f.revenue) != "10" {
 		t.Fatalf("entries = %+v", transaction.Entries)
 	}
-	f.expectPosted(map[apitypes.Id]int64{payer: 0, f.settlement: 990, f.revenue: 10})
+	f.expectPosted(map[apitypes.ID]int64{payer: 0, f.settlement: 990, f.revenue: 10})
 }
 
 func TestFeePackagesAreVersionedDeactivatedAndPublished(t *testing.T) {
@@ -298,7 +298,7 @@ func TestFeePackagesAreVersionedDeactivatedAndPublished(t *testing.T) {
 	f.expect(f.putFees("pix.out", request), http.StatusOK, &second)
 	f.expect(f.send(http.MethodGet, f.feesPath("pix.out", ""), nil), http.StatusOK, &latest)
 	f.expect(f.send(http.MethodGet, f.feesPath("pix.out", "/versions/1"), nil), http.StatusOK, &pinned)
-	if second.Version != 2 || latest.Id != second.Id || pinned.Id != first.Id || *pinned.Fees[0].Tiers[0].Fixed != "10" {
+	if second.Version != 2 || latest.ID != second.ID || pinned.ID != first.ID || *pinned.Fees[0].Tiers[0].Fixed != "10" {
 		t.Fatalf("second %+v, latest %+v, pinned %+v", second, latest, pinned)
 	}
 	f.expectProblem(f.send(http.MethodGet, f.feesPath("pix.out", "?min_version=3"), nil), http.StatusConflict, errs.Conflict)
@@ -308,7 +308,7 @@ func TestFeePackagesAreVersionedDeactivatedAndPublished(t *testing.T) {
 
 	f.expect(f.send(http.MethodDelete, f.feesPath("pix.out", ""), nil), http.StatusOK, &inactive)
 	f.expect(f.send(http.MethodDelete, f.feesPath("pix.out", ""), nil), http.StatusOK, &again)
-	if inactive.Version != 3 || inactive.Status != apitypes.FeePackageStatusInactive || again.Id != inactive.Id {
+	if inactive.Version != 3 || inactive.Status != apitypes.FeePackageStatusInactive || again.ID != inactive.ID {
 		t.Fatalf("inactive %+v, again %+v", inactive, again)
 	}
 	if transaction := f.pay("100", payer); len(transaction.Entries) != 2 {
@@ -327,7 +327,7 @@ func TestFeePackagesAreVersionedDeactivatedAndPublished(t *testing.T) {
 
 func (f *feeAPI) listFeeEvents() []string {
 	f.t.Helper()
-	events := f.listOutbox(f.ledger.Id.String() + "/pix.out")
+	events := f.listOutbox(f.ledger.ID.String() + "/pix.out")
 	var types []string
 	for _, event := range events {
 		if event.topic == "kura."+"fee_package.v1" {
@@ -341,7 +341,7 @@ func TestFeePackagesRefuseWhatDoesNotFitTheRoute(t *testing.T) {
 	f := newFeeAPI(t)
 	payer := f.openPayer("10000")
 	valid := buildFee("pix", f.revenue, buildTier("0", "10", 0))
-	unknownAccount := buildFee("pix", apitypes.Id(ids.NewV7()), buildTier("0", "10", 0))
+	unknownAccount := buildFee("pix", apitypes.ID(ids.NewV7()), buildTier("0", "10", 0))
 	unknownAsset := valid
 	unknownAsset.Asset = "ZZZ"
 
@@ -358,9 +358,9 @@ func TestFeePackagesRefuseWhatDoesNotFitTheRoute(t *testing.T) {
 	}}), http.StatusOK, nil)
 	code, amount := "pix.out", "100"
 	accounts := apitypes.AccountsByParam{renamed: payer}
-	f.expectProblem(f.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerId: f.ledger.Id, RouteCode: &code, Amount: &amount, Accounts: &accounts}),
+	f.expectProblem(f.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerID: f.ledger.ID, RouteCode: &code, Amount: &amount, Accounts: &accounts}),
 		http.StatusUnprocessableEntity, feesapi.ErrFeePackageMismatch)
 	f.expectProblem(f.send(http.MethodPost, f.feesPath("pix.out", "/simulation"), apitypes.SimulateFeesRequest{Amount: amount, Accounts: &accounts}),
 		http.StatusUnprocessableEntity, feesapi.ErrFeePackageMismatch)
-	f.expectPosted(map[apitypes.Id]int64{payer: 10000})
+	f.expectPosted(map[apitypes.ID]int64{payer: 10000})
 }

@@ -12,15 +12,15 @@ import (
 
 func ToFeePackage(p domain.FeePackage) apitypes.FeePackage {
 	out := apitypes.FeePackage{
-		Id:        contractkit.ToID(p.ID),
-		LedgerId:  contractkit.ToID(p.LedgerID),
+		ID:        contractkit.ToID(p.ID),
+		LedgerID:  contractkit.ToID(p.LedgerID),
 		RouteCode: p.RouteCode,
 		Version:   p.Version,
 		Status:    apitypes.FeePackageStatus(p.Status),
 		Fees:      make([]apitypes.Fee, 0, len(p.Fees)),
 		Exemptions: apitypes.FeeExemptions{
-			AccountIds:   toIDs(p.Exemptions.AccountIDs),
-			HolderIds:    toIDs(p.Exemptions.HolderIDs),
+			AccountIDs:   toIDs(p.Exemptions.AccountIDs),
+			HolderIDs:    toIDs(p.Exemptions.HolderIDs),
 			FreePerMonth: &p.Exemptions.FreePerMonth,
 		},
 		Metadata:  contractkit.ToMetadata(p.Metadata),
@@ -64,7 +64,7 @@ func toFeeAccount(a domain.FeeAccount) apitypes.FeeAccount {
 	out := apitypes.FeeAccount{BalanceKey: &balanceKey}
 	if !a.AccountID.IsNil() {
 		accountID := contractkit.ToID(a.AccountID)
-		out.AccountId = &accountID
+		out.AccountID = &accountID
 	}
 	if a.AccountParam != "" {
 		param := a.AccountParam
@@ -73,8 +73,8 @@ func toFeeAccount(a domain.FeeAccount) apitypes.FeeAccount {
 	return out
 }
 
-func toIDs(values []ids.UUID) *[]apitypes.Id {
-	out := make([]apitypes.Id, 0, len(values))
+func toIDs(values []ids.UUID) *[]apitypes.ID {
+	out := make([]apitypes.ID, 0, len(values))
 	for _, value := range values {
 		out = append(out, contractkit.ToID(value))
 	}

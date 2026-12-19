@@ -26,7 +26,7 @@ import (
 
 type holdRouteAPI struct {
 	*routeAPI
-	payer, settlement, revenue apitypes.Id
+	payer, settlement, revenue apitypes.ID
 }
 
 func newHoldRouteAPI(t *testing.T) *holdRouteAPI {
@@ -47,10 +47,10 @@ func newHoldRouteAPI(t *testing.T) *holdRouteAPI {
 	h := &holdRouteAPI{routeAPI: api, payer: api.openAccount(false), settlement: api.openAccount(false), revenue: api.openAccount(false)}
 	funding := api.openAccount(true)
 	legs := []apitypes.Leg{
-		{AccountId: funding, Direction: "debit", Amount: "1000", Asset: "BRL"},
-		{AccountId: h.payer, Direction: "credit", Amount: "1000", Asset: "BRL"},
+		{AccountID: funding, Direction: "debit", Amount: "1000", Asset: "BRL"},
+		{AccountID: h.payer, Direction: "credit", Amount: "1000", Asset: "BRL"},
 	}
-	api.expect(api.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerId: api.ledger.Id, Legs: &legs}), http.StatusCreated, nil)
+	api.expect(api.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerID: api.ledger.ID, Legs: &legs}), http.StatusCreated, nil)
 	return h
 }
 
@@ -71,12 +71,12 @@ func (h *holdRouteAPI) sendWithKey(path, key string, body any) catalogResponse {
 func (h *holdRouteAPI) placeHold() apitypes.Hold {
 	h.t.Helper()
 	var hold apitypes.Hold
-	request := apitypes.CreateHoldRequest{LedgerId: h.ledger.Id, AccountId: h.payer, Amount: "300", Asset: "BRL"}
+	request := apitypes.CreateHoldRequest{LedgerID: h.ledger.ID, AccountID: h.payer, Amount: "300", Asset: "BRL"}
 	h.expect(h.sendWithKey("/kura/v1/holds", ids.NewV7().String(), request), http.StatusCreated, &hold)
 	return hold
 }
 
-func (h *holdRouteAPI) commitByRoute(holdID apitypes.Id, key, code, amount string, accounts apitypes.AccountsByParam) catalogResponse {
+func (h *holdRouteAPI) commitByRoute(holdID apitypes.ID, key, code, amount string, accounts apitypes.AccountsByParam) catalogResponse {
 	h.t.Helper()
 	return h.sendWithKey("/kura/v1/holds/"+holdID.String()+"/commit", key, apitypes.CommitHoldRequest{RouteCode: &code, Amount: &amount, Accounts: &accounts})
 }
@@ -86,7 +86,7 @@ func (h *holdRouteAPI) createRoute(code string, legs ...apitypes.RouteLeg) {
 	h.expect(h.send(http.MethodPost, h.routesPath(""), apitypes.CreateRouteRequest{Code: code, Legs: legs}), http.StatusCreated, nil)
 }
 
-func (h *holdRouteAPI) readBalance(account apitypes.Id) (posted, onHold int64) {
+func (h *holdRouteAPI) readBalance(account apitypes.ID) (posted, onHold int64) {
 	h.t.Helper()
 	tx := beginScoped(h.t, connect(h.t, shared.appURL), productSchema, h.tenant.ID.String())
 	defer func() { _ = tx.Rollback(context.Background()) }()
@@ -98,7 +98,7 @@ func (h *holdRouteAPI) readBalance(account apitypes.Id) (posted, onHold int64) {
 	return posted, onHold
 }
 
-func (h *holdRouteAPI) expectBalance(account apitypes.Id, posted, onHold int64) {
+func (h *holdRouteAPI) expectBalance(account apitypes.ID, posted, onHold int64) {
 	h.t.Helper()
 	if gotPosted, gotOnHold := h.readBalance(account); gotPosted != posted || gotOnHold != onHold {
 		h.t.Fatalf("account %s is %d posted, %d on hold; want %d, %d", account, gotPosted, gotOnHold, posted, onHold)
@@ -110,18 +110,18 @@ func (h *holdRouteAPI) expectRouteCommit(hold apitypes.Hold, response catalogRes
 	var result apitypes.CommitHoldResult
 	h.expect(response, http.StatusOK, &result)
 	if result.Hold.Status != apitypes.HoldStatusCommitted || result.Hold.CommittedAmount != committed || result.Hold.Version != 2 ||
-		result.Hold.TransactionId == nil || *result.Hold.TransactionId != result.Transaction.Id {
+		result.Hold.TransactionID == nil || *result.Hold.TransactionID != result.Transaction.ID {
 		h.t.Fatalf("unexpected hold: %+v", result.Hold)
 	}
 	transaction := result.Transaction
-	if transaction.Type != apitypes.HoldCommit || transaction.HoldId == nil || *transaction.HoldId != hold.Id ||
+	if transaction.Type != apitypes.HoldCommit || transaction.HoldID == nil || *transaction.HoldID != hold.ID ||
 		transaction.RouteCode == nil || *transaction.RouteCode != code || transaction.RouteVersion == nil || *transaction.RouteVersion != 1 {
 		h.t.Fatalf("unexpected transaction: %+v", transaction)
 	}
 	return result
 }
 
-func (h *holdRouteAPI) listEventTypes(aggregateID apitypes.Id) []string {
+func (h *holdRouteAPI) listEventTypes(aggregateID apitypes.ID) []string {
 	h.t.Helper()
 	rows := h.listOutbox(aggregateID.String())
 	types := make([]string, 0, len(rows))
@@ -137,29 +137,29 @@ func TestCommitHoldByRouteTotalAndPartial(t *testing.T) {
 	settlementOnly := apitypes.AccountsByParam{"settlement": h.settlement}
 
 	total := h.placeHold()
-	result := h.expectRouteCommit(total, h.commitByRoute(total.Id, ids.NewV7().String(), "pix.capture", "300", settlementOnly), "pix.capture", "300")
-	if entry := result.Transaction.Entries[0]; entry.AccountId != h.payer || entry.Amount != "300" || entry.Direction != "debit" {
+	result := h.expectRouteCommit(total, h.commitByRoute(total.ID, ids.NewV7().String(), "pix.capture", "300", settlementOnly), "pix.capture", "300")
+	if entry := result.Transaction.Entries[0]; entry.AccountID != h.payer || entry.Amount != "300" || entry.Direction != "debit" {
 		t.Fatalf("payer entry = %+v", entry)
 	}
 	h.expectBalance(h.payer, 700, 0)
 	h.expectBalance(h.settlement, 300, 0)
-	expectEvents(t, h.listEventTypes(total.Id), ledgerpg.HoldCreatedV1, ledgerpg.HoldCommittedV1)
-	expectEvents(t, h.listEventTypes(result.Transaction.Id), ledgerpg.TransactionCreatedV1)
+	expectEvents(t, h.listEventTypes(total.ID), ledgerpg.HoldCreatedV1, ledgerpg.HoldCommittedV1)
+	expectEvents(t, h.listEventTypes(result.Transaction.ID), ledgerpg.TransactionCreatedV1)
 
 	partial := h.placeHold()
 	key := ids.NewV7().String()
 	explicit := apitypes.AccountsByParam{"payer": h.payer, "settlement": h.settlement}
-	first := h.commitByRoute(partial.Id, key, "pix.capture", "120", explicit)
+	first := h.commitByRoute(partial.ID, key, "pix.capture", "120", explicit)
 	h.expectRouteCommit(partial, first, "pix.capture", "120")
 	h.expectBalance(h.payer, 580, 0)
 	h.expectBalance(h.settlement, 420, 0)
 
-	replay := h.commitByRoute(partial.Id, key, "pix.capture", "120", explicit)
+	replay := h.commitByRoute(partial.ID, key, "pix.capture", "120", explicit)
 	if replay.status != http.StatusOK || replay.headers.Get("Idempotent-Replayed") != "true" || !bytes.Equal(replay.body, first.body) {
 		t.Fatalf("replay: %d %s", replay.status, replay.body)
 	}
-	h.expectProblem(h.commitByRoute(partial.Id, key, "pix.capture", "121", explicit), http.StatusUnprocessableEntity, errs.IdempotencyKeyReused)
-	h.expectProblem(h.commitByRoute(partial.Id, ids.NewV7().String(), "pix.capture", "1", explicit), http.StatusConflict, domain.ErrHoldAlreadySettled)
+	h.expectProblem(h.commitByRoute(partial.ID, key, "pix.capture", "121", explicit), http.StatusUnprocessableEntity, errs.IdempotencyKeyReused)
+	h.expectProblem(h.commitByRoute(partial.ID, ids.NewV7().String(), "pix.capture", "1", explicit), http.StatusConflict, domain.ErrHoldAlreadySettled)
 }
 
 func TestCommitHoldByRouteWithFeeLegs(t *testing.T) {
@@ -174,9 +174,9 @@ func TestCommitHoldByRouteWithFeeLegs(t *testing.T) {
 	settlementOnly := apitypes.AccountsByParam{"settlement": h.settlement}
 
 	hold := h.placeHold()
-	h.expectProblem(h.commitByRoute(hold.Id, ids.NewV7().String(), "pix.out", "299", settlementOnly), http.StatusUnprocessableEntity, domain.ErrCommitExceedsHold)
+	h.expectProblem(h.commitByRoute(hold.ID, ids.NewV7().String(), "pix.out", "299", settlementOnly), http.StatusUnprocessableEntity, domain.ErrCommitExceedsHold)
 	h.expectBalance(h.payer, 1000, 300)
-	h.expectRouteCommit(hold, h.commitByRoute(hold.Id, ids.NewV7().String(), "pix.out", "298", settlementOnly), "pix.out", "300")
+	h.expectRouteCommit(hold, h.commitByRoute(hold.ID, ids.NewV7().String(), "pix.out", "298", settlementOnly), "pix.out", "300")
 	h.expectBalance(h.payer, 700, 0)
 	h.expectBalance(h.settlement, 298, 0)
 	h.expectBalance(h.revenue, 2, 0)
@@ -191,7 +191,7 @@ func TestCommitHoldByRouteWithFeeLegs(t *testing.T) {
 	)
 	second := h.placeHold()
 	accounts := apitypes.AccountsByParam{"settlement": h.settlement, "sponsor": sponsor}
-	h.expectRouteCommit(second, h.commitByRoute(second.Id, ids.NewV7().String(), "pix.sponsored", "300", accounts), "pix.sponsored", "300")
+	h.expectRouteCommit(second, h.commitByRoute(second.ID, ids.NewV7().String(), "pix.sponsored", "300", accounts), "pix.sponsored", "300")
 	h.expectBalance(h.payer, 400, 0)
 	h.expectBalance(h.settlement, 598, 0)
 	h.expectBalance(h.revenue, 7, 0)
@@ -208,19 +208,19 @@ func TestCommitHoldByRouteRefusals(t *testing.T) {
 	hold := h.placeHold()
 	refuse := func(code string, accounts apitypes.AccountsByParam, want errs.Definition) {
 		t.Helper()
-		h.expectProblem(h.commitByRoute(hold.Id, ids.NewV7().String(), code, "100", accounts), http.StatusUnprocessableEntity, want)
+		h.expectProblem(h.commitByRoute(hold.ID, ids.NewV7().String(), code, "100", accounts), http.StatusUnprocessableEntity, want)
 	}
 	refuse("pix.old", settlementOnly, catalogapi.ErrRouteInactive)
 	refuse("missing", settlementOnly, catalogapi.ErrUnknownRoute)
 
 	code, amount := "pix.capture", "100"
-	legs := []apitypes.Leg{{AccountId: h.payer, Direction: "debit", Amount: "1", Asset: "BRL"}, {AccountId: h.settlement, Direction: "credit", Amount: "1", Asset: "BRL"}}
+	legs := []apitypes.Leg{{AccountID: h.payer, Direction: "debit", Amount: "1", Asset: "BRL"}, {AccountID: h.settlement, Direction: "credit", Amount: "1", Asset: "BRL"}}
 	withLegs := apitypes.CommitHoldRequest{RouteCode: &code, Amount: &amount, Accounts: &settlementOnly, Legs: &legs}
-	h.expectProblem(h.sendWithKey("/kura/v1/holds/"+hold.Id.String()+"/commit", ids.NewV7().String(), withLegs), http.StatusBadRequest, errs.ValidationFailed)
+	h.expectProblem(h.sendWithKey("/kura/v1/holds/"+hold.ID.String()+"/commit", ids.NewV7().String(), withLegs), http.StatusBadRequest, errs.ValidationFailed)
 	noAmount := apitypes.CommitHoldRequest{RouteCode: &code, Accounts: &settlementOnly}
-	h.expectProblem(h.sendWithKey("/kura/v1/holds/"+hold.Id.String()+"/commit", ids.NewV7().String(), noAmount), http.StatusBadRequest, errs.ValidationFailed)
+	h.expectProblem(h.sendWithKey("/kura/v1/holds/"+hold.ID.String()+"/commit", ids.NewV7().String(), noAmount), http.StatusBadRequest, errs.ValidationFailed)
 
 	h.expectBalance(h.payer, 1000, 300)
 	h.expectBalance(h.settlement, 0, 0)
-	expectEvents(t, h.listEventTypes(hold.Id), ledgerpg.HoldCreatedV1)
+	expectEvents(t, h.listEventTypes(hold.ID), ledgerpg.HoldCreatedV1)
 }

@@ -55,8 +55,8 @@ func (h *HoldRoutes) commitHold(ctx context.Context, in *commitHoldInput) (*comm
 		Accounts:     body.Accounts,
 		Amount:       body.Amount,
 		Description:  body.Description,
-		ExternalId:   body.ExternalId,
-		GroupId:      body.GroupId,
+		ExternalID:   body.ExternalID,
+		GroupID:      body.GroupID,
 		Legs:         body.Legs,
 		Metadata:     body.Metadata,
 		RouteCode:    body.RouteCode,
@@ -86,11 +86,11 @@ func (h *HoldRoutes) cancelHold(ctx context.Context, in *cancelHoldInput) (*hold
 func buildHoldRequest(body apitypes.CreateHoldRequest) (domain.HoldRequest, error) {
 	var problems httpkit.FieldErrors
 	request := domain.HoldRequest{
-		LedgerID:    contractkit.FromID(body.LedgerId),
-		AccountID:   contractkit.FromID(body.AccountId),
+		LedgerID:    contractkit.FromID(body.LedgerID),
+		AccountID:   contractkit.FromID(body.AccountID),
 		Asset:       money.Asset(body.Asset),
 		BalanceKey:  domain.DefaultBalanceKey,
-		ExternalID:  readOptional(body.ExternalId),
+		ExternalID:  readOptional(body.ExternalID),
 		Description: readOptional(body.Description),
 		Metadata:    readMetadata(body.Metadata),
 	}

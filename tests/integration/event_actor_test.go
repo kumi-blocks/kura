@@ -60,7 +60,7 @@ func TestATransactionOfAnAppTokenCarriesTheApp(t *testing.T) {
 	}
 	created := decodeBody[apitypes.Transaction](t, rec)
 	want := cloudevent.Actor{ID: billingApp, Type: cloudevent.ActorApp}
-	if got := readOutboxActor(t, api.tenant, created.Id.String(), ledgerpg.TransactionCreatedV1); got != want {
+	if got := readOutboxActor(t, api.tenant, created.ID.String(), ledgerpg.TransactionCreatedV1); got != want {
 		t.Fatalf("actor %+v, want %+v", got, want)
 	}
 }
@@ -68,7 +68,7 @@ func TestATransactionOfAnAppTokenCarriesTheApp(t *testing.T) {
 func TestAHolderOfAUserTokenCarriesTheUser(t *testing.T) {
 	api := newCatalogAPI(t)
 	holder := api.createHolder(generateCPF(), apitypes.Individual, "Maria")
-	actor := readOutboxActor(t, api.tenant, holder.Id.String(), "kura.holder.created.v1")
+	actor := readOutboxActor(t, api.tenant, holder.ID.String(), "kura.holder.created.v1")
 	if want := (cloudevent.Actor{ID: "authtest-user", Type: cloudevent.ActorUser}); actor != want {
 		t.Fatalf("actor %+v, want %+v", actor, want)
 	}

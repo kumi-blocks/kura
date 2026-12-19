@@ -52,12 +52,12 @@ func TestAnExpiredLicenseRefusesTheLedgerButNotTheMoney(t *testing.T) {
 
 	api.expectProblem(api.send(http.MethodPost, "/kura/v1/ledgers", map[string]any{"name": "after-expiry-" + ids.NewV7().String()}), http.StatusForbidden, errs.LicenseExpired)
 	legs := []apitypes.Leg{
-		{AccountId: payer, Direction: "debit", Amount: "100", Asset: "BRL"},
-		{AccountId: payee, Direction: "credit", Amount: "100", Asset: "BRL"},
+		{AccountID: payer, Direction: "debit", Amount: "100", Asset: "BRL"},
+		{AccountID: payee, Direction: "credit", Amount: "100", Asset: "BRL"},
 	}
-	api.expect(api.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerId: api.ledger.Id, Legs: &legs}), http.StatusCreated, nil)
+	api.expect(api.postTransaction(ids.NewV7().String(), apitypes.CreateTransactionRequest{LedgerID: api.ledger.ID, Legs: &legs}), http.StatusCreated, nil)
 	alias := "@" + ids.NewV7().String()
-	api.createAccount(apitypes.CreateAccountRequest{LedgerId: api.ledger.Id, Alias: alias, Name: alias})
+	api.createAccount(apitypes.CreateAccountRequest{LedgerID: api.ledger.ID, Alias: alias, Name: alias})
 
 	gate.expired.Store(false)
 	api.createLedger("renewed-" + ids.NewV7().String())

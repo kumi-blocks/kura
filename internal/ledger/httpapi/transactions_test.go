@@ -36,16 +36,16 @@ func newTransactionRoutes(creator *fakeCreator) *TransactionRoutes {
 }
 
 func buildLegInput(account ids.UUID, direction, amount string) apitypes.Leg {
-	return apitypes.Leg{AccountId: contractkit.ToID(account), Direction: apitypes.Direction(direction), Amount: amount, Asset: "BRL"}
+	return apitypes.Leg{AccountID: contractkit.ToID(account), Direction: apitypes.Direction(direction), Amount: amount, Asset: "BRL"}
 }
 
 func buildLegsRequest(legs ...apitypes.Leg) apitypes.CreateTransactionRequest {
-	return apitypes.CreateTransactionRequest{LedgerId: contractkit.ToID(ids.NewV7()), Legs: &legs}
+	return apitypes.CreateTransactionRequest{LedgerID: contractkit.ToID(ids.NewV7()), Legs: &legs}
 }
 
 func buildRouteRequest() apitypes.CreateTransactionRequest {
 	code, amount := "pix.out", "1"
-	return apitypes.CreateTransactionRequest{LedgerId: contractkit.ToID(ids.NewV7()), RouteCode: &code, Amount: &amount}
+	return apitypes.CreateTransactionRequest{LedgerID: contractkit.ToID(ids.NewV7()), RouteCode: &code, Amount: &amount}
 }
 
 func requireFieldError(t *testing.T, err error, field, message string) {
@@ -99,7 +99,7 @@ func TestCreateTransactionReturnsCreatedTransaction(t *testing.T) {
 	credit := buildLegInput(to, "credit", "50000")
 	credit.BalanceKey = &cash
 	body := buildLegsRequest(buildLegInput(from, "debit", "50000"), credit)
-	body.LedgerId, body.ExternalId = contractkit.ToID(ledgerID), &externalID
+	body.LedgerID, body.ExternalID = contractkit.ToID(ledgerID), &externalID
 
 	out, err := newTransactionRoutes(creator).createTransaction(context.Background(), &createTransactionInput{IdempotencyKey: "key-1", Body: body})
 	if err != nil {
@@ -147,7 +147,7 @@ func TestCreateTransactionRejectsInvalidRequests(t *testing.T) {
 		message string
 	}{
 		{"no legs and no route", func() apitypes.CreateTransactionRequest {
-			return apitypes.CreateTransactionRequest{LedgerId: contractkit.ToID(ids.NewV7())}
+			return apitypes.CreateTransactionRequest{LedgerID: contractkit.ToID(ids.NewV7())}
 		}, "body.legs", "must have between 2 and 100 items"},
 		{"amount without route", func() apitypes.CreateTransactionRequest {
 			body := buildLegsRequest(valid, valid)
@@ -229,7 +229,7 @@ func TestCreateTransactionReadsGroupAndNoted(t *testing.T) {
 	groupID, noted := ids.NewV7(), true
 	body := buildLegsRequest(buildLegInput(ids.NewV7(), "debit", "1"), buildLegInput(ids.NewV7(), "credit", "1"))
 	group := contractkit.ToID(groupID)
-	body.GroupId, body.Noted = &group, &noted
+	body.GroupID, body.Noted = &group, &noted
 	creator := &fakeCreator{}
 
 	if _, err := newTransactionRoutes(creator).createTransaction(context.Background(), &createTransactionInput{IdempotencyKey: "k", Body: body}); err != nil {

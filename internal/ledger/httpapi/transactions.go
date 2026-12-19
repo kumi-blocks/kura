@@ -77,13 +77,13 @@ func markReplayedError(err error, replayed bool) error {
 func buildPosting(body apitypes.CreateTransactionRequest) (domain.Posting, error) {
 	var problems httpkit.FieldErrors
 	posting := domain.Posting{
-		LedgerID:    contractkit.FromID(body.LedgerId),
-		ExternalID:  readOptional(body.ExternalId),
+		LedgerID:    contractkit.FromID(body.LedgerID),
+		ExternalID:  readOptional(body.ExternalID),
 		Description: readOptional(body.Description),
 		Metadata:    readMetadata(body.Metadata),
 	}
-	if body.GroupId != nil {
-		posting.GroupID = contractkit.FromID(*body.GroupId)
+	if body.GroupID != nil {
+		posting.GroupID = contractkit.FromID(*body.GroupID)
 	}
 	if body.Noted != nil {
 		posting.Noted = *body.Noted
@@ -161,7 +161,7 @@ func buildLegList(problems *httpkit.FieldErrors, legs []apitypes.Leg) ([]domain.
 
 func buildLeg(problems *httpkit.FieldErrors, field string, leg apitypes.Leg) (domain.Leg, error) {
 	out := domain.Leg{
-		AccountID:  contractkit.FromID(leg.AccountId),
+		AccountID:  contractkit.FromID(leg.AccountID),
 		Direction:  domain.Direction(leg.Direction),
 		Asset:      money.Asset(leg.Asset),
 		BalanceKey: domain.DefaultBalanceKey,
@@ -179,14 +179,13 @@ func buildLeg(problems *httpkit.FieldErrors, field string, leg apitypes.Leg) (do
 func parseAmount(problems *httpkit.FieldErrors, field, raw string) (int64, error) {
 	amount, err := strconv.ParseInt(raw, 10, 64)
 	switch {
+	case err == nil && amount > 0:
+		return amount, nil
 	case errors.Is(err, strconv.ErrRange) && amount > 0:
 		return 0, errs.Newf(domain.ErrAmountOverflow, "%s does not fit a 64-bit integer.", field)
-	case err != nil || amount <= 0:
-		problems.Add(field, "must be a positive integer string in minor units")
-		return 0, nil
-	default:
-		return amount, nil
 	}
+	problems.Add(field, "must be a positive integer string in minor units")
+	return 0, nil
 }
 
 func readOptional(value *string) string {

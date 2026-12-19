@@ -152,29 +152,29 @@ func (c *kuraClient) createAccounts(asset string) (source, destination apitypes.
 	c.expect(c.send(http.MethodPost, "/kura/v1/ledgers", map[string]any{"name": "projection-" + ids.NewV7().String()}), http.StatusCreated, &ledger)
 	c.expect(c.send(http.MethodPost, "/kura/v1/assets", map[string]any{"code": asset, "name": asset, "scale": 2}), http.StatusCreated, nil)
 	c.expect(c.send(http.MethodPost, "/kura/v1/accounts", map[string]any{
-		"ledger_id": ledger.Id, "alias": "source-" + asset, "name": "Source", "allow_overdraft": true,
+		"ledger_id": ledger.ID, "alias": "source-" + asset, "name": "Source", "allow_overdraft": true,
 	}), http.StatusCreated, &source)
 	c.expect(c.send(http.MethodPost, "/kura/v1/accounts", map[string]any{
-		"ledger_id": ledger.Id, "alias": "destination-" + asset, "name": "Destination",
+		"ledger_id": ledger.ID, "alias": "destination-" + asset, "name": "Destination",
 	}), http.StatusCreated, &destination)
 	return source, destination
 }
 
-func (c *kuraClient) transfer(ledgerID apitypes.Id, from, to apitypes.Account, asset, amount string) apitypes.Transaction {
+func (c *kuraClient) transfer(ledgerID apitypes.ID, from, to apitypes.Account, asset, amount string) apitypes.Transaction {
 	c.t.Helper()
 	var transaction apitypes.Transaction
 	c.expect(c.send(http.MethodPost, "/kura/v1/transactions", map[string]any{
 		"ledger_id":   ledgerID,
 		"description": "transfer " + amount,
 		"legs": []map[string]any{
-			{"account_id": from.Id, "direction": "debit", "amount": amount, "asset": asset},
-			{"account_id": to.Id, "direction": "credit", "amount": amount, "asset": asset},
+			{"account_id": from.ID, "direction": "debit", "amount": amount, "asset": asset},
+			{"account_id": to.ID, "direction": "credit", "amount": amount, "asset": asset},
 		},
 	}), http.StatusCreated, &transaction)
 	return transaction
 }
 
-func (c *kuraClient) readStatement(accountID apitypes.Id, query url.Values) apitypes.StatementList {
+func (c *kuraClient) readStatement(accountID apitypes.ID, query url.Values) apitypes.StatementList {
 	c.t.Helper()
 	var list apitypes.StatementList
 	c.expect(c.send(http.MethodGet, "/kura/v1/accounts/"+accountID.String()+"/statement?"+query.Encode(), nil), http.StatusOK, &list)
@@ -186,14 +186,14 @@ func TestProjectionServesWhatTheLedgerWrote(t *testing.T) {
 	asset := "P" + strings.ToUpper(strings.ReplaceAll(ids.NewV7().String(), "-", "")[20:32])
 	source, destination := client.createAccounts(asset)
 
-	first := client.transfer(source.LedgerId, source, destination, asset, "1000")
-	second := client.transfer(source.LedgerId, source, destination, asset, "2000")
-	third := client.transfer(source.LedgerId, source, destination, asset, "3000")
+	first := client.transfer(source.LedgerID, source, destination, asset, "1000")
+	second := client.transfer(source.LedgerID, source, destination, asset, "2000")
+	third := client.transfer(source.LedgerID, source, destination, asset, "3000")
 	lastVersion := *third.Entries[1].Version
-	if third.Entries[1].AccountId != destination.Id || lastVersion != 3 {
+	if third.Entries[1].AccountID != destination.ID || lastVersion != 3 {
 		t.Fatalf("unexpected entries of the third transaction: %+v", third.Entries)
 	}
-	statementPath := "/kura/v1/accounts/" + destination.Id.String() + "/statement?asset=" + asset
+	statementPath := "/kura/v1/accounts/" + destination.ID.String() + "/statement?asset=" + asset
 
 	t.Run("min_version not reached answers 409 with Retry-After", func(t *testing.T) {
 		assertProjectionBehind(t, client, statementPath)
@@ -204,30 +204,30 @@ func TestProjectionServesWhatTheLedgerWrote(t *testing.T) {
 	})
 
 	t.Run("statement pages with the cursor", func(t *testing.T) {
-		assertStatementVersions(t, client, destination.Id, asset, []int64{3, 2, 1})
+		assertStatementVersions(t, client, destination.ID, asset, []int64{3, 2, 1})
 	})
 	t.Run("balance now and at a past date", func(t *testing.T) {
-		assertBalanceHistory(t, client, destination.Id, asset, first, second)
+		assertBalanceHistory(t, client, destination.ID, asset, first, second)
 	})
 	t.Run("transaction by id", func(t *testing.T) {
 		var got apitypes.Transaction
-		client.expect(client.send(http.MethodGet, "/kura/v1/transactions/"+second.Id.String()+"?min_version=1", nil), http.StatusOK, &got)
-		if got.Id != second.Id || len(got.Entries) != 2 || *got.Entries[1].BalanceAfter != "3000" {
+		client.expect(client.send(http.MethodGet, "/kura/v1/transactions/"+second.ID.String()+"?min_version=1", nil), http.StatusOK, &got)
+		if got.ID != second.ID || len(got.Entries) != 2 || *got.Entries[1].BalanceAfter != "3000" {
 			t.Errorf("transaction = %+v", got)
 		}
 	})
 	t.Run("a redelivered event does not duplicate the statement", func(t *testing.T) {
-		redeliverTransactionEvent(t, first.Id.String())
-		assertStatementVersions(t, client, destination.Id, asset, []int64{3, 2, 1})
-		assertCurrentBalance(t, client, destination.Id, asset, "6000")
+		redeliverTransactionEvent(t, first.ID.String())
+		assertStatementVersions(t, client, destination.ID, asset, []int64{3, 2, 1})
+		assertCurrentBalance(t, client, destination.ID, asset, "6000")
 	})
 	t.Run("reproject rebuilds the same read model", func(t *testing.T) {
 		var out bytes.Buffer
 		if err := bootstrap.Reproject(context.Background(), []string{"--tenant", client.tenant.ID.String()}, &out); err != nil {
 			t.Fatalf("reproject: %v\n%s", err, out.String())
 		}
-		assertStatementVersions(t, client, destination.Id, asset, []int64{3, 2, 1})
-		assertCurrentBalance(t, client, destination.Id, asset, "6000")
+		assertStatementVersions(t, client, destination.ID, asset, []int64{3, 2, 1})
+		assertCurrentBalance(t, client, destination.ID, asset, "6000")
 	})
 }
 
@@ -243,7 +243,7 @@ func assertProjectionBehind(t *testing.T, client *kuraClient, statementPath stri
 	client.expect(client.send(http.MethodGet, "/kura/v1/transactions/"+ids.NewV7().String(), nil), http.StatusNotFound, nil)
 }
 
-func assertCurrentBalance(t *testing.T, client *kuraClient, accountID apitypes.Id, asset, posted string) {
+func assertCurrentBalance(t *testing.T, client *kuraClient, accountID apitypes.ID, asset, posted string) {
 	t.Helper()
 	var now apitypes.Balance
 	client.expect(client.send(http.MethodGet, "/kura/v1/accounts/"+accountID.String()+"/balances/"+asset+"?min_version=3", nil), http.StatusOK, &now)
@@ -252,7 +252,7 @@ func assertCurrentBalance(t *testing.T, client *kuraClient, accountID apitypes.I
 	}
 }
 
-func assertBalanceHistory(t *testing.T, client *kuraClient, accountID apitypes.Id, asset string, first, second apitypes.Transaction) {
+func assertBalanceHistory(t *testing.T, client *kuraClient, accountID apitypes.ID, asset string, first, second apitypes.Transaction) {
 	t.Helper()
 	assertCurrentBalance(t, client, accountID, asset, "6000")
 	at := url.QueryEscape(first.CreatedAt.Format(time.RFC3339Nano))
@@ -274,7 +274,7 @@ func assertBalanceHistory(t *testing.T, client *kuraClient, accountID apitypes.I
 	}
 }
 
-func assertStatementVersions(t *testing.T, client *kuraClient, accountID apitypes.Id, asset string, want []int64) {
+func assertStatementVersions(t *testing.T, client *kuraClient, accountID apitypes.ID, asset string, want []int64) {
 	t.Helper()
 	var got []int64
 	query := url.Values{"asset": {asset}, "limit": {"2"}}

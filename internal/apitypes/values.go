@@ -28,7 +28,7 @@ func (Metadata) Schema(huma.Registry) *huma.Schema {
 }
 
 // AccountsByParam names the account of each account parameter of a route.
-type AccountsByParam map[string]Id
+type AccountsByParam map[string]ID
 
 func (AccountsByParam) Schema(huma.Registry) *huma.Schema {
 	return &huma.Schema{

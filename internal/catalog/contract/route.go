@@ -11,8 +11,8 @@ import (
 
 func ToRoute(r domain.Route) apitypes.Route {
 	route := apitypes.Route{
-		Id:        contractkit.ToID(r.ID),
-		LedgerId:  contractkit.ToID(r.LedgerID),
+		ID:        contractkit.ToID(r.ID),
+		LedgerID:  contractkit.ToID(r.LedgerID),
 		Code:      r.Code,
 		Version:   r.Version,
 		Status:    apitypes.RouteStatus(r.Status),
@@ -40,7 +40,7 @@ func toRouteLeg(leg domain.RouteLeg) apitypes.RouteLeg {
 	}
 	if !leg.AccountID.IsNil() {
 		accountID := contractkit.ToID(leg.AccountID)
-		out.AccountId = &accountID
+		out.AccountID = &accountID
 	}
 	if leg.AccountParam != "" {
 		param := leg.AccountParam

@@ -10,11 +10,11 @@ import (
 	"github.com/kumi-blocks/libs/kumi-core/go/page"
 )
 
-func ToID(id ids.UUID) apitypes.Id {
+func ToID(id ids.UUID) apitypes.ID {
 	return uuid.UUID(id)
 }
 
-func FromID(id apitypes.Id) ids.UUID {
+func FromID(id apitypes.ID) ids.UUID {
 	return ids.UUID(id)
 }
 

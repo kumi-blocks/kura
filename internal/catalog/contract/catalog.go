@@ -13,7 +13,7 @@ import (
 func ToLedger(l domain.Ledger) apitypes.Ledger {
 	timezone := l.Timezone
 	return apitypes.Ledger{
-		Id:        contractkit.ToID(l.ID),
+		ID:        contractkit.ToID(l.ID),
 		Name:      l.Name,
 		Timezone:  &timezone,
 		Metadata:  contractkit.ToMetadata(l.Metadata),
@@ -24,7 +24,7 @@ func ToLedger(l domain.Ledger) apitypes.Ledger {
 
 func ToAsset(a domain.Asset) apitypes.Asset {
 	return apitypes.Asset{
-		Id:        contractkit.ToID(a.ID),
+		ID:        contractkit.ToID(a.ID),
 		Code:      a.Code,
 		Name:      a.Name,
 		Scale:     a.Scale,
@@ -36,10 +36,10 @@ func ToAsset(a domain.Asset) apitypes.Asset {
 
 func ToAccount(a domain.Account) apitypes.Account {
 	return apitypes.Account{
-		Id:             contractkit.ToID(a.ID),
-		LedgerId:       contractkit.ToID(a.LedgerID),
-		HolderId:       toOptionalID(a.HolderID),
-		ExternalId:     a.ExternalID,
+		ID:             contractkit.ToID(a.ID),
+		LedgerID:       contractkit.ToID(a.LedgerID),
+		HolderID:       toOptionalID(a.HolderID),
+		ExternalID:     a.ExternalID,
 		Alias:          a.Alias,
 		Name:           a.Name,
 		NormalSide:     apitypes.NormalSide(a.NormalSide),
@@ -53,7 +53,7 @@ func ToAccount(a domain.Account) apitypes.Account {
 
 func ToBalance(b domain.BalanceSnapshot) apitypes.Balance {
 	balance := apitypes.Balance{
-		AccountId:  contractkit.ToID(b.AccountID),
+		AccountID:  contractkit.ToID(b.AccountID),
 		Asset:      b.Asset,
 		BalanceKey: b.Key,
 		Posted:     strconv.FormatInt(b.Posted, 10),
@@ -69,7 +69,7 @@ func ToBalance(b domain.BalanceSnapshot) apitypes.Balance {
 	return balance
 }
 
-func toOptionalID(id *ids.UUID) *apitypes.Id {
+func toOptionalID(id *ids.UUID) *apitypes.ID {
 	if id == nil {
 		return nil
 	}

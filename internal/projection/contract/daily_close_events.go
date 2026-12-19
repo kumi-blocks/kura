@@ -17,7 +17,7 @@ type dailyCloseCompleted struct {
 }
 
 type dailyCloseBalances struct {
-	LedgerID apitypes.Id                  `json:"ledger_id"`
+	LedgerID apitypes.ID                  `json:"ledger_id"`
 	Day      apitypes.Date                `json:"day"`
 	Part     int64                        `json:"part"`
 	Parts    int64                        `json:"parts"`
@@ -31,7 +31,7 @@ func ParseDailyCloseCompletedEvent(data []byte) (domain.DailyClose, error) {
 	if err := json.Unmarshal(data, &payload); err != nil {
 		return domain.DailyClose{}, fmt.Errorf("decode daily close payload: %w", err)
 	}
-	ledgerID := contractkit.FromID(payload.LedgerId)
+	ledgerID := contractkit.FromID(payload.LedgerID)
 	if ledgerID.IsNil() || payload.Day.IsZero() || payload.Parts == nil || *payload.Parts < 0 {
 		return domain.DailyClose{}, errors.New("daily close payload without ledger_id, day or parts")
 	}
@@ -56,7 +56,7 @@ func ParseDailyCloseBalancesEvent(data []byte) (domain.DailyCloseBalancesPart, e
 		Balances: make([]domain.DailyCloseBalance, 0, len(payload.Balances)),
 	}
 	for i, b := range payload.Balances {
-		if contractkit.FromID(b.AccountId).IsNil() || b.Asset == "" || b.BalanceKey == "" {
+		if contractkit.FromID(b.AccountID).IsNil() || b.Asset == "" || b.BalanceKey == "" {
 			return domain.DailyCloseBalancesPart{}, fmt.Errorf("balances[%d] without account_id, asset or balance_key", i)
 		}
 		body, err := json.Marshal(b)
@@ -64,7 +64,7 @@ func ParseDailyCloseBalancesEvent(data []byte) (domain.DailyCloseBalancesPart, e
 			return domain.DailyCloseBalancesPart{}, fmt.Errorf("encode daily close balance: %w", err)
 		}
 		part.Balances = append(part.Balances, domain.DailyCloseBalance{
-			BalanceRef: domain.BalanceRef{AccountID: contractkit.FromID(b.AccountId), Asset: b.Asset, BalanceKey: b.BalanceKey},
+			BalanceRef: domain.BalanceRef{AccountID: contractkit.FromID(b.AccountID), Asset: b.Asset, BalanceKey: b.BalanceKey},
 			Body:       body,
 		})
 	}

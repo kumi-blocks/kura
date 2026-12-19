@@ -17,7 +17,7 @@ type DailyCloseCompleted struct {
 
 // DailyCloseBalances is the payload of kura.daily_close.balances.v1: one part of the balances of a close.
 type DailyCloseBalances struct {
-	LedgerID apitypes.Id                  `json:"ledger_id"`
+	LedgerID apitypes.ID                  `json:"ledger_id"`
 	Day      apitypes.Date                `json:"day"`
 	Part     int                          `json:"part"`
 	Parts    int                          `json:"parts"`
@@ -26,7 +26,7 @@ type DailyCloseBalances struct {
 
 func ToDailyClose(r closing.Report) apitypes.DailyClose {
 	out := apitypes.DailyClose{
-		LedgerId:          contractkit.ToID(r.LedgerID),
+		LedgerID:          contractkit.ToID(r.LedgerID),
 		Day:               apitypes.Date{Time: r.Day},
 		Timezone:          r.Timezone,
 		StartsAt:          contractkit.ToTimestamp(r.StartsAt),
@@ -64,7 +64,7 @@ func toDailyCloseDiscrepancy(d closing.Discrepancy) apitypes.DailyCloseDiscrepan
 	if d.Ref != nil {
 		accountID := contractkit.ToID(d.Ref.AccountID)
 		key := d.Ref.Key
-		out.AccountId, out.BalanceKey = &accountID, &key
+		out.AccountID, out.BalanceKey = &accountID, &key
 	}
 	if d.Detail != "" {
 		detail := d.Detail
@@ -75,7 +75,7 @@ func toDailyCloseDiscrepancy(d closing.Discrepancy) apitypes.DailyCloseDiscrepan
 
 func ToDailyCloseBalance(b closing.BalanceClose) apitypes.DailyCloseBalance {
 	return apitypes.DailyCloseBalance{
-		AccountId:       contractkit.ToID(b.Ref.AccountID),
+		AccountID:       contractkit.ToID(b.Ref.AccountID),
 		Asset:           string(b.Ref.Asset),
 		BalanceKey:      b.Ref.Key,
 		OpeningPosted:   formatAmount(b.OpeningPosted),

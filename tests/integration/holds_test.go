@@ -145,10 +145,10 @@ func expectEvents(t *testing.T, got []string, want ...string) {
 func expectCommitted(t *testing.T, hold apitypes.Hold, result apitypes.CommitHoldResult, amount string) {
 	t.Helper()
 	if result.Hold.Status != apitypes.HoldStatusCommitted || result.Hold.CommittedAmount != amount || result.Hold.Version != 2 ||
-		result.Hold.SettledAt == nil || result.Hold.TransactionId == nil || *result.Hold.TransactionId != result.Transaction.Id {
+		result.Hold.SettledAt == nil || result.Hold.TransactionID == nil || *result.Hold.TransactionID != result.Transaction.ID {
 		t.Fatalf("unexpected hold: %+v", result.Hold)
 	}
-	if result.Transaction.Type != apitypes.HoldCommit || result.Transaction.HoldId == nil || *result.Transaction.HoldId != hold.Id {
+	if result.Transaction.Type != apitypes.HoldCommit || result.Transaction.HoldID == nil || *result.Transaction.HoldID != hold.ID {
 		t.Fatalf("unexpected transaction: %+v", result.Transaction)
 	}
 }
@@ -179,7 +179,7 @@ func TestCreateHoldReservesAndReplays(t *testing.T) {
 	h.expectProblem(h.createHold("", "1", ""), errs.IdempotencyKeyRequired)
 	h.expectProblem(h.createHold(ids.NewV7().String(), "1", `,"expires_at":"2020-01-01T00:00:00Z"`), errs.ValidationFailed)
 
-	expectEvents(t, h.listOutbox(hold.Id.String()), ledgerpg.HoldCreatedV1+" "+ledgerpg.HoldTopicV1+" v1")
+	expectEvents(t, h.listOutbox(hold.ID.String()), ledgerpg.HoldCreatedV1+" "+ledgerpg.HoldTopicV1+" v1")
 }
 
 func TestPartialCommitPostsAndReleasesTheRemainder(t *testing.T) {
@@ -187,7 +187,7 @@ func TestPartialCommitPostsAndReleasesTheRemainder(t *testing.T) {
 	hold := h.placeHold("")
 	key := ids.NewV7().String()
 
-	first := h.commitHold(hold.Id, key, buildLegJSON(h.payer, "debit", "180"), buildLegJSON(h.payee, "credit", "180"))
+	first := h.commitHold(hold.ID, key, buildLegJSON(h.payer, "debit", "180"), buildLegJSON(h.payee, "credit", "180"))
 	if first.Code != http.StatusOK {
 		t.Fatalf("commit: %d %s", first.Code, first.Body.String())
 	}
@@ -200,18 +200,18 @@ func TestPartialCommitPostsAndReleasesTheRemainder(t *testing.T) {
 		t.Fatalf("payee has %d, want 180", posted)
 	}
 
-	replay := h.commitHold(hold.Id, key, buildLegJSON(h.payer, "debit", "180"), buildLegJSON(h.payee, "credit", "180"))
+	replay := h.commitHold(hold.ID, key, buildLegJSON(h.payer, "debit", "180"), buildLegJSON(h.payee, "credit", "180"))
 	if replay.Code != http.StatusOK || replay.Header().Get("Idempotent-Replayed") != "true" || replay.Body.String() != first.Body.String() {
 		t.Fatalf("replay: %d %s", replay.Code, replay.Body.String())
 	}
-	h.expectProblem(h.commitHold(hold.Id, ids.NewV7().String(), buildLegJSON(h.payer, "debit", "1"), buildLegJSON(h.payee, "credit", "1")),
+	h.expectProblem(h.commitHold(hold.ID, ids.NewV7().String(), buildLegJSON(h.payer, "debit", "1"), buildLegJSON(h.payee, "credit", "1")),
 		domain.ErrHoldAlreadySettled)
-	h.expectProblem(h.cancelHold(hold.Id, ids.NewV7().String()), domain.ErrHoldAlreadySettled)
+	h.expectProblem(h.cancelHold(hold.ID, ids.NewV7().String()), domain.ErrHoldAlreadySettled)
 
-	expectEvents(t, h.listOutbox(hold.Id.String()),
+	expectEvents(t, h.listOutbox(hold.ID.String()),
 		ledgerpg.HoldCreatedV1+" "+ledgerpg.HoldTopicV1+" v1",
 		ledgerpg.HoldCommittedV1+" "+ledgerpg.HoldTopicV1+" v2")
-	expectEvents(t, h.listOutbox(result.Transaction.Id.String()), ledgerpg.TransactionCreatedV1+" "+ledgerpg.TransactionTopicV1+" v1")
+	expectEvents(t, h.listOutbox(result.Transaction.ID.String()), ledgerpg.TransactionCreatedV1+" "+ledgerpg.TransactionTopicV1+" v1")
 }
 
 func TestCancelReleasesTheHold(t *testing.T) {
@@ -219,7 +219,7 @@ func TestCancelReleasesTheHold(t *testing.T) {
 	hold := h.placeHold("")
 	key := ids.NewV7().String()
 
-	first := h.cancelHold(hold.Id, key)
+	first := h.cancelHold(hold.ID, key)
 	if first.Code != http.StatusOK {
 		t.Fatalf("cancel: %d %s", first.Code, first.Body.String())
 	}
@@ -233,15 +233,15 @@ func TestCancelReleasesTheHold(t *testing.T) {
 	if posted, onHold, version := h.readBalance(h.payer); posted != 1000 || onHold != 0 || version != 3 {
 		t.Fatalf("payer is %d posted, %d on hold, version %d", posted, onHold, version)
 	}
-	replay := h.cancelHold(hold.Id, key)
+	replay := h.cancelHold(hold.ID, key)
 	if replay.Code != http.StatusOK || replay.Header().Get("Idempotent-Replayed") != "true" || replay.Body.String() != first.Body.String() {
 		t.Fatalf("replay: %d %s", replay.Code, replay.Body.String())
 	}
-	h.expectProblem(h.commitHold(hold.Id, ids.NewV7().String(), buildLegJSON(h.payer, "debit", "1"), buildLegJSON(h.payee, "credit", "1")),
+	h.expectProblem(h.commitHold(hold.ID, ids.NewV7().String(), buildLegJSON(h.payer, "debit", "1"), buildLegJSON(h.payee, "credit", "1")),
 		domain.ErrHoldAlreadySettled)
 	h.expectProblem(h.cancelHold(ids.NewV7(), ids.NewV7().String()), errs.NotFound)
 
-	expectEvents(t, h.listOutbox(hold.Id.String()),
+	expectEvents(t, h.listOutbox(hold.ID.String()),
 		ledgerpg.HoldCreatedV1+" "+ledgerpg.HoldTopicV1+" v1",
 		ledgerpg.HoldCanceledV1+" "+ledgerpg.HoldTopicV1+" v2")
 }
