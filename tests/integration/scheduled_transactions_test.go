@@ -21,6 +21,7 @@ import (
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/registry"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
 	ledgerpg "github.com/kumi-blocks/kura/internal/ledger/adapters/postgres"
@@ -62,7 +63,31 @@ func newScheduledPoster(t *testing.T) *command.PostDueScheduledTransactions {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	return command.NewPostDueScheduledTransactions(bootstrap.NewPostingStore(postgres.NewDB(pool, postgres.WithSchema(productSchema, "ledger", "catalog"))), clock.System())
+	store := bootstrap.NewPostingStore(postgres.NewDB(pool, postgres.WithSchema(productSchema, "ledger", "catalog")))
+	return command.NewPostDueScheduledTransactions(store, newSharedAdmission(t), clock.System())
+}
+
+func newSharedAdmission(t *testing.T) *bootstrap.PostingAdmission {
+	t.Helper()
+	admission, err := bootstrap.NewPostingAdmission(sharedTenants.Registry, func(context.Context) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return admission
+}
+
+func setTenantStatus(t *testing.T, tenant tenancy.Tenant, status tenancy.Status) {
+	t.Helper()
+	if err := sharedTenants.ChangeRecord(tenant.ID, func(rec *registry.Record) { rec.Status = status }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// suspendTenant suspends a tenant the other tests share, so the test gives it back active.
+func suspendTenant(t *testing.T, tenant tenancy.Tenant) {
+	t.Helper()
+	t.Cleanup(func() { setTenantStatus(t, tenant, tenancy.StatusActive) })
+	setTenantStatus(t, tenant, tenancy.StatusSuspended)
 }
 
 func (s *scheduledAPI) sendWithKey(path, key string, body any) catalogResponse {
@@ -401,7 +426,7 @@ func TestSchedulerWorkerPostsADueTransactionWithinOneInterval(t *testing.T) {
 	const interval = 200 * time.Millisecond
 	s := newScheduledAPI(t)
 	worker, err := bootstrap.NewSchedulerWorker(s.db, fixedTenants{s.tenant},
-		bootstrap.SchedulerOptions{Scan: time.Hour, Interval: interval, Batch: 100, Logger: slog.New(slog.DiscardHandler)})
+		bootstrap.SchedulerOptions{Admission: newSharedAdmission(t), Scan: time.Hour, Interval: interval, Batch: 100, Logger: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -430,4 +455,82 @@ func TestSchedulerWorkerPostsADueTransactionWithinOneInterval(t *testing.T) {
 	if status, postings := s.readState(scheduled.ID); status != "posted" || postings != 1 {
 		t.Fatalf("status %s with %d postings, want posted once", status, postings)
 	}
+}
+
+func TestScheduledTransactionDueDuringASuspensionFailsAndDoesNotRunOnTheReturn(t *testing.T) {
+	s := newScheduledAPI(t)
+	poster := newScheduledPoster(t)
+	executeAt := time.Now().Add(scheduleLead)
+	missed := s.schedule(s.buildTransfer("100", executeAt))
+	afterReturn := s.schedule(s.buildTransfer("40", executeAt.Add(2*time.Second)))
+	_, versionBefore := s.readPosted(s.payer)
+	suspendTenant(t, s.tenant)
+	waitUntilDue(executeAt)
+
+	s.expectProblem(s.cancel(missed.ID), http.StatusUnauthorized, errs.TenantNotResolved)
+	s.runDue(poster)
+
+	if status, postings := s.readState(missed.ID); status != "failed" || postings != 0 {
+		t.Fatalf("status %s with %d postings, want failed and none", status, postings)
+	}
+	if posted, version := s.readPosted(s.payer); posted != 1000 || version != versionBefore {
+		t.Fatalf("payer %d at version %d, want 1000 at %d", posted, version, versionBefore)
+	}
+	s.expectEventTypes(missed.ID, ledgerpg.ScheduledTransactionCreatedV1, ledgerpg.ScheduledTransactionFailedV1)
+
+	setTenantStatus(t, s.tenant, tenancy.StatusActive)
+	s.runDue(poster)
+	if status, postings := s.readState(missed.ID); status != "failed" || postings != 0 {
+		t.Fatalf("after the return: status %s with %d postings, want failed and none", status, postings)
+	}
+	var got apitypes.ScheduledTransaction
+	s.expect(s.send(http.MethodGet, "/kura/v1/scheduled-transactions/"+missed.ID.String()+"?min_version=2", nil), http.StatusOK, &got)
+	if got.Status != apitypes.ScheduledTransactionStatusFailed || got.Failure == nil || got.Failure.Code != string(errs.TenantNotResolved.Code) ||
+		got.Failure.Detail == nil || *got.Failure.Detail != "tenant is suspended" {
+		t.Fatalf("projected = %+v, want the reason of the suspension", got)
+	}
+
+	waitUntilDue(afterReturn.ExecuteAt)
+	s.runDue(poster)
+	s.expectPostedOnce(afterReturn.ID)
+	if posted, _ := s.readPosted(s.payer); posted != 960 {
+		t.Fatalf("payer %d, want 960", posted)
+	}
+}
+
+func TestSuspensionRacingTheSchedulerPostsOnceOrFails(t *testing.T) {
+	s := newScheduledAPI(t)
+	executeAt := time.Now().Add(2 * time.Second)
+	scheduled := make([]apitypes.ScheduledTransaction, 0, 40)
+	for range 40 {
+		scheduled = append(scheduled, s.schedule(s.buildTransfer("10", executeAt)))
+	}
+	first, second := newScheduledPoster(t), newScheduledPoster(t)
+	waitUntilDue(executeAt)
+
+	var wg sync.WaitGroup
+	wg.Go(func() { s.runInParallel(first, second) })
+	time.Sleep(30 * time.Millisecond)
+	suspendTenant(t, s.tenant)
+	wg.Wait()
+	s.runInParallel(first, second)
+	setTenantStatus(t, s.tenant, tenancy.StatusActive)
+	s.runInParallel(first, second)
+
+	posted := 0
+	for _, item := range scheduled {
+		switch status, postings := s.readState(item.ID); {
+		case status == "posted" && postings == 1:
+			posted++
+			s.expectEventTypes(item.ID, ledgerpg.ScheduledTransactionCreatedV1, ledgerpg.ScheduledTransactionPostedV1)
+		case status == "failed" && postings == 0:
+			s.expectEventTypes(item.ID, ledgerpg.ScheduledTransactionCreatedV1, ledgerpg.ScheduledTransactionFailedV1)
+		default:
+			t.Fatalf("%s is %s with %d postings", item.ID, status, postings)
+		}
+	}
+	if balance, _ := s.readPosted(s.payer); balance != int64(1000-10*posted) {
+		t.Fatalf("payer %d after %d postings", balance, posted)
+	}
+	t.Logf("%d of %d posted before the suspension", posted, len(scheduled))
 }

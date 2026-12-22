@@ -27,15 +27,23 @@ type PostDueScheduledTransactionsOutput struct {
 	Overdue time.Duration
 }
 
-// PostDueScheduledTransactions posts the due scheduled transactions of the tenant in ctx, one database transaction
-// each (ADR-0026). A refusal by a business rule fails the scheduled transaction for good.
-type PostDueScheduledTransactions struct {
-	store  domain.PostingStore
-	keeper bookkeeper
+// PostingAdmission tells whether a request of the tenant in ctx that moves money would be admitted now. A refusal is
+// the error the request would get; any other error means it cannot be told yet.
+type PostingAdmission interface {
+	AdmitPosting(ctx context.Context) error
 }
 
-func NewPostDueScheduledTransactions(store domain.PostingStore, c clock.Clock) *PostDueScheduledTransactions {
-	return &PostDueScheduledTransactions{store: store, keeper: newBookkeeper(c)}
+// PostDueScheduledTransactions posts the due scheduled transactions of the tenant in ctx, one database transaction
+// each (ADR-0026). A refusal, by a business rule or by the admission of the tenant (ADR 21), fails the scheduled
+// transaction for good.
+type PostDueScheduledTransactions struct {
+	store     domain.PostingStore
+	admission PostingAdmission
+	keeper    bookkeeper
+}
+
+func NewPostDueScheduledTransactions(store domain.PostingStore, admission PostingAdmission, c clock.Clock) *PostDueScheduledTransactions {
+	return &PostDueScheduledTransactions{store: store, admission: admission, keeper: newBookkeeper(c)}
 }
 
 func (uc *PostDueScheduledTransactions) Execute(ctx context.Context, in PostDueScheduledTransactionsInput) (out PostDueScheduledTransactionsOutput, err error) {
@@ -44,6 +52,11 @@ func (uc *PostDueScheduledTransactions) Execute(ctx context.Context, in PostDueS
 
 	if in.Limit <= 0 {
 		return PostDueScheduledTransactionsOutput{}, fmt.Errorf("post scheduled transactions: limit %d is not positive", in.Limit)
+	}
+	if admitErr := uc.admission.AdmitPosting(ctx); admitErr != nil {
+		if _, refused := readRefusal(admitErr); !refused {
+			return out, fmt.Errorf("post scheduled transactions: %w", admitErr)
+		}
 	}
 	now := uc.keeper.readNow()
 	out.Skipped = map[ids.UUID]error{}
@@ -93,15 +106,18 @@ func (uc *PostDueScheduledTransactions) postNext(ctx context.Context, now time.T
 
 func (uc *PostDueScheduledTransactions) execute(ctx context.Context, tx domain.PostingTx, scheduled domain.ScheduledTransaction) (domain.ScheduledTransaction, error) {
 	var transaction domain.Transaction
-	postErr := tx.RunInSavepoint(ctx, func(ctx context.Context) error {
-		var err error
-		transaction, _, err = uc.keeper.post(ctx, tx, postingDraft{
-			posting:   scheduled.Posting,
-			kind:      domain.TransactionTypePosting,
-			scheduled: scheduled.ID,
+	postErr := uc.admission.AdmitPosting(ctx)
+	if postErr == nil {
+		postErr = tx.RunInSavepoint(ctx, func(ctx context.Context) error {
+			var err error
+			transaction, _, err = uc.keeper.post(ctx, tx, postingDraft{
+				posting:   scheduled.Posting,
+				kind:      domain.TransactionTypePosting,
+				scheduled: scheduled.ID,
+			})
+			return err
 		})
-		return err
-	})
+	}
 	var executed domain.ScheduledTransaction
 	switch refusal, refused := readRefusal(postErr); {
 	case postErr == nil:

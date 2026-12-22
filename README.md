@@ -228,6 +228,20 @@ O worker `KURA_WORKERS=scheduler` segue o desenho da [Expiração de holds](#exp
 - Erro de negócio no lançamento (saldo insuficiente, conta bloqueada, rota desativada, `external_id` já usado...) marca o agendamento `failed` com `failure.code` e `failure.detail`, sem mexer em saldo. Não há nova tentativa: agende de novo.
 - Erro de infraestrutura (banco fora do ar) deixa o agendamento `scheduled`; ele é pulado na rodada e tentado na próxima.
 
+O agendador só lança para o tenant que o `Gate` admitiria numa requisição naquele momento (ADR 21). A consulta é ao registro em memória, uma por agendamento, já com a linha travada e logo antes de lançar:
+
+| Registro | Agendamento que vence |
+|---|---|
+| `active`, com o `kura` contratado | é lançado |
+| `suspended`, `closed` ou `provisioning` | `failed` com `KUMI-0013` e o estado em `failure.detail` (`tenant is suspended`) |
+| `active` sem o `kura` no contrato, ou com `usage_blocked` | `failed` com `KUMI-0003` ou `KUMI-0016` |
+| registro velho | vale o último estado conhecido, como na requisição |
+| registro ainda não carregado, ou tenant ausente dele | continua `scheduled`: a rodada para com erro no log, o atraso aparece em `kura_scheduled_overdue_seconds`, e ele é lançado quando o tenant voltar ao registro como `active` |
+
+- **Volta da suspensão:** o que venceu durante ela está `failed` e não é lançado. Suspenso, o cliente não consegue cancelar nada pela API; lançar tudo na volta moveria dinheiro numa data que ele não escolheu e que talvez já tenha pago por outro meio. Ele vê o motivo no agendamento e no evento `kura.scheduled_transaction.failed.v1`, e agenda de novo o que ainda quiser, com outro `external_id`. O que vence depois da volta é lançado normalmente.
+- **Suspensão durante uma rodada:** o lançamento já admitido termina, como uma requisição já admitida; o próximo agendamento falha.
+- **Agendador parado durante toda a suspensão:** nada marcou o agendamento como `failed`, e ele é lançado com atraso, como depois de qualquer parada do worker.
+
 | Variável | Uso |
 |---|---|
 | `KURA_SCHEDULER_INTERVAL` | intervalo entre rodadas de cada tenant, padrão `5s` |
@@ -307,7 +321,7 @@ O produto tem um nome base (`<base>` = `DATABASE_SCHEMA`) e quatro schemas: `<ba
 O registro em memória da `kumi-tenancy` (`registry`) é a única fonte de tenants. Ele é alimentado pelo Kanri (`kafka`, tópico `kanri.tenant.v1`) ou por um `tenants.json` (`file`: BYOC, dev e testes), e roda em todo processo, de API ou de worker. Sem `TENANCY_FEED`, o Kura não sobe.
 
 - **Requisição:** o `Gate` do registro admite o tenant do token.
-- **Workers que passam por todos os tenants** (`relay`, `holds`, `scheduler`, `closing`): um loop por tenant do registro, em qualquer status, até o tombstone, menos os de `kind` `byoc` (o Kura dele roda na instalação do cliente) e `platform` (a própria Kumi). O `tenants.json` do cliente nunca leva `kind`, então lá o mesmo tenant tem todos os loops (ADR 39 e 41). Um tenant suspenso ainda tem outbox a publicar e holds a vencer; quem recusa escrita nova é o `Gate`. Tenant novo ganha loop em até `KURA_TENANT_SCAN_INTERVAL`, sem reiniciar.
+- **Workers que passam por todos os tenants** (`relay`, `holds`, `scheduler`, `closing`): um loop por tenant do registro, em qualquer status, até o tombstone, menos os de `kind` `byoc` (o Kura dele roda na instalação do cliente) e `platform` (a própria Kumi). O `tenants.json` do cliente nunca leva `kind`, então lá o mesmo tenant tem todos os loops (ADR 39 e 41). Um tenant suspenso ainda tem outbox a publicar, holds a vencer (o que devolve saldo) e dias a fechar; quem recusa escrita nova é o `Gate`, e o `scheduler` o consulta antes de cada lançamento ([Lançamentos agendados](#lançamentos-agendados)). Tenant novo ganha loop em até `KURA_TENANT_SCAN_INTERVAL`, sem reiniciar.
 - **Eventos consumidos** (projetor, `reproject`): o tenant é o `tid` do envelope, sem consulta ao registro. Um evento escrito antes de uma suspensão continua sendo projetado.
 - O worker `partitions` não usa a lista: as partições são do produto, não do tenant.
 

@@ -20,12 +20,16 @@ const (
 	schedulerSupervisorName = "scheduled-postings"
 )
 
-func addScheduler(a *app.App, cfg Config, tenants tenantLister, db *pgstore.DB) error {
+func addScheduler(a *app.App, cfg Config, tenants tenantSource, db *pgstore.DB) error {
 	if err := validateSchedulerConfig(cfg); err != nil {
 		return err
 	}
+	admission, err := NewPostingAdmission(tenants.Registry, tenants.feed.Ready)
+	if err != nil {
+		return err
+	}
 	worker, err := NewSchedulerWorker(db, tenants, SchedulerOptions{
-		Scan: cfg.TenantScanInterval, Interval: cfg.SchedulerInterval, Batch: cfg.SchedulerBatch, Logger: a.Logger(),
+		Admission: admission, Scan: cfg.TenantScanInterval, Interval: cfg.SchedulerInterval, Batch: cfg.SchedulerBatch, Logger: a.Logger(),
 	})
 	if err != nil {
 		return err
@@ -35,21 +39,26 @@ func addScheduler(a *app.App, cfg Config, tenants tenantLister, db *pgstore.DB) 
 }
 
 type SchedulerOptions struct {
-	Scan     time.Duration
-	Interval time.Duration
-	Batch    int
-	Logger   *slog.Logger
+	Admission command.PostingAdmission
+	Scan      time.Duration
+	Interval  time.Duration
+	Batch     int
+	Logger    *slog.Logger
 }
 
-// NewSchedulerWorker posts the due scheduled transactions of every tenant listed by tenants, one loop per tenant (ADR-0026).
+// NewSchedulerWorker runs the due scheduled transactions of every tenant listed by tenants, one loop per tenant
+// (ADR-0026). Those of a tenant the admission refuses fail instead of being posted (ADR 21).
 func NewSchedulerWorker(db *pgstore.DB, tenants tenantLister, opts SchedulerOptions) (app.Component, error) {
+	if opts.Admission == nil {
+		return nil, errors.New("scheduler: posting admission is required")
+	}
 	recorder, err := scheduler.NewMetricRecorder(nil)
 	if err != nil {
 		return nil, err
 	}
 	c := clock.System()
 	runner, err := scheduler.NewRunner(scheduler.Options{
-		Post:     command.NewPostDueScheduledTransactions(NewPostingStore(db), c),
+		Post:     command.NewPostDueScheduledTransactions(NewPostingStore(db), opts.Admission, c),
 		Batch:    opts.Batch,
 		Recorder: recorder,
 		Clock:    c,

@@ -145,6 +145,25 @@ type fixedTenants []tenancy.Tenant
 
 func (f fixedTenants) ListTenants() []tenancy.Tenant { return f }
 
+func TestHoldOfASuspendedTenantStillExpiresAndGivesTheBalanceBack(t *testing.T) {
+	h := newHoldAPI(t)
+	runner := newExpiryRunner(t)
+	id, deadline := h.placeShortHold(300 * time.Millisecond)
+	suspendTenant(t, h.tenant)
+	time.Sleep(time.Until(deadline) + 50*time.Millisecond)
+
+	if err := runner.ExpireTenant(context.Background(), h.tenant); err != nil {
+		t.Fatal(err)
+	}
+
+	if state := h.readHoldState(id); state != "canceled/expired" {
+		t.Fatalf("hold is %s, want canceled/expired", state)
+	}
+	if posted, onHold, _ := h.readBalance(h.payer); posted != 1000 || onHold != 0 {
+		t.Fatalf("payer after expiry: %d posted, %d on hold", posted, onHold)
+	}
+}
+
 func TestHoldsWorkerExpiresAHoldWithinOneInterval(t *testing.T) {
 	const interval = 200 * time.Millisecond
 	h := newHoldAPI(t)

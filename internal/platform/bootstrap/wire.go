@@ -116,10 +116,10 @@ func parseSelection(cfg Config, api, worker bool) (selection, error) {
 	return selection{api: api, worker: worker, surfaces: surfaces, workers: workers}, err
 }
 
-func addComponents(a *app.App, cfg Config, tenants *tenantregistry.Registry, dbs databases, sel selection, checker *license.Checker) (func(), error) {
+func addComponents(a *app.App, cfg Config, tenants tenantSource, dbs databases, sel selection, checker *license.Checker) (func(), error) {
 	closeAPI := func() {}
 	if sel.api {
-		closer, err := addAPI(a, cfg, tenants, dbs, sel.surfaces, checker)
+		closer, err := addAPI(a, cfg, tenants.Registry, dbs, sel.surfaces, checker)
 		if err != nil {
 			return nil, err
 		}
@@ -271,7 +271,7 @@ func addAPI(a *app.App, cfg Config, tenants *tenantregistry.Registry, dbs databa
 	return closeLimiter, nil
 }
 
-func addWorkers(a *app.App, cfg Config, tenants *tenantregistry.Registry, dbs databases, workers Workers) (func(), error) {
+func addWorkers(a *app.App, cfg Config, tenants tenantSource, dbs databases, workers Workers) (func(), error) {
 	if (workers.Relay || workers.Projector) && len(cfg.KafkaBrokers) == 0 {
 		return nil, errors.New("KAFKA_BROKERS is required to run the relay and projector workers")
 	}
@@ -299,7 +299,7 @@ func addWorkers(a *app.App, cfg Config, tenants *tenantregistry.Registry, dbs da
 }
 
 // addDatabaseWorkers adds the workers that only talk to Postgres.
-func addDatabaseWorkers(a *app.App, cfg Config, tenants tenantLister, dbs databases, workers Workers) error {
+func addDatabaseWorkers(a *app.App, cfg Config, tenants tenantSource, dbs databases, workers Workers) error {
 	if workers.Partitions {
 		if err := addPartitionMaintainer(a, cfg); err != nil {
 			return err

@@ -33,7 +33,7 @@ func buildSupervisors(t *testing.T, tenants tenantLister) map[string]*tenantSupe
 	if err != nil {
 		t.Fatal(err)
 	}
-	scheduler, err := NewSchedulerWorker(nil, tenants, SchedulerOptions{Scan: time.Hour, Interval: time.Hour, Batch: 1, Logger: logger})
+	scheduler, err := NewSchedulerWorker(nil, tenants, SchedulerOptions{Admission: &PostingAdmission{}, Scan: time.Hour, Interval: time.Hour, Batch: 1, Logger: logger})
 	if err != nil {
 		t.Fatal(err)
 	}

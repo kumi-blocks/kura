@@ -19,6 +19,10 @@ import (
 
 var now = time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
 
+type admitAll struct{}
+
+func (admitAll) AdmitPosting(context.Context) error { return nil }
+
 type stubStore struct {
 	oldest  *time.Time
 	readErr error
@@ -51,7 +55,7 @@ func newRunner(t *testing.T, store *stubStore) (*Runner, *sdkmetric.ManualReader
 		t.Fatal(err)
 	}
 	c := clock.NewFake(now)
-	runner, err := NewRunner(Options{Post: command.NewPostDueScheduledTransactions(store, c), Batch: 10, Recorder: recorder, Clock: c, Logger: slog.New(slog.DiscardHandler)})
+	runner, err := NewRunner(Options{Post: command.NewPostDueScheduledTransactions(store, admitAll{}, c), Batch: 10, Recorder: recorder, Clock: c, Logger: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +147,7 @@ func TestNewRunnerRefusesIncompleteOptions(t *testing.T) {
 	}
 	c := clock.NewFake(now)
 	recorder, _ := NewMetricRecorder(nil)
-	if _, err := NewRunner(Options{Post: command.NewPostDueScheduledTransactions(&stubStore{}, c), Recorder: recorder, Clock: c, Logger: slog.New(slog.DiscardHandler)}); err == nil {
+	if _, err := NewRunner(Options{Post: command.NewPostDueScheduledTransactions(&stubStore{}, admitAll{}, c), Recorder: recorder, Clock: c, Logger: slog.New(slog.DiscardHandler)}); err == nil {
 		t.Fatal("want an error for batch 0")
 	}
 }

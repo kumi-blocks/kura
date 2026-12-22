@@ -70,25 +70,46 @@ func (t *fakeTx) PublishScheduledTransactionEvent(_ context.Context, scheduled d
 	return nil
 }
 
+// fakeAdmission answers with err, and with next from the call after closeAfter on.
+type fakeAdmission struct {
+	err        error
+	next       error
+	closeAfter int
+	calls      int
+}
+
+func (a *fakeAdmission) AdmitPosting(context.Context) error {
+	a.calls++
+	if a.closeAfter > 0 && a.calls > a.closeAfter {
+		return a.next
+	}
+	return a.err
+}
+
+var errTenantSuspended = errs.New(errs.TenantNotResolved, "tenant is suspended")
+
 type scheduleFixture struct {
-	store  *fakeStore
-	clock  *clock.Fake
-	create *CreateScheduledTransaction
-	cancel *CancelScheduledTransaction
-	post   *PostDueScheduledTransactions
-	payer  ids.UUID
-	payee  ids.UUID
+	store     *fakeStore
+	clock     *clock.Fake
+	admission *fakeAdmission
+	create    *CreateScheduledTransaction
+	cancel    *CancelScheduledTransaction
+	post      *PostDueScheduledTransactions
+	payer     ids.UUID
+	payee     ids.UUID
 }
 
 func newScheduleFixture() scheduleFixture {
 	store := newFakeStore()
 	c := clock.NewFake(scheduleNow)
+	admission := &fakeAdmission{}
 	f := scheduleFixture{
-		store:  store,
-		clock:  c,
-		create: NewCreateScheduledTransaction(store, c),
-		cancel: NewCancelScheduledTransaction(store, c),
-		post:   NewPostDueScheduledTransactions(store, c),
+		store:     store,
+		clock:     c,
+		admission: admission,
+		create:    NewCreateScheduledTransaction(store, c),
+		cancel:    NewCancelScheduledTransaction(store, c),
+		post:      NewPostDueScheduledTransactions(store, admission, c),
 	}
 	f.payer, f.payee = store.addAccount(1000), store.addAccount(0)
 	return f
@@ -377,5 +398,107 @@ func TestCancelScheduledTransactionRefusesAPostedOne(t *testing.T) {
 	}
 	if f.store.scheduled[scheduled.ID].Status != domain.ScheduledTransactionPosted || len(f.store.scheduledEvents) != events {
 		t.Fatal("a refused cancel changed the scheduled transaction")
+	}
+}
+
+func TestPostDueScheduledTransactionsOfARefusedTenantFailAndNeverRunAfterItsReturn(t *testing.T) {
+	refusals := map[string]*errs.Error{
+		"suspended":      errTenantSuspended,
+		"closed":         errs.New(errs.TenantNotResolved, "tenant is closed"),
+		"not contracted": errs.New(errs.ModuleNotContracted, "product kura is not contracted"),
+		"usage blocked":  errs.New(errs.UsageLimitReached, "usage limit reached on kura"),
+	}
+	for name, refusal := range refusals {
+		t.Run(name, func(t *testing.T) {
+			f := newScheduleFixture()
+			missed := f.schedule(t, buildTransfer(f.store, f.payer, f.payee, 100), time.Minute)
+			later := f.schedule(t, buildTransfer(f.store, f.payer, f.payee, 200), time.Hour)
+			f.admission.err = refusal
+			f.clock.Set(scheduleNow.Add(2 * time.Minute))
+
+			out := f.runDue(t, 10)
+
+			if len(out.Failed) != 1 || len(out.Posted) != 0 || len(out.Skipped) != 0 || out.Overdue != 0 {
+				t.Fatalf("out = %+v, want only the due one failed", out)
+			}
+			failed := f.store.scheduled[missed.ID]
+			expectFailedWith(t, failed, refusal.Definition())
+			if failed.FailureDetail != refusal.Detail() {
+				t.Fatalf("detail %q, want %q", failed.FailureDetail, refusal.Detail())
+			}
+			f.expectNothingMoved(t)
+			f.expectLastEvent(t, missed.ID, domain.ScheduledTransactionFailed)
+
+			f.admission.err = nil
+			f.clock.Set(scheduleNow.Add(time.Hour))
+			back := f.runDue(t, 10)
+
+			if len(back.Posted) != 1 || back.Posted[0].ID != later.ID || len(back.Failed) != 0 {
+				t.Fatalf("after the return = %+v, want only the one that became due then", back)
+			}
+			if f.readPosted(f.payer) != 800 || len(f.store.saved) != 1 {
+				t.Fatalf("payer %d with %d transactions, want 800 and one", f.readPosted(f.payer), len(f.store.saved))
+			}
+		})
+	}
+}
+
+func TestPostDueScheduledTransactionsWaitsWhileTheAdmissionIsUnknown(t *testing.T) {
+	f := newScheduleFixture()
+	scheduled := f.schedule(t, buildTransfer(f.store, f.payer, f.payee, 100), time.Minute)
+	f.clock.Set(scheduleNow.Add(time.Minute))
+	unknown := errors.New("registry not loaded")
+	f.admission.err = unknown
+	events := len(f.store.scheduledEvents)
+
+	out, err := f.post.Execute(context.Background(), PostDueScheduledTransactionsInput{Limit: 10})
+
+	if !errors.Is(err, unknown) || len(out.Posted)+len(out.Failed)+len(out.Skipped) != 0 {
+		t.Fatalf("out = %+v, %v, want the round to stop", out, err)
+	}
+	if got := f.store.scheduled[scheduled.ID]; got.Status != domain.ScheduledTransactionScheduled || got.Version != 1 || len(f.store.scheduledEvents) != events {
+		t.Fatalf("scheduled = %+v, want it untouched", got)
+	}
+	f.expectNothingMoved(t)
+
+	f.admission.err = nil
+	if back := f.runDue(t, 10); len(back.Posted) != 1 || back.Posted[0].ID != scheduled.ID || len(f.store.saved) != 1 {
+		t.Fatalf("out = %+v, want it posted once the admission is known", back)
+	}
+}
+
+func TestSuspensionDuringARoundStopsTheNextPostingAndKeepsTheOneUnderWay(t *testing.T) {
+	f := newScheduleFixture()
+	underWay := f.schedule(t, buildTransfer(f.store, f.payer, f.payee, 100), time.Minute)
+	next := f.schedule(t, buildTransfer(f.store, f.payer, f.payee, 200), 2*time.Minute)
+	f.clock.Set(scheduleNow.Add(time.Hour))
+	f.admission.closeAfter, f.admission.next = 2, errTenantSuspended
+
+	out := f.runDue(t, 10)
+
+	if len(out.Posted) != 1 || out.Posted[0].ID != underWay.ID || len(out.Failed) != 1 || out.Failed[0].ID != next.ID {
+		t.Fatalf("out = %+v, want the admitted one posted and the next one failed", out)
+	}
+	expectPostedAs(t, f.store.scheduled[underWay.ID], f.store.saved[0])
+	expectFailedWith(t, f.store.scheduled[next.ID], errs.TenantNotResolved)
+	if f.readPosted(f.payer) != 900 || len(f.store.saved) != 1 {
+		t.Fatalf("payer %d with %d transactions, want only the admitted posting", f.readPosted(f.payer), len(f.store.saved))
+	}
+}
+
+func TestAdmissionLostDuringARoundLeavesTheRestScheduled(t *testing.T) {
+	f := newScheduleFixture()
+	f.schedule(t, buildTransfer(f.store, f.payer, f.payee, 100), time.Minute)
+	next := f.schedule(t, buildTransfer(f.store, f.payer, f.payee, 200), 2*time.Minute)
+	f.clock.Set(scheduleNow.Add(time.Hour))
+	f.admission.closeAfter, f.admission.next = 2, errors.New("tenant is not in the registry")
+
+	out := f.runDue(t, 10)
+
+	if _, skipped := out.Skipped[next.ID]; !skipped || len(out.Posted) != 1 || len(out.Failed) != 0 {
+		t.Fatalf("out = %+v, want the second one skipped", out)
+	}
+	if got := f.store.scheduled[next.ID]; got.Status != domain.ScheduledTransactionScheduled || got.Version != 1 {
+		t.Fatalf("next = %+v, want still scheduled", got)
 	}
 }
