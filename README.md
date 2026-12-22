@@ -1,6 +1,6 @@
-# core-kura
+# Kura
 
-Binário do Kura, o ledger da Kumi: o produto financeiro que guarda contas, saldos, lançamentos, holds, tarifas e titulares de cada tenant. É o produto que se vende, sobre a plataforma (Kagi, Kanri e Mado) e com as extensões Nagare e Kiroku, que vêm com qualquer produto (ADR 41). Um binário, vários deployments. `RUN_MODE=all` com os dois seletores completos serve para dev e BYOC pequeno.
+Binário do Kura (蔵, armazém), o ledger da Kumi: o produto financeiro que guarda contas, saldos, lançamentos, holds, tarifas e titulares de cada tenant. É o produto que se vende, sobre a plataforma (Kagi, Kanri e Mado) e com as extensões Nagare e Kiroku, que vêm com qualquer produto (ADR 41). Um binário, vários deployments. `RUN_MODE=all` com os dois seletores completos serve para dev e BYOC pequeno.
 
 | Deployment | `RUN_MODE` | Seletor | O que roda |
 |---|---|---|---|
