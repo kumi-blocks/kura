@@ -27,7 +27,8 @@ without it the response is `403` `KUMI-0004`. A write scope does not grant reads
 
 The scope of each operation is in its `security` requirement (`bearerAuth`). The
 `x-kumi-scopes` block at the root of this document declares every scope with its
-description, the console page it serves and its marks: `money` (DPoP-bound token and,
+description, the console page it serves, who may call it (`callers`: a person or an app, on
+the tenant of the token) and its marks: `money` (DPoP-bound token and,
 for a person, multi-factor authentication) and `step_up` (a token issued to a person must
 prove multi-factor authentication, unless the tenant made it optional; an app's token
 passes). A person's token without the proof is answered `401` `KUMI-0002` with an

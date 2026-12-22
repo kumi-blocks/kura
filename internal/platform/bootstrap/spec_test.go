@@ -20,9 +20,12 @@ import (
 	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
-const committedSpec = "../../../api/openapi/kura.v1.yaml"
+const (
+	committedSpec   = "../../../api/openapi/kura.v1.yaml"
+	committedMatrix = "../../../api/openapi/kura.v1.access.csv"
+)
 
-var update = flag.Bool("update", false, "rewrite the committed OpenAPI document from the code")
+var update = flag.Bool("update", false, "rewrite the committed OpenAPI document and the access matrix from the code")
 
 func exportTestSpec(t *testing.T) []byte {
 	t.Helper()
@@ -49,11 +52,23 @@ func TestCommittedSpecIsWhatTheCodeServes(t *testing.T) {
 	}
 }
 
-func TestRoutePolicyComesFromTheGeneratedSpec(t *testing.T) {
+func buildTestPolicy(t *testing.T) *auth.RoutePolicy {
+	t.Helper()
 	policy, err := auth.NewRoutePolicyFromOpenAPI(exportTestSpec(t), httpkit.SecurityScheme, httpkit.DPoPScheme)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return policy
+}
+
+func TestCommittedAccessMatrixIsWhatTheContractSays(t *testing.T) {
+	if err := authtest.CheckMatrixFile(committedMatrix, buildTestPolicy(t), *update); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRoutePolicyComesFromTheGeneratedSpec(t *testing.T) {
+	policy := buildTestPolicy(t)
 	want := []string{
 		"DELETE /kura/v1/ledgers/{ledger_id}/routes/{route_code}",
 		"DELETE /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees",
@@ -177,28 +192,43 @@ func TestOnlyTheCreationOfALedgerDependsOnTheLicense(t *testing.T) {
 	}
 }
 
-func TestEveryMarkedRouteAnswersTheChallenge(t *testing.T) {
-	spec := exportTestSpec(t)
+// TestEveryRouteRefusesWhoItsScopeDoesNotTake sends each refused request of the contract to every route of both surfaces
+// (ADR 42).
+func TestEveryRouteRefusesWhoItsScopeDoesNotTake(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	gate, err := tenanttest.NewFixture(tenantProduct, 0).BuildGate()
 	if err != nil {
 		t.Fatal(err)
 	}
 	router, err := NewAPIRouter(APIRouterConfig{
-		Routes: ListWriteRoutes(nil, exportOnly{}, logger), Verifier: authtest.NewVerifier(), Resolver: gate,
-		DocsMode: httpkit.DocsOff, Logger: logger,
+		Routes:   append(ListWriteRoutes(nil, exportOnly{}, logger), ListQueryRoutes(nil, exportOnly{}, logger)...),
+		Verifier: authtest.NewVerifier(), Resolver: gate, DocsMode: httpkit.DocsProtected, Logger: logger,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	unchallenged, err := authtest.FindUnchallengedRoutes(router, spec, httpkit.SecurityScheme, httpkit.DPoPScheme)
-	if err != nil || len(unchallenged) > 0 {
-		t.Errorf("marked routes the API lets through: %v %v", unchallenged, err)
-	}
-	policy, err := auth.NewRoutePolicyFromOpenAPI(spec, httpkit.SecurityScheme, httpkit.DPoPScheme)
+	undenied, err := authtest.FindUndeniedRoutes(router, buildTestPolicy(t))
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, route := range undenied {
+		t.Error(route)
+	}
+}
+
+// TestOnlyKumiAuthTellsCallersApart keeps the rule of who calls in the scopes (ADR 42).
+func TestOnlyKumiAuthTellsCallersApart(t *testing.T) {
+	findings, err := authtest.FindCallerChecks("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, finding := range findings {
+		t.Error(finding)
+	}
+}
+
+func TestOnlyTheLimitAndTheFeesAskForStepUp(t *testing.T) {
+	policy := buildTestPolicy(t)
 	var marked []string
 	for _, pattern := range policy.ListPatterns() {
 		if route, _ := policy.ReadRoute(pattern); route.StepUp {
@@ -307,7 +337,7 @@ func TestScopeBlockDeclaresExactlyTheScopesTheRoutesRequire(t *testing.T) {
 
 func TestEveryDeclaredScopeIsDescribedAndMarkedWithKnownMarks(t *testing.T) {
 	block := readScopeBlock(t)
-	marks := []string{httpkit.MarkMoney, httpkit.MarkStepUp, httpkit.MarkPlatformOnly, httpkit.MarkSeparated}
+	marks := []string{httpkit.MarkMoney, httpkit.MarkStepUp, httpkit.MarkSeparated}
 	for _, scope := range block.Scopes {
 		if !strings.HasPrefix(scope.Name, block.Module+":") {
 			t.Errorf("%s is outside the module %s", scope.Name, block.Module)

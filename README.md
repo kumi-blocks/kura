@@ -30,7 +30,7 @@ O contrato sai do código (ADR 10, piloto no ADR 12): as operações são regist
 
 | Comando | O que faz |
 |---|---|
-| `make openapi` | regrava o snapshot a partir do código |
+| `make openapi` | regrava o snapshot e a matriz de acesso a partir do código |
 | `make api-lint` | `vacuum` no snapshot e a superfície de cada operação (também roda no `make lint`) |
 | `make api-breaking` | compara o snapshot com a última tag `v*` |
 
@@ -77,7 +77,9 @@ Escopos (claim `scope`, separados por espaço), declarados por operação e lido
 
 Escrita não implica leitura: peça os dois quando precisar. Rota sem escopo no contrato responde 403; `TestRoutePolicyComesFromTheGeneratedSpec` fixa as rotas e os escopos.
 
-O bloco `x-kumi-scopes` na raiz do contrato (ADR 32) declara cada escopo com descrição, rótulo da página do console (`en` e `pt`) e marcas (`money`, `step_up`), e é a fonte do catálogo do Kagi. Ele sai de `internal/platform/httpkit/scopes.go`; `TestScopeBlockDeclaresExactlyTheScopesTheRoutesRequire` reprova escopo usado sem declaração e escopo declarado sem rota. A marca `money` também põe a rota no esquema `dpopAuth` e na política de dinheiro da `kumi-auth`. A marca `step_up` é imposta pela API, não só pelo console (ADR 40): `TestEveryMarkedRouteAnswersTheChallenge` reprova rota marcada que deixe passar pessoa sem MFA.
+Quem pode chamar cada rota está no escopo dela (ADR 42): uma pessoa ou um app do tenant do token, e só sobre ele. A `kumi-auth` recusa os outros com 403 `KUMI-0004` e um token sem `kumi_caller` com 401 `KUMI-0002`. A matriz completa está em `api/openapi/kura.v1.access.csv`.
+
+O bloco `x-kumi-scopes` na raiz do contrato (ADR 32) declara cada escopo com descrição, rótulo da página do console (`en` e `pt`), quem pode chamar (`callers`), sobre qual tenant (`tenant`, ADR 42) e marcas (`money`, `step_up`), e é a fonte do catálogo do Kagi. Ele sai de `internal/platform/httpkit/scopes.go`; O processo não sobe com escopo usado sem declaração, escopo declarado sem rota ou declaração que fere as regras do ADR 42; `TestEveryRouteRefusesWhoItsScopeDoesNotTake` manda a toda rota um token de cada tipo de chamador, e `TestOnlyKumiAuthTellsCallersApart` reprova código que decide sozinho quem chama. A marca `money` também põe a rota no esquema `dpopAuth` e na política de dinheiro da `kumi-auth`. A marca `step_up` é imposta pela API, não só pelo console (ADR 40): `TestEveryRouteRefusesWhoItsScopeDoesNotTake` reprova rota marcada que deixe passar pessoa sem MFA.
 
 A ordem em cada rota é a do ADR 02: token, escopo, tenant e rate limit (`RATELIMIT_BACKEND` `memory` ou `valkey`, com falha aberta; a taxa é a do contrato do tenant; sem ela vale `RATELIMIT_DEFAULT_RPS`, e sem as duas nada é limitado).
 
@@ -161,7 +163,7 @@ O worker roda um relay de outbox por tenant (`kumi-events`). Os tópicos precisa
 | `make test-integration` | `tests/integration` com Testcontainers (Postgres e Redpanda). Precisa do Docker |
 | `make test-invariants` | `tests/invariants`: as invariantes do ledger sob concorrência e em sequências aleatórias. Precisa do Docker |
 | `make lint` | `gofmt`, `go vet`, `golangci-lint`, Squawk nas migrações (`migrate-lint`) e o lint do contrato (`api-lint`) |
-| `make openapi` | regrava `api/openapi/kura.v1.yaml` a partir do código |
+| `make openapi` | regrava `api/openapi/kura.v1.yaml` e a matriz `api/openapi/kura.v1.access.csv` a partir do código |
 
 Os alvos com Docker leem `DOCKER_HOST` do contexto atual do `docker`. O `api-lint` vem do `mk/api.mk` do `kumi-apitools` (repositório `tools`): o Makefile usa `../../tools/kumi-apitools` quando existe, senão clona a versão fixada em `~/.cache/kumi`.
 

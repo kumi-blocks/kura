@@ -10,10 +10,9 @@ const (
 	scopesKey = "x-kumi-scopes"
 	module    = "kura"
 
-	MarkMoney        = "money"
-	MarkStepUp       = "step_up"
-	MarkPlatformOnly = "platform_only"
-	MarkSeparated    = "separated"
+	MarkMoney     = "money"
+	MarkStepUp    = "step_up"
+	MarkSeparated = "separated"
 )
 
 // PageLabel names the console page a scope serves, in both languages of the profile editor (ADR 32, 2.1).
@@ -22,11 +21,17 @@ type PageLabel struct {
 	PT string `json:"pt"`
 }
 
-// ScopeDeclaration is one scope the product enforces, as Kagi builds its catalog from it (ADR 32, 2.2).
+// customerCallers act on the tenant of their token only. An operator is a person there, in its own tenant (ADR 42).
+var customerCallers = []auth.Caller{auth.CallerPerson, auth.CallerApp}
+
+// ScopeDeclaration is one scope of the contract. Kagi builds its catalog from it (ADR 32, 2.2) and gives the scope only to
+// Callers; kumi-auth refuses everybody else on its routes (ADR 42).
 type ScopeDeclaration struct {
 	Name        auth.Permission `json:"name"`
 	Description string          `json:"description"`
 	Label       PageLabel       `json:"label"`
+	Callers     []auth.Caller   `json:"callers"`
+	Tenant      auth.Reach      `json:"tenant"`
 	Marks       []string        `json:"marks,omitempty"`
 }
 
@@ -51,27 +56,27 @@ var (
 )
 
 var declaredScopes = ScopeBlock{Module: module, Scopes: []ScopeDeclaration{
-	{Name: ScopeLedgersRead, Description: "Read ledgers", Label: pageLedgers},
-	{Name: ScopeLedgersWrite, Description: "Create ledgers", Label: pageLedgers},
-	{Name: ScopeAssetsRead, Description: "Read assets", Label: pageAssets},
-	{Name: ScopeAssetsWrite, Description: "Create assets", Label: pageAssets},
-	{Name: ScopeAccountsRead, Description: "Read accounts, including the accounts of a holder", Label: pageAccounts},
-	{Name: ScopeAccountsWrite, Description: "Create and update accounts", Label: pageAccounts},
-	{Name: ScopeHoldersRead, Description: "Read holders", Label: pageHolders},
-	{Name: ScopeHoldersWrite, Description: "Create and update holders", Label: pageHolders},
-	{Name: ScopeBalancesRead, Description: "Read balances", Label: pageBalances},
-	{Name: ScopeLimitsWrite, Description: "Set the overdraft limit of a balance", Label: pageBalances, Marks: []string{MarkStepUp}},
-	{Name: ScopeStatementsRead, Description: "Read account statements and the daily closes of a ledger", Label: pageStatements},
-	{Name: ScopeTransactionsRead, Description: "Read transactions and scheduled transactions", Label: pageTransactions},
-	{Name: ScopeTransactionsWrite, Description: "Post transactions and schedule or cancel scheduled transactions", Label: pageTransactions, Marks: []string{MarkMoney}},
-	{Name: ScopeTransactionsReverse, Description: "Reverse posted transactions", Label: pageTransactions, Marks: []string{MarkMoney}},
-	{Name: ScopeHoldsRead, Description: "Read holds", Label: pageHolds},
-	{Name: ScopeHoldsWrite, Description: "Create, commit and cancel holds", Label: pageHolds, Marks: []string{MarkMoney}},
-	{Name: ScopeRoutesRead, Description: "Read routes and their versions", Label: pageRoutes},
-	{Name: ScopeRoutesWrite, Description: "Create, update and delete routes", Label: pageRoutes},
-	{Name: ScopeFeesRead, Description: "Read fee packages and simulate the fees of a posting", Label: pageFees},
-	{Name: ScopeFeesWrite, Description: "Set and delete fee packages", Label: pageFees, Marks: []string{MarkStepUp}},
-	{Name: ScopeLicenseRead, Description: "Read the license of this installation", Label: pageLicense},
+	{Name: ScopeLedgersRead, Description: "Read ledgers", Label: pageLedgers, Callers: customerCallers, Tenant: auth.ReachOwn},
+	{Name: ScopeLedgersWrite, Description: "Create ledgers", Label: pageLedgers, Callers: customerCallers, Tenant: auth.ReachOwn},
+	{Name: ScopeAssetsRead, Description: "Read assets", Label: pageAssets, Callers: customerCallers, Tenant: auth.ReachOwn},
+	{Name: ScopeAssetsWrite, Description: "Create assets", Label: pageAssets, Callers: customerCallers, Tenant: auth.ReachOwn},
+	{Name: ScopeAccountsRead, Description: "Read accounts, including the accounts of a holder", Label: pageAccounts, Callers: customerCallers, Tenant: auth.ReachOwn},
+	{Name: ScopeAccountsWrite, Description: "Create and update accounts", Label: pageAccounts, Callers: customerCallers, Tenant: auth.ReachOwn},
+	{Name: ScopeHoldersRead, Description: "Read holders", Label: pageHolders, Callers: customerCallers, Tenant: auth.ReachOwn},
+	{Name: ScopeHoldersWrite, Description: "Create and update holders", Label: pageHolders, Callers: customerCallers, Tenant: auth.ReachOwn},
+	{Name: ScopeBalancesRead, Description: "Read balances", Label: pageBalances, Callers: customerCallers, Tenant: auth.ReachOwn},
+	{Name: ScopeLimitsWrite, Description: "Set the overdraft limit of a balance", Label: pageBalances, Callers: customerCallers, Tenant: auth.ReachOwn, Marks: []string{MarkStepUp}},
+	{Name: ScopeStatementsRead, Description: "Read account statements and the daily closes of a ledger", Label: pageStatements, Callers: customerCallers, Tenant: auth.ReachOwn},
+	{Name: ScopeTransactionsRead, Description: "Read transactions and scheduled transactions", Label: pageTransactions, Callers: customerCallers, Tenant: auth.ReachOwn},
+	{Name: ScopeTransactionsWrite, Description: "Post transactions and schedule or cancel scheduled transactions", Label: pageTransactions, Callers: customerCallers, Tenant: auth.ReachOwn, Marks: []string{MarkMoney}},
+	{Name: ScopeTransactionsReverse, Description: "Reverse posted transactions", Label: pageTransactions, Callers: customerCallers, Tenant: auth.ReachOwn, Marks: []string{MarkMoney}},
+	{Name: ScopeHoldsRead, Description: "Read holds", Label: pageHolds, Callers: customerCallers, Tenant: auth.ReachOwn},
+	{Name: ScopeHoldsWrite, Description: "Create, commit and cancel holds", Label: pageHolds, Callers: customerCallers, Tenant: auth.ReachOwn, Marks: []string{MarkMoney}},
+	{Name: ScopeRoutesRead, Description: "Read routes and their versions", Label: pageRoutes, Callers: customerCallers, Tenant: auth.ReachOwn},
+	{Name: ScopeRoutesWrite, Description: "Create, update and delete routes", Label: pageRoutes, Callers: customerCallers, Tenant: auth.ReachOwn},
+	{Name: ScopeFeesRead, Description: "Read fee packages and simulate the fees of a posting", Label: pageFees, Callers: customerCallers, Tenant: auth.ReachOwn},
+	{Name: ScopeFeesWrite, Description: "Set and delete fee packages", Label: pageFees, Callers: customerCallers, Tenant: auth.ReachOwn, Marks: []string{MarkStepUp}},
+	{Name: ScopeLicenseRead, Description: "Read the license of this installation", Label: pageLicense, Callers: customerCallers, Tenant: auth.ReachOwn},
 }}
 
 // ReadScopeBlock is the x-kumi-scopes block of the contract: every scope an operation of Kura requires.

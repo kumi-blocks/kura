@@ -11,6 +11,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-openapi/go/apierr"
 	"github.com/kumi-blocks/libs/kumi-ratelimit/go/ratelimit"
@@ -37,6 +38,9 @@ type thingsOutput struct {
 func newConfig() huma.Config {
 	config := huma.DefaultConfig("Things", "1.0.0")
 	config.DocsPath, config.OpenAPIPath, config.SchemasPath, config.CreateHooks = "", "", "", nil
+	config.Extensions = map[string]any{"x-kumi-scopes": map[string]any{"module": "kura", "scopes": []auth.Scope{
+		{Name: readScope, Callers: []auth.Caller{auth.CallerApp}, Tenant: auth.ReachOwn},
+	}}}
 	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{"bearerAuth": {Type: "http", Scheme: "bearer"}}
 	return config
 }

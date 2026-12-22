@@ -21,7 +21,7 @@ build-dev:
 	go build -tags kumi_dev -ldflags "-X main.version=$(VERSION)" -o bin/core-kura ./cmd/core-kura
 
 openapi:
-	go test ./internal/platform/bootstrap -run TestCommittedSpecIsWhatTheCodeServes -count=1 -update
+	go test ./internal/platform/bootstrap -run TestCommitted -count=1 -update
 
 test:
 	go test -race -count=1 -cover ./...

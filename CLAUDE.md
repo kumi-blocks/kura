@@ -4,14 +4,14 @@
 - Unit tests: `make test`. One test: `go test ./internal/ledger/... -run TestName -count=1`.
 - Integration: `make test-integration` and `make test-invariants` (Testcontainers, need Docker; `-tags integration`).
 - Lint: `make lint` runs gofmt, `go vet`, golangci-lint, `migrate-lint` (Squawk) and `api-lint` (vacuum plus `api-surfaces`).
-- Contract: `make openapi` rewrites `api/openapi/kura.v1.yaml` from the code. Commit the diff.
+- Contract: `make openapi` rewrites `api/openapi/kura.v1.yaml` and the access matrix `api/openapi/kura.v1.access.csv` from the code. Commit the diff.
 - Run locally: `make dev-license` once, then `make run`, both with `KUMI_LICENSE_DIR` set (and `KUMI_DEV_HOST` for the run). It migrates `kura_<user>` and starts API and workers.
 
 # Conventions
 
 - The contract is code-first (huma). Operations live in `internal/*/httpapi/operations.go`, bodies in `internal/apitypes`, `KURA-*` codes in `internal/errcodes`. Never hand edit `api/openapi/kura.v1.yaml`. `TestCommittedSpecIsWhatTheCodeServes` fails when it drifts.
 - Every GET is `x-kumi-surface: query` and every other method is `write`. Envoy routes by method on this rule.
-- A new scope goes in `internal/platform/httpkit/scopes.go`. A route without exactly one declared scope fails `TestScopeBlockDeclaresExactlyTheScopesTheRoutesRequire`.
+- A new scope goes in `internal/platform/httpkit/scopes.go`. A route without exactly one declared scope fails `TestScopeBlockDeclaresExactlyTheScopesTheRoutesRequire`. Give it its `callers` and `tenant` (ADR 42). `kumi-auth` decides who calls: never compare the tenant, the client or the amr of a token in a handler (`TestOnlyKumiAuthTellsCallersApart`). A change that widens the matrix needs a reason in the commit.
 - Money scopes (`kura:transactions:write`, `kura:transactions:reverse`, `kura:holds:write`) need a DPoP token and MFA for people (ADR 16).
 - A read that returns holder data is `x-kumi-audit: sensitive`.
 - Transactions are immutable. A reversal is a new transaction with `reversal_of`.
