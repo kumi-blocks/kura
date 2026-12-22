@@ -22,7 +22,12 @@ func writeLicense(t *testing.T, issuer *licensetest.Issuer, products []string, e
 
 func replaceLicense(t *testing.T, issuer *licensetest.Issuer, path string, l license.License) {
 	t.Helper()
-	if err := os.WriteFile(path, issuer.Issue(t, l), 0o600); err != nil {
+	writeFile(t, path, issuer.Issue(t, l))
+}
+
+func writeFile(t *testing.T, path string, raw []byte) {
+	t.Helper()
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 }

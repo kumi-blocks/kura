@@ -251,7 +251,7 @@ func addAPI(a *app.App, cfg Config, tenants *tenantregistry.Registry, dbs databa
 	if err != nil {
 		return nil, fmt.Errorf("dpop proofs: %w", err)
 	}
-	accessRecorder, err := addAccessRecorder(a, cfg)
+	accessRecorder, err := addAccessRecorder(a, cfg, tenants)
 	if err != nil {
 		return nil, err
 	}
@@ -363,8 +363,8 @@ func addRevocationWatcher(a *app.App, cfg Config) (*revocation.Registry, error) 
 }
 
 // addAccessRecorder holds /readyz, with AUDIT_ACCESS_READS=kiroku, until the audit settings of every tenant are read.
-func addAccessRecorder(a *app.App, cfg Config) (auth.AccessRecorder, error) {
-	recorder, watcher, err := NewAccessRecorder(cfg, a.Logger())
+func addAccessRecorder(a *app.App, cfg Config, tenants *tenantregistry.Registry) (auth.AccessRecorder, error) {
+	recorder, watcher, err := NewAccessRecorder(cfg, tenants, a.Logger())
 	if err != nil {
 		return nil, err
 	}

@@ -7,11 +7,13 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/kumi-blocks/libs/kumi-auth/go/accessaudit"
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	tenantregistry "github.com/kumi-blocks/libs/kumi-tenancy/go/registry"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 	"github.com/kumi-blocks/libs/kumi-testkit/go/authtest"
 	"github.com/kumi-blocks/libs/kumi-testkit/go/tenanttest"
@@ -68,14 +70,19 @@ func (stubReads) Register(api huma.API) {
 
 func newAuditedRouter(t *testing.T, mode accessaudit.Mode, tenantID ids.UUID) (http.Handler, *accessCapture) {
 	t.Helper()
+	tenants := tenanttest.NewFixture(tenantProduct, 0)
+	tenants.AddTenant(tenancy.Tenant{ID: tenantID})
+	return newFixtureRouter(t, mode, tenants)
+}
+
+func newFixtureRouter(t *testing.T, mode accessaudit.Mode, tenants *tenanttest.Fixture) (http.Handler, *accessCapture) {
+	t.Helper()
 	capture := &accessCapture{}
 	logger := slog.New(capture)
-	recorder, watcher, err := NewAccessRecorder(Config{AccessAudit: accessaudit.Config{AccessReads: mode}}, logger)
+	recorder, watcher, err := NewAccessRecorder(Config{AccessAudit: accessaudit.Config{AccessReads: mode}}, tenants.Registry, logger)
 	if err != nil || watcher != nil {
 		t.Fatalf("access recorder: %v, watcher %v", err, watcher)
 	}
-	tenants := tenanttest.NewFixture(tenantProduct, 0)
-	tenants.AddTenant(tenancy.Tenant{ID: tenantID})
 	gate, err := tenants.BuildGate()
 	if err != nil {
 		t.Fatal(err)
@@ -138,8 +145,45 @@ func TestTheRouterRecordsNothingWhenTheAuditIsOff(t *testing.T) {
 	}
 }
 
+func TestTheRouterRecordsNothingOfATenantWithKirokuOff(t *testing.T) {
+	tenants := tenanttest.NewFixture(tenantProduct, 2)
+	switched, other := tenants.Tenants[0].ID, tenants.Tenants[1].ID
+	setKiroku := func(window tenantregistry.Window) {
+		t.Helper()
+		if err := tenants.ChangeRecord(switched, func(rec *tenantregistry.Record) {
+			rec.Extensions = map[string]tenantregistry.Extension{"kiroku": {Windows: []tenantregistry.Window{window}}}
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	router, capture := newFixtureRouter(t, accessaudit.ModeAll, tenants)
+	send := func(tenantID ids.UUID) []string {
+		t.Helper()
+		if status := sendRead(t, router, tenantID, httpkit.RoutePrefix+"/ledgers", httpkit.ScopeLedgersRead); status != http.StatusOK {
+			t.Fatalf("read: %d", status)
+		}
+		if status := sendRead(t, router, tenantID, httpkit.RoutePrefix+"/ledgers", httpkit.ScopeHoldersRead); status != http.StatusForbidden {
+			t.Fatalf("denial: %d", status)
+		}
+		return capture.drain()
+	}
+	opened, past, future := time.Now().Add(-time.Hour), time.Now().Add(-time.Minute), time.Now().Add(2*time.Minute)
+
+	setKiroku(tenantregistry.Window{From: opened, To: &future})
+	if got := send(switched); len(got) != 2 {
+		t.Errorf("before the switch takes effect recorded %v, want the read and the denial", got)
+	}
+	setKiroku(tenantregistry.Window{From: opened, To: &past})
+	if got := send(switched); len(got) != 0 {
+		t.Errorf("with kiroku off recorded %v", got)
+	}
+	if got := send(other); len(got) != 2 {
+		t.Errorf("a tenant whose record has no extensions block recorded %v, want the read and the denial", got)
+	}
+}
+
 func TestKirokuModeNeedsTheBrokers(t *testing.T) {
-	_, _, err := NewAccessRecorder(Config{AccessAudit: accessaudit.Config{AccessReads: accessaudit.ModeKiroku}}, slog.New(slog.DiscardHandler))
+	_, _, err := NewAccessRecorder(Config{AccessAudit: accessaudit.Config{AccessReads: accessaudit.ModeKiroku}}, tenantregistry.New(), slog.New(slog.DiscardHandler))
 	if err == nil {
 		t.Fatal("AUDIT_ACCESS_READS=kiroku started without KAFKA_BROKERS")
 	}

@@ -6,21 +6,27 @@ import (
 	"log/slog"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/kumi-blocks/libs/kumi-auth/go/accessaudit"
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-license/go/license"
 	"github.com/kumi-blocks/libs/kumi-ratelimit/go/ratelimit"
 	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
+	tenantregistry "github.com/kumi-blocks/libs/kumi-tenancy/go/registry"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
 	licensingapi "github.com/kumi-blocks/kura/internal/licensing/httpapi"
 	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
-const productName = "kura"
+const (
+	productName    = "kura"
+	auditExtension = "kiroku"
+)
 
 var readSpec = sync.OnceValues(func() ([]byte, error) {
 	logger := slog.New(slog.DiscardHandler)
@@ -110,8 +116,9 @@ func NewRateLimit(cfg ratelimit.Config, logger *slog.Logger) (func(http.Handler)
 
 // NewAccessRecorder records the denials and, by the policy of AUDIT_ACCESS_READS, the reads of the API (ADR 23). With
 // kiroku the policy of each tenant comes from the returned watcher, which the app runs and waits for. With off there is
-// no recorder: a Kura without Kiroku records nothing.
-func NewAccessRecorder(cfg Config, logger *slog.Logger) (auth.AccessRecorder, *accessaudit.Watcher, error) {
+// no recorder: a Kura without Kiroku records nothing. A tenant that switched Kiroku off gives no record either, not even
+// of a denial (ADR 41 section 4). The outbox does not look at the switch: the projection of Kura reads those topics.
+func NewAccessRecorder(cfg Config, tenants *tenantregistry.Registry, logger *slog.Logger) (auth.AccessRecorder, *accessaudit.Watcher, error) {
 	if cfg.AccessAudit.AccessReads == accessaudit.ModeOff || cfg.AccessAudit.AccessReads == "" {
 		return nil, nil, nil
 	}
@@ -119,7 +126,10 @@ func NewAccessRecorder(cfg Config, logger *slog.Logger) (auth.AccessRecorder, *a
 	if err != nil {
 		return nil, nil, fmt.Errorf("access audit: %w", err)
 	}
-	recorder, err := accessaudit.NewRecorder(accessaudit.RecorderConfig{Product: productName, Source: source, Logger: logger})
+	recorder, err := accessaudit.NewRecorder(accessaudit.RecorderConfig{
+		Product: productName, Source: source, Logger: logger,
+		Enabled: func(tenantID ids.UUID) bool { return tenants.Admits(tenantID, auditExtension, time.Now()) },
+	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("access audit: %w", err)
 	}

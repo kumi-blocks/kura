@@ -1,7 +1,6 @@
 package bootstrap
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -49,9 +48,7 @@ func appendToFile(t *testing.T, path, text string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, append(bytes.Clone(raw), text...), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeFile(t, path, append(raw, text...))
 }
 
 func TestRunRefusesALicenseThatIsNotThePairOfTheTenants(t *testing.T) {

@@ -81,7 +81,7 @@ O bloco `x-kumi-scopes` na raiz do contrato (ADR 32) declara cada escopo com des
 
 A ordem em cada rota é a do ADR 02: token, escopo, tenant e rate limit (`RATELIMIT_BACKEND` `memory` ou `valkey`, com falha aberta; sem `RATELIMIT_DEFAULT_RPS` nada é limitado).
 
-Trilha de auditoria (ADR 23): todo evento do outbox leva o ator em `ce_actorid`/`ce_actortype` (`user` ou `app` pelo token; `system` com o nome do job nos workers, `kura-hold-expiry`, `kura-scheduler`, `kura-daily-close`). As leituras de titular, saldo e extrato são `x-kumi-audit: sensitive` no contrato, e `TestEveryReadOfHolderDataIsSensitive` reprova leitura com dado de titular sem a marca. `AUDIT_ACCESS_READS` (`off`, o padrão, não registra nada; `sensitive`; `all`; `kiroku`, que lê a política de cada tenant de `kiroku.settings.v1` em `KAFKA_BROKERS` e segura o `/readyz` até lê-la) liga o registro de acesso do middleware.
+Trilha de auditoria (ADR 23): todo evento do outbox leva o ator em `ce_actorid`/`ce_actortype` (`user` ou `app` pelo token; `system` com o nome do job nos workers, `kura-hold-expiry`, `kura-scheduler`, `kura-daily-close`). As leituras de titular, saldo e extrato são `x-kumi-audit: sensitive` no contrato, e `TestEveryReadOfHolderDataIsSensitive` reprova leitura com dado de titular sem a marca. `AUDIT_ACCESS_READS` (`off`, o padrão, não registra nada; `sensitive`; `all`; `kiroku`, que lê a política de cada tenant de `kiroku.settings.v1` em `KAFKA_BROKERS` e segura o `/readyz` até lê-la) liga o registro de acesso do middleware. Um tenant com a extensão Kiroku desligada não gera registro, nem de negação; na dúvida (tenant desconhecido, registro velho ou sem o bloco `extensions`), registra (ADR 41). O outbox publica sempre, com ou sem extensão ligada, porque o projetor do Kura lê os mesmos tópicos.
 
 ### Licença
 
@@ -197,7 +197,7 @@ No ambiente de dev, o provisionamento do `kumi-gitops` (`environments/dev/kumi-p
 
 ## Expiração de holds
 
-O worker `KURA_WORKERS=holds` roda um loop por tenant do registro, em qualquer status (tenant novo entra sem reiniciar, a cada `KURA_TENANT_SCAN_INTERVAL`). A cada `KURA_HOLD_EXPIRY_INTERVAL`, o loop pega um hold `pending` com `expires_at <= agora` por vez, com `FOR UPDATE SKIP LOCKED`, e o cancela pelo mesmo caminho do `POST /kura/v1/holds/{hold_id}/cancel`, numa transação própria, até não sobrar nenhum ou chegar a `KURA_HOLD_EXPIRY_BATCH`.
+O worker `KURA_WORKERS=holds` roda um loop por tenant do registro, em qualquer status (tenant novo entra sem reiniciar, a cada `KURA_TENANT_SCAN_INTERVAL`; `byoc` e `platform` ficam de fora). A cada `KURA_HOLD_EXPIRY_INTERVAL`, o loop pega um hold `pending` com `expires_at <= agora` por vez, com `FOR UPDATE SKIP LOCKED`, e o cancela pelo mesmo caminho do `POST /kura/v1/holds/{hold_id}/cancel`, numa transação própria, até não sobrar nenhum ou chegar a `KURA_HOLD_EXPIRY_BATCH`.
 
 - Commit ou cancel em andamento travam o hold antes; o worker pula esse hold e quem chegou primeiro liquida. O saldo só muda na transação que viu o hold `pending` com a linha travada, então volta uma vez só.
 - Tudo está no banco: se o processo morre no meio, a transação volta atrás e a próxima volta (deste ou de outro processo) pega o hold. Duas réplicas não colidem.
@@ -307,7 +307,7 @@ O produto tem um nome base (`<base>` = `DATABASE_SCHEMA`) e quatro schemas: `<ba
 O registro em memória da `kumi-tenancy` (`registry`) é a única fonte de tenants. Ele é alimentado pelo Kanri (`kafka`, tópico `kanri.tenant.v1`) ou por um `tenants.json` (`file`: BYOC, dev e testes), e roda em todo processo, de API ou de worker. Sem `TENANCY_FEED`, o Kura não sobe.
 
 - **Requisição:** o `Gate` do registro admite o tenant do token.
-- **Workers que passam por todos os tenants** (`relay`, `holds`, `scheduler`, `closing`): um loop por tenant do registro, em qualquer status, até o tombstone. Um tenant suspenso ainda tem outbox a publicar e holds a vencer; quem recusa escrita nova é o `Gate`. Tenant novo ganha loop em até `KURA_TENANT_SCAN_INTERVAL`, sem reiniciar.
+- **Workers que passam por todos os tenants** (`relay`, `holds`, `scheduler`, `closing`): um loop por tenant do registro, em qualquer status, até o tombstone, menos os de `kind` `byoc` (o Kura dele roda na instalação do cliente) e `platform` (a própria Kumi). O `tenants.json` do cliente nunca leva `kind`, então lá o mesmo tenant tem todos os loops (ADR 39 e 41). Um tenant suspenso ainda tem outbox a publicar e holds a vencer; quem recusa escrita nova é o `Gate`. Tenant novo ganha loop em até `KURA_TENANT_SCAN_INTERVAL`, sem reiniciar.
 - **Eventos consumidos** (projetor, `reproject`): o tenant é o `tid` do envelope, sem consulta ao registro. Um evento escrito antes de uma suspensão continua sendo projetado.
 - O worker `partitions` não usa a lista: as partições são do produto, não do tenant.
 

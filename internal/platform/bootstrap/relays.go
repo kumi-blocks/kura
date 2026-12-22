@@ -24,7 +24,7 @@ type tenantLister interface {
 type tenantLoop func(tenant tenancy.Tenant) (func(context.Context) error, error)
 
 // tenantSupervisor runs one polling loop per tenant and starts a loop for every tenant that shows up in the
-// registry later, so a tenant created at runtime is served without a restart.
+// registry later, so a tenant created at runtime is served without a restart. It skips the tenants without a ledger here.
 type tenantSupervisor struct {
 	name     string
 	loopName string
@@ -55,6 +55,12 @@ func newRelaySupervisor(tenants tenantLister, db *postgres.DB, producer relay.Pr
 	return newTenantSupervisor(relaySupervisorName, "outbox-relay", tenants, scan, relayInterval, build, logger)
 }
 
+// hasLedgerHere is false for the account of a BYOC customer, whose Kura runs in their installation, and for the tenant
+// of Kumi itself (ADR 41 section 7). In that installation the tenants file has no kind, so the same tenant counts there.
+func hasLedgerHere(tenant tenancy.Tenant) bool {
+	return tenant.Kind != tenancy.KindBYOC && tenant.Kind != tenancy.KindPlatform
+}
+
 func (s *tenantSupervisor) Name() string { return s.name }
 
 func (s *tenantSupervisor) Run(ctx context.Context) error {
@@ -74,7 +80,7 @@ func (s *tenantSupervisor) Run(ctx context.Context) error {
 
 func (s *tenantSupervisor) startNewTenants(ctx context.Context, wg *sync.WaitGroup) {
 	for _, tenant := range s.tenants.ListTenants() {
-		if s.running[tenant.ID] {
+		if s.running[tenant.ID] || !hasLedgerHere(tenant) {
 			continue
 		}
 		fn, err := s.build(tenant)
