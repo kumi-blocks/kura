@@ -85,7 +85,7 @@ func NewAPI(mux humago.Mux, routes ...Registrar) huma.API {
 	api := humago.New(mux, NewConfig())
 	apierr.Install(api, errcodes.ListCatalog(), apierr.WithRateLimitHeaders())
 	addRetryAfter(api.OpenAPI())
-	addMoneyChallenge(api.OpenAPI())
+	addChallenges(api.OpenAPI())
 	copySuccessSchemas(api.OpenAPI())
 	requireHeaderValues(api.OpenAPI())
 	api.UseMiddleware(refuseBlankQueryValues(api))

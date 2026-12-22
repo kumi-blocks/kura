@@ -92,16 +92,28 @@ func addRetryAfter(oapi *huma.OpenAPI) {
 	})
 }
 
-// addMoneyChallenge documents the WWW-Authenticate of the 401 an operation that moves money answers (ADR 16).
-func addMoneyChallenge(oapi *huma.OpenAPI) {
+const (
+	moneyChallenge  = "`DPoP error=\"invalid_token\"` when the token is not bound to a key or is sent as `Bearer`; `DPoP error=\"invalid_dpop_proof\"` when the `DPoP` proof is missing, signed for another method, URL or origin, or replayed; `DPoP error=\"insufficient_user_authentication\"` (RFC 9470) when a token issued to a person has no `mfa` in `amr`."
+	stepUpChallenge = "`error=\"insufficient_user_authentication\"` with `max_age=600` (RFC 9470) when a token issued to a person has no `mfa` in `amr` and the tenant does not make it optional: sign in again with the second factor. The scheme is `Bearer`, or `DPoP` for a request with a proof."
+)
+
+// addChallenges documents the WWW-Authenticate of the 401 an operation that moves money (ADR 16) or takes a scope
+// marked step_up (ADR 40) answers.
+func addChallenges(oapi *huma.OpenAPI) {
 	oapi.OnAddOperation = append(oapi.OnAddOperation, func(_ *huma.OpenAPI, op *huma.Operation) {
-		if len(op.Security) == 1 && op.Security[0][DPoPScheme] != nil {
-			documentMoneyRefusal(op)
+		if len(op.Security) != 1 {
+			return
+		}
+		switch {
+		case op.Security[0][DPoPScheme] != nil:
+			documentChallenge(op, moneyChallenge)
+		case slices.ContainsFunc(op.Security[0][SecurityScheme], isStepUpScope):
+			documentChallenge(op, stepUpChallenge)
 		}
 	})
 }
 
-func documentMoneyRefusal(op *huma.Operation) {
+func documentChallenge(op *huma.Operation, description string) {
 	response, ok := op.Responses[strconv.Itoa(http.StatusUnauthorized)]
 	if !ok {
 		return
@@ -110,7 +122,7 @@ func documentMoneyRefusal(op *huma.Operation) {
 		response.Headers = map[string]*huma.Param{}
 	}
 	response.Headers["WWW-Authenticate"] = &huma.Param{
-		Description: "`DPoP error=\"invalid_token\"` when the token is not bound to a key or is sent as `Bearer`; `DPoP error=\"invalid_dpop_proof\"` when the `DPoP` proof is missing, signed for another method, URL or origin, or replayed; `DPoP error=\"insufficient_user_authentication\"` (RFC 9470) when a token issued to a person has no `mfa` in `amr`.",
+		Description: description,
 		Schema:      &huma.Schema{Type: huma.TypeString},
 	}
 }

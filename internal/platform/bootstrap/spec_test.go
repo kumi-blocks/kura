@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"bytes"
 	"flag"
+	"log/slog"
 	"os"
 	"slices"
 	"strings"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-openapi/go/apierr"
+	"github.com/kumi-blocks/libs/kumi-testkit/go/authtest"
+	"github.com/kumi-blocks/libs/kumi-testkit/go/tenanttest"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/kumi-blocks/kura/internal/errcodes"
@@ -167,6 +170,45 @@ func TestOnlyTheCreationOfALedgerDependsOnTheLicense(t *testing.T) {
 	}
 }
 
+func TestEveryMarkedRouteAnswersTheChallenge(t *testing.T) {
+	spec := exportTestSpec(t)
+	logger := slog.New(slog.DiscardHandler)
+	gate, err := tenanttest.NewFixture(tenantProduct, 0).BuildGate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	router, err := NewAPIRouter(APIRouterConfig{
+		Routes: ListWriteRoutes(nil, exportOnly{}, logger), Verifier: authtest.NewVerifier(), Resolver: gate,
+		DocsMode: httpkit.DocsOff, Logger: logger,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	unchallenged, err := authtest.FindUnchallengedRoutes(router, spec, httpkit.SecurityScheme, httpkit.DPoPScheme)
+	if err != nil || len(unchallenged) > 0 {
+		t.Errorf("marked routes the API lets through: %v %v", unchallenged, err)
+	}
+	policy, err := auth.NewRoutePolicyFromOpenAPI(spec, httpkit.SecurityScheme, httpkit.DPoPScheme)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var marked []string
+	for _, pattern := range policy.ListPatterns() {
+		if route, _ := policy.ReadRoute(pattern); route.StepUp {
+			marked = append(marked, pattern)
+		}
+	}
+	slices.Sort(marked)
+	want := []string{
+		"DELETE /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees",
+		"PUT /kura/v1/accounts/{account_id}/balances/{asset}",
+		"PUT /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees",
+	}
+	if !slices.Equal(marked, want) {
+		t.Errorf("step_up routes = %v, want %v", marked, want)
+	}
+}
+
 func TestOnlyTheMoneyScopesTakeTheDPoPScheme(t *testing.T) {
 	money := 0
 	for key, op := range readOperations(t) {
@@ -181,7 +223,8 @@ func TestOnlyTheMoneyScopesTakeTheDPoPScheme(t *testing.T) {
 		if dpop != isMoney {
 			t.Errorf("%s: dpopAuth = %v for %v", key, dpop, scopes)
 		}
-		if _, challenged := op.Responses["401"].Headers["WWW-Authenticate"]; challenged != isMoney {
+		isStepUp := len(scopes) == 1 && (scopes[0] == string(httpkit.ScopeLimitsWrite) || scopes[0] == string(httpkit.ScopeFeesWrite))
+		if _, challenged := op.Responses["401"].Headers["WWW-Authenticate"]; challenged != (isMoney || isStepUp) {
 			t.Errorf("%s: 401 documents WWW-Authenticate = %v", key, challenged)
 		}
 		if isMoney {

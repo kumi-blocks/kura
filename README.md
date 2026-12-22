@@ -48,6 +48,7 @@ Toda rota `/kura/v1/*` exige `Authorization: Bearer <JWT>` (nas rotas de dinheir
 | JWKS nunca obtido (emissor fora do ar) | 503 `KUMI-0015` |
 | token emitido antes de uma revogação do tenant, do `sub` ou do `client_id` (`kagi.access.revoked.v1`) | 401 `KUMI-0002` |
 | escopo de dinheiro (`kura:transactions:write`, `kura:transactions:reverse`, `kura:holds:write`) com token que não é DPoP, ou de pessoa sem MFA (ADR 16) | 401 `KUMI-0002`, `WWW-Authenticate: DPoP error="invalid_token"`, `"invalid_dpop_proof"` ou `"insufficient_user_authentication"` |
+| escopo `step_up` (`kura:limits:write`, `kura:fees:write`) com token de pessoa sem MFA, salvo se o tenant o deixou opcional; token de app passa (ADR 40) | 401 `KUMI-0002`, `WWW-Authenticate` com `insufficient_user_authentication` e `max_age=600` |
 | tenant acima da cota (`RATELIMIT_DEFAULT_*`, chave `tid:kura`) | 429 `KUMI-0012` |
 
 Escopos (claim `scope`, separados por espaço), declarados por operação e lidos do contrato gerado:
@@ -75,7 +76,7 @@ Escopos (claim `scope`, separados por espaço), declarados por operação e lido
 
 Escrita não implica leitura: peça os dois quando precisar. Rota sem escopo no contrato responde 403; `TestRoutePolicyComesFromTheGeneratedSpec` fixa as rotas e os escopos.
 
-O bloco `x-kumi-scopes` na raiz do contrato (ADR 32) declara cada escopo com descrição, rótulo da página do console (`en` e `pt`) e marcas (`money`, `step_up`), e é a fonte do catálogo do Kagi. Ele sai de `internal/platform/httpkit/scopes.go`; `TestScopeBlockDeclaresExactlyTheScopesTheRoutesRequire` reprova escopo usado sem declaração e escopo declarado sem rota. A marca `money` também põe a rota no esquema `dpopAuth` e na política de dinheiro da `kumi-auth`.
+O bloco `x-kumi-scopes` na raiz do contrato (ADR 32) declara cada escopo com descrição, rótulo da página do console (`en` e `pt`) e marcas (`money`, `step_up`), e é a fonte do catálogo do Kagi. Ele sai de `internal/platform/httpkit/scopes.go`; `TestScopeBlockDeclaresExactlyTheScopesTheRoutesRequire` reprova escopo usado sem declaração e escopo declarado sem rota. A marca `money` também põe a rota no esquema `dpopAuth` e na política de dinheiro da `kumi-auth`. A marca `step_up` é imposta pela API, não só pelo console (ADR 40): `TestEveryMarkedRouteAnswersTheChallenge` reprova rota marcada que deixe passar pessoa sem MFA.
 
 A ordem em cada rota é a do ADR 02: token, escopo, tenant e rate limit (`RATELIMIT_BACKEND` `memory` ou `valkey`, com falha aberta; sem `RATELIMIT_DEFAULT_RPS` nada é limitado).
 
