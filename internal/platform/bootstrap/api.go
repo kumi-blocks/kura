@@ -11,10 +11,12 @@ import (
 	"github.com/kumi-blocks/libs/kumi-auth/go/accessaudit"
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-license/go/license"
 	"github.com/kumi-blocks/libs/kumi-ratelimit/go/ratelimit"
 	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
+	licensingapi "github.com/kumi-blocks/kura/internal/licensing/httpapi"
 	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
@@ -22,7 +24,7 @@ const productName = "kura"
 
 var readSpec = sync.OnceValues(func() ([]byte, error) {
 	logger := slog.New(slog.DiscardHandler)
-	routes := append(ListWriteRoutes(nil, exportOnly{}, logger), ListQueryRoutes(nil, logger)...)
+	routes := append(ListWriteRoutes(nil, exportOnly{}, logger), ListQueryRoutes(nil, exportOnly{}, logger)...)
 	return httpkit.NewAPI(http.NewServeMux(), routes...).OpenAPI().YAML()
 })
 
@@ -38,21 +40,24 @@ func (exportOnly) RequireActive(context.Context) error {
 	return errs.New(errs.Internal, "the export API serves no request")
 }
 
-// ListWriteRoutes are the modules of the write surface; license refuses the administrative creations (ADR 04).
-func ListWriteRoutes(db *pgstore.DB, license httpkit.LicenseGate, logger *slog.Logger) []httpkit.Registrar {
+func (exportOnly) ReadStatus() license.Status { return license.Status{} }
+
+// ListWriteRoutes are the modules of the write surface; gate refuses the administrative creations (ADR 04).
+func ListWriteRoutes(db *pgstore.DB, gate httpkit.LicenseGate, logger *slog.Logger) []httpkit.Registrar {
 	return []httpkit.Registrar{
 		NewTransactionRoutes(db, logger),
 		NewHoldRoutes(db, logger),
 		NewReversalRoutes(db, logger),
 		NewScheduledTransactionRoutes(db, logger),
-		NewCatalogRoutes(db, license, logger),
+		NewCatalogRoutes(db, gate, logger),
 		NewHolderRoutes(db, logger),
 		NewFeeRoutes(db, logger),
 	}
 }
 
-func ListQueryRoutes(readDB *pgstore.DB, logger *slog.Logger) []httpkit.Registrar {
-	return []httpkit.Registrar{NewQueryRoutes(readDB, logger)}
+// ListQueryRoutes are the modules of the query surface; status is the license getLicense shows (ADR 39).
+func ListQueryRoutes(readDB *pgstore.DB, status licensingapi.StatusReader, logger *slog.Logger) []httpkit.Registrar {
+	return []httpkit.Registrar{NewQueryRoutes(readDB, logger), licensingapi.NewLicenseRoutes(status, logger)}
 }
 
 type APIRouterConfig struct {

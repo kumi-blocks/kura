@@ -123,6 +123,8 @@ linters:
               desc: platform não conhece módulos; só o bootstrap os monta (ADR-0004)
             - pkg: github.com/kumi-blocks/kura/internal/fees
               desc: platform não conhece módulos; só o bootstrap os monta (ADR-0004)
+            - pkg: github.com/kumi-blocks/kura/internal/licensing
+              desc: platform não conhece módulos; só o bootstrap os monta (ADR-0004)
         domain:
           files:
             - "**/internal/*/domain/**"

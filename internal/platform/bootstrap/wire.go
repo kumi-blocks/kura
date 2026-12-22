@@ -245,7 +245,7 @@ func addAPI(a *app.App, cfg Config, tenants *tenantregistry.Registry, dbs databa
 		routes = append(routes, ListWriteRoutes(dbs.write, checker, a.Logger())...)
 	}
 	if surfaces.Query {
-		routes = append(routes, ListQueryRoutes(dbs.read, a.Logger())...)
+		routes = append(routes, ListQueryRoutes(dbs.read, checker, a.Logger())...)
 	}
 	proofs, err := auth.NewProofVerifier(cfg.Auth.ReadProofConfig())
 	if err != nil {

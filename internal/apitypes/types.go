@@ -676,3 +676,19 @@ func (ScheduledTransactionFailure) TransformSchema(_ huma.Registry, s *huma.Sche
 	s.Description = "Why posting failed; the same `code` and `detail` createTransaction would have answered."
 	return s
 }
+
+type LicenseState string
+
+func (LicenseState) Schema(huma.Registry) *huma.Schema {
+	return &huma.Schema{Type: huma.TypeString, Enum: []any{"active", "expiring", "expired"}, Description: "`expiring`: inside the warning period before `expires_at`."}
+}
+
+type License struct {
+	LicenseID       string       `json:"license_id"`
+	Products        []string     `json:"products" doc:"Products the license covers. Extensions are not in it: they come with any product."`
+	NotBefore       time.Time    `json:"not_before"`
+	ExpiresAt       time.Time    `json:"expires_at"`
+	DaysRemaining   int          `json:"days_remaining" doc:"Whole days until expires_at, negative after it."`
+	State           LicenseState `json:"state"`
+	RegistryMatches bool         `json:"registry_matches" doc:"Whether the tenants file on disk is the one this license was issued with. While it is false Kura keeps the last good file and does not start again."`
+}

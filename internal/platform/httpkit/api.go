@@ -45,6 +45,7 @@ const (
 	ScopeRoutesWrite         auth.Permission = "kura:routes:write"
 	ScopeFeesRead            auth.Permission = "kura:fees:read"
 	ScopeFeesWrite           auth.Permission = "kura:fees:write"
+	ScopeLicenseRead         auth.Permission = "kura:license:read"
 )
 
 //go:embed description.md
@@ -66,7 +67,7 @@ func NewConfig() huma.Config {
 		SecurityScheme: {Type: "http", Scheme: "bearer", BearerFormat: "JWT", Description: "The `tid` claim selects the tenant."},
 		DPoPScheme:     {Type: "http", Scheme: "DPoP", Description: "A token bound to the client key (RFC 9449), sent as `Authorization: DPoP <token>` with a `DPoP` proof for the method and URL of each request. The operations that move money take only this scheme, and a token issued to a person must also carry `mfa` in its `amr` claim. The `tid` claim selects the tenant."},
 	}
-	for _, tag := range []string{"ledgers", "assets", "accounts", "transactions", "holds", "balances", "holders", "routes", "fees", "closes"} {
+	for _, tag := range []string{"ledgers", "assets", "accounts", "transactions", "holds", "balances", "holders", "routes", "fees", "closes", "license"} {
 		config.Tags = append(config.Tags, &huma.Tag{Name: tag})
 	}
 	config.Extensions = map[string]any{scopesKey: ReadScopeBlock()}

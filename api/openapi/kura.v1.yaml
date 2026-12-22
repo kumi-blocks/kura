@@ -1290,6 +1290,45 @@ components:
         - asset
         - direction
       type: object
+    License:
+      additionalProperties: false
+      properties:
+        days_remaining:
+          description: Whole days until expires_at, negative after it.
+          format: int64
+          type: integer
+        expires_at:
+          format: date-time
+          type: string
+        license_id:
+          type: string
+        not_before:
+          format: date-time
+          type: string
+        products:
+          description: "Products the license covers. Extensions are not in it: they come with any product."
+          items:
+            type: string
+          type: array
+        registry_matches:
+          description: Whether the tenants file on disk is the one this license was issued with. While it is false Kura keeps the last good file and does not start again.
+          type: boolean
+        state:
+          description: "`expiring`: inside the warning period before `expires_at`."
+          enum:
+            - active
+            - expiring
+            - expired
+          type: string
+      required:
+        - license_id
+        - products
+        - not_before
+        - expires_at
+        - days_remaining
+        - state
+        - registry_matches
+      type: object
     Page:
       additionalProperties: false
       properties:
@@ -13220,6 +13259,233 @@ paths:
         - KUMI-0014
         - KUMI-0015
       x-kumi-surface: query
+  /kura/v1/license:
+    get:
+      description: |-
+        What the license installed next to Kura covers and until when, never its token. An expired license
+        refuses the administrative operations (`KUMI-0017`) and never the money ones. Where Kumi runs Kura
+        the license is Kumi's, and the answer is `404`.
+      operationId: getLicense
+      responses:
+        "200":
+          content:
+            application/json:
+              examples:
+                main:
+                  value:
+                    days_remaining: 396
+                    expires_at: "2028-01-22T10:00:00Z"
+                    license_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4d20
+                    not_before: "2026-12-22T10:00:00Z"
+                    products:
+                      - kura
+                    registry_matches: true
+                    state: active
+              schema:
+                $ref: "#/components/schemas/License"
+          description: The installed license
+          headers:
+            RateLimit:
+              description: Remaining requests and seconds to the reset of the tenant's quota (IETF RateLimit header fields draft).
+              schema:
+                type: string
+            RateLimit-Policy:
+              description: The tenant's quota (IETF RateLimit header fields draft).
+              schema:
+                type: string
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0001:
+                  summary: Validation failed
+                  value:
+                    code: KUMI-0001
+                    status: 400
+                    title: Validation failed
+                    type: https://kumi.dev/errors/KUMI-0001
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0001
+                        type: string
+                    type: object
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0002:
+                  summary: Unauthenticated
+                  value:
+                    code: KUMI-0002
+                    status: 401
+                    title: Unauthenticated
+                    type: https://kumi.dev/errors/KUMI-0002
+                KUMI-0013:
+                  summary: Tenant not resolved
+                  value:
+                    code: KUMI-0013
+                    status: 401
+                    title: Tenant not resolved
+                    type: https://kumi.dev/errors/KUMI-0013
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0002
+                          - KUMI-0013
+                        type: string
+                    type: object
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
+                KUMI-0004:
+                  summary: Insufficient scope
+                  value:
+                    code: KUMI-0004
+                    status: 403
+                    title: Insufficient scope
+                    type: https://kumi.dev/errors/KUMI-0004
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0003
+                          - KUMI-0004
+                        type: string
+                    type: object
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0005:
+                  summary: Resource not found
+                  value:
+                    code: KUMI-0005
+                    status: 404
+                    title: Resource not found
+                    type: https://kumi.dev/errors/KUMI-0005
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0005
+                        type: string
+                    type: object
+          description: Not Found
+        "429":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0012:
+                  summary: Quota exceeded
+                  value:
+                    code: KUMI-0012
+                    status: 429
+                    title: Quota exceeded
+                    type: https://kumi.dev/errors/KUMI-0012
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0012
+                        type: string
+                    type: object
+          description: Too Many Requests
+          headers:
+            RateLimit:
+              description: Remaining requests and seconds to the reset of the tenant's quota (IETF RateLimit header fields draft).
+              schema:
+                type: string
+            RateLimit-Policy:
+              description: The tenant's quota (IETF RateLimit header fields draft).
+              schema:
+                type: string
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0014:
+                  summary: Internal error
+                  value:
+                    code: KUMI-0014
+                    status: 500
+                    title: Internal error
+                    type: https://kumi.dev/errors/KUMI-0014
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0014
+                        type: string
+                    type: object
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0015:
+                  summary: Service unavailable
+                  value:
+                    code: KUMI-0015
+                    status: 503
+                    title: Service unavailable
+                    type: https://kumi.dev/errors/KUMI-0015
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0015
+                        type: string
+                    type: object
+          description: Service Unavailable
+      security:
+        - bearerAuth:
+            - kura:license:read
+      summary: Get the license of this installation
+      tags:
+        - license
+      x-kumi-error-codes:
+        - KUMI-0001
+        - KUMI-0002
+        - KUMI-0003
+        - KUMI-0004
+        - KUMI-0005
+        - KUMI-0012
+        - KUMI-0013
+        - KUMI-0014
+        - KUMI-0015
+      x-kumi-surface: query
   /kura/v1/scheduled-transactions:
     get:
       description: |-
@@ -16016,6 +16282,7 @@ tags:
   - name: routes
   - name: fees
   - name: closes
+  - name: license
 x-kumi-errors:
   - code: KUMI-0001
     name: validation_failed
@@ -16286,3 +16553,8 @@ x-kumi-scopes:
         pt: Tarifas
       marks:
         - step_up
+    - name: kura:license:read
+      description: Read the license of this installation
+      label:
+        en: License
+        pt: Licença

@@ -47,6 +47,7 @@ var (
 	pageHolds        = PageLabel{EN: "Holds", PT: "Bloqueios"}
 	pageRoutes       = PageLabel{EN: "Routes", PT: "Rotas"}
 	pageFees         = PageLabel{EN: "Fees", PT: "Tarifas"}
+	pageLicense      = PageLabel{EN: "License", PT: "Licença"}
 )
 
 var declaredScopes = ScopeBlock{Module: module, Scopes: []ScopeDeclaration{
@@ -70,6 +71,7 @@ var declaredScopes = ScopeBlock{Module: module, Scopes: []ScopeDeclaration{
 	{Name: ScopeRoutesWrite, Description: "Create, update and delete routes", Label: pageRoutes},
 	{Name: ScopeFeesRead, Description: "Read fee packages and simulate the fees of a posting", Label: pageFees},
 	{Name: ScopeFeesWrite, Description: "Set and delete fee packages", Label: pageFees, Marks: []string{MarkStepUp}},
+	{Name: ScopeLicenseRead, Description: "Read the license of this installation", Label: pageLicense},
 }}
 
 // ReadScopeBlock is the x-kumi-scopes block of the contract: every scope an operation of Kura requires.

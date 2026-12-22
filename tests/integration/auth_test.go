@@ -64,7 +64,7 @@ var allScopes = []auth.Permission{
 	httpkit.ScopeStatementsRead, httpkit.ScopeTransactionsRead, httpkit.ScopeTransactionsWrite,
 	httpkit.ScopeTransactionsReverse, httpkit.ScopeHoldsRead,
 	httpkit.ScopeHoldsWrite, httpkit.ScopeHoldersRead, httpkit.ScopeHoldersWrite, httpkit.ScopeRoutesRead,
-	httpkit.ScopeRoutesWrite, httpkit.ScopeFeesRead, httpkit.ScopeFeesWrite,
+	httpkit.ScopeRoutesWrite, httpkit.ScopeFeesRead, httpkit.ScopeFeesWrite, httpkit.ScopeLicenseRead,
 }
 
 // setToken sends a DPoP-bound token with every scope: the money scopes refuse a plain bearer token (ADR 16).

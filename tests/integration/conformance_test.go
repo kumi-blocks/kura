@@ -146,6 +146,7 @@ func TestEveryContractOperationAnswersWhatTheContractDocuments(t *testing.T) {
 	c.checkHoldQueries(hold, source, unknown)
 	c.checkScheduledTransactions(ledger, source, destination, unknown)
 	c.checkDailyCloses()
+	c.checkLicense()
 
 	c.assertEveryOperationCovered()
 }
@@ -350,6 +351,16 @@ func (c *conformance) checkDailyCloses() {
 	c.expect(c.call(http.MethodGet, closes+"/2020-01-01", nil), http.StatusNotFound, nil)
 	c.expect(c.call(http.MethodGet, day+"/balances", nil), http.StatusOK, nil)
 	c.expect(c.call(http.MethodGet, day+"/balances?asset=brl", nil), http.StatusBadRequest, nil)
+}
+
+func (c *conformance) checkLicense() {
+	c.t.Helper()
+	var installed apitypes.License
+	c.expect(c.call(http.MethodGet, "/kura/v1/license", nil), http.StatusOK, &installed)
+	if installed.State != "active" || !installed.RegistryMatches {
+		c.t.Errorf("license = %+v", installed)
+	}
+	c.expect(c.call(http.MethodGet, "/kura/v1/license?state=", nil), http.StatusBadRequest, nil)
 }
 
 func (c *conformance) assertEveryOperationCovered() {

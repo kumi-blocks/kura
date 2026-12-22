@@ -78,6 +78,7 @@ func TestRoutePolicyComesFromTheGeneratedSpec(t *testing.T) {
 		"GET /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees",
 		"GET /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version}",
 		"GET /kura/v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version}",
+		"GET /kura/v1/license",
 		"GET /kura/v1/scheduled-transactions",
 		"GET /kura/v1/scheduled-transactions/{scheduled_transaction_id}",
 		"GET /kura/v1/transactions",
@@ -112,7 +113,7 @@ func TestRoutePolicyComesFromTheGeneratedSpec(t *testing.T) {
 		httpkit.ScopeAccountsRead, httpkit.ScopeAccountsWrite, httpkit.ScopeAssetsRead, httpkit.ScopeAssetsWrite,
 		httpkit.ScopeBalancesRead, httpkit.ScopeFeesRead, httpkit.ScopeFeesWrite,
 		httpkit.ScopeHoldersRead, httpkit.ScopeHoldersWrite, httpkit.ScopeHoldsRead, httpkit.ScopeHoldsWrite,
-		httpkit.ScopeLedgersRead, httpkit.ScopeLedgersWrite, httpkit.ScopeLimitsWrite, httpkit.ScopeRoutesRead,
+		httpkit.ScopeLedgersRead, httpkit.ScopeLedgersWrite, httpkit.ScopeLicenseRead, httpkit.ScopeLimitsWrite, httpkit.ScopeRoutesRead,
 		httpkit.ScopeRoutesWrite, httpkit.ScopeStatementsRead, httpkit.ScopeTransactionsRead,
 		httpkit.ScopeTransactionsReverse, httpkit.ScopeTransactionsWrite,
 	}

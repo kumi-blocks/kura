@@ -73,6 +73,7 @@ Escopos (claim `scope`, separados por espaço), declarados por operação e lido
 | `kura:routes:write` | `POST /kura/v1/ledgers/{ledger_id}/routes`, `PUT /kura/v1/ledgers/{ledger_id}/routes/{route_code}`, `DELETE /kura/v1/ledgers/{ledger_id}/routes/{route_code}` |
 | `kura:fees:read` | `GET /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees`, `GET /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees/versions/{fee_version}`, `POST /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees/simulation` |
 | `kura:fees:write` | `PUT` e `DELETE /kura/v1/ledgers/{ledger_id}/routes/{route_code}/fees` |
+| `kura:license:read` | `GET /kura/v1/license` ([Licença](#licença)) |
 
 Escrita não implica leitura: peça os dois quando precisar. Rota sem escopo no contrato responde 403; `TestRoutePolicyComesFromTheGeneratedSpec` fixa as rotas e os escopos.
 
