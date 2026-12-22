@@ -197,7 +197,7 @@ Os 409 que não são do estado do recurso têm cada um o seu código:
 
 | Código | Quando | Repetir? |
 |---|---|---|
-| `KUMI-0006` | a escrita perdeu para outras ao mesmo tempo, depois de 3 tentativas no servidor | sim, o mesmo pedido |
+| `KUMI-0006` | a escrita perdeu para outras ao mesmo tempo; nada foi gravado | sim, o mesmo pedido |
 | `KUMI-0009` | um pedido com a mesma chave está em andamento | sim, o mesmo pedido |
 | `KURA-0025` | valor único já usado (nome do ledger, código do asset ou da rota, `alias`, documento, `external_id`) | não |
 | `KURA-0026` | a leitura ainda não chegou ao `min_version` | sim, depois do `Retry-After` |

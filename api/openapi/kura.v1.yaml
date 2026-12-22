@@ -2132,7 +2132,7 @@ info:
 
     | Code | Meaning | Retry |
     |---|---|---|
-    | `KUMI-0006` | The write lost to concurrent ones, after the server tried it 3 times. Nothing was written | Yes: the same request, after a short random wait |
+    | `KUMI-0006` | The write lost to concurrent ones. Nothing was written | Yes: the same request, after a short random wait |
     | `KUMI-0009` | A request with the same `Idempotency-Key` is still running | Yes: the same request, after a short wait |
     | `KURA-0025` | A value that must be unique is already used: a ledger's name, an asset or route code, an account's alias, a holder's document or an `external_id` | No: use another value, or the resource that already has it |
     | `KURA-0026` | The read has not reached `min_version` | Yes: the same read, after the seconds in `Retry-After` |
@@ -12943,6 +12943,10 @@ paths:
                 $ref: "#/components/schemas/FeePackage"
           description: Fee package created
           headers:
+            Idempotent-Replayed:
+              schema:
+                description: true when the response is a replay of an earlier request.
+                type: boolean
             RateLimit:
               description: Remaining requests and seconds to the reset of the tenant's quota (IETF RateLimit header fields draft).
               schema:

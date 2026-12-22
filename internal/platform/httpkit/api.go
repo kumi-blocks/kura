@@ -2,6 +2,7 @@ package httpkit
 
 import (
 	_ "embed"
+	"strconv"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -88,7 +89,7 @@ func NewAPI(mux humago.Mux, routes ...Registrar) huma.API {
 	apierr.Install(api, errcodes.ListCatalog(), apierr.WithChain(ListChainErrors()...), apierr.WithRateLimitHeaders())
 	addRetryAfter(api.OpenAPI())
 	addChallenges(api.OpenAPI())
-	copySuccessSchemas(api.OpenAPI())
+	copySuccessResponse(api.OpenAPI())
 	requireHeaderValues(api.OpenAPI())
 	api.UseMiddleware(refuseBlankQueryValues(api))
 	for _, r := range routes {
@@ -103,18 +104,27 @@ func ListChainErrors() []errs.Definition {
 	return append(apierr.DefaultChain(), errs.UsageLimitReached)
 }
 
-// copySuccessSchemas gives a second success status (putFeePackage answers 200 and 201) the schema of the first.
-func copySuccessSchemas(oapi *huma.OpenAPI) {
+// copySuccessResponse gives a second success status (putFeePackage answers 200 and 201) the schema and the headers of
+// the first.
+func copySuccessResponse(oapi *huma.OpenAPI) {
 	oapi.OnAddOperation = append(oapi.OnAddOperation, func(_ *huma.OpenAPI, op *huma.Operation) {
-		var schema *huma.Schema
-		for code, response := range op.Responses {
-			if media := response.Content[jsonContentType]; strings.HasPrefix(code, "2") && media != nil && media.Schema != nil {
-				schema = media.Schema
-			}
+		first := op.Responses[strconv.Itoa(op.DefaultStatus)]
+		if first == nil || first.Content[jsonContentType] == nil {
+			return
 		}
 		for code, response := range op.Responses {
-			if media := response.Content[jsonContentType]; strings.HasPrefix(code, "2") && media != nil && media.Schema == nil {
-				media.Schema = schema
+			media := response.Content[jsonContentType]
+			if !strings.HasPrefix(code, "2") || media == nil || media.Schema != nil {
+				continue
+			}
+			media.Schema = first.Content[jsonContentType].Schema
+			if response.Headers == nil {
+				response.Headers = map[string]*huma.Param{}
+			}
+			for name, header := range first.Headers {
+				if _, ok := response.Headers[name]; !ok {
+					response.Headers[name] = header
+				}
 			}
 		}
 	})

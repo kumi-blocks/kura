@@ -102,7 +102,7 @@ Each `409` that is not about the state of the resource has its own code:
 
 | Code | Meaning | Retry |
 |---|---|---|
-| `KUMI-0006` | The write lost to concurrent ones, after the server tried it 3 times. Nothing was written | Yes: the same request, after a short random wait |
+| `KUMI-0006` | The write lost to concurrent ones. Nothing was written | Yes: the same request, after a short random wait |
 | `KUMI-0009` | A request with the same `Idempotency-Key` is still running | Yes: the same request, after a short wait |
 | `KURA-0025` | A value that must be unique is already used: a ledger's name, an asset or route code, an account's alias, a holder's document or an `external_id` | No: use another value, or the resource that already has it |
 | `KURA-0026` | The read has not reached `min_version` | Yes: the same read, after the seconds in `Retry-After` |
