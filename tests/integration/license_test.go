@@ -32,7 +32,7 @@ func setTenantsEnv(t *testing.T) *license.Verifier {
 		t.Fatal(err)
 	}
 	issuer := licensetest.NewIssuer(t)
-	l := licensetest.BuildLicense([]string{"kura"}, time.Now().Add(-48*time.Hour), time.Now().Add(24*time.Hour))
+	l := licensetest.BuildLicense([]string{"kura"}, time.Now().Add(-48*time.Hour), time.Now().AddDate(1, 0, 0))
 	l.RegistrySHA256 = license.HashRegistry(tenants)
 	if err := os.WriteFile(licenseFile, issuer.Issue(t, l), 0o600); err != nil {
 		t.Fatal(err)

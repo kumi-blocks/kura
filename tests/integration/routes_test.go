@@ -77,9 +77,9 @@ func (a *routeAPI) postTransaction(key string, body apitypes.CreateTransactionRe
 
 func (a *routeAPI) queryTenant(dst any, sql string, args ...any) {
 	a.t.Helper()
-	tx := beginScoped(a.t, connect(a.t, shared.appURL), productSchema, a.tenant.ID.String())
-	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tx.QueryRow(context.Background(), sql, args...).Scan(dst); err != nil {
+	conn := connect(a.t, shared.appURL)
+	defer func() { _ = conn.Close(context.Background()) }()
+	if err := beginScoped(a.t, conn, productSchema, a.tenant.ID.String()).QueryRow(context.Background(), sql, args...).Scan(dst); err != nil {
 		a.t.Fatal(err)
 	}
 }

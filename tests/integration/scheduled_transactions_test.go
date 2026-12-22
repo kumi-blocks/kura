@@ -143,9 +143,9 @@ func (s *scheduledAPI) runDue(poster *command.PostDueScheduledTransactions) comm
 
 func (s *scheduledAPI) readPosted(account apitypes.ID) (posted, version int64) {
 	s.t.Helper()
-	tx := beginScoped(s.t, connect(s.t, shared.appURL), productSchema, s.tenant.ID.String())
-	defer func() { _ = tx.Rollback(context.Background()) }()
-	err := tx.QueryRow(context.Background(), `SELECT posted, version FROM balances WHERE account_id = $1 AND asset_code = 'BRL' AND balance_key = 'default'`, account).
+	conn := connect(s.t, shared.appURL)
+	defer func() { _ = conn.Close(context.Background()) }()
+	err := beginScoped(s.t, conn, productSchema, s.tenant.ID.String()).QueryRow(context.Background(), `SELECT posted, version FROM balances WHERE account_id = $1 AND asset_code = 'BRL' AND balance_key = 'default'`, account).
 		Scan(&posted, &version)
 	if err != nil {
 		s.t.Fatal(err)

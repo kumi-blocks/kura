@@ -198,8 +198,9 @@ func (a *catalogAPI) execTenant(sql string, args ...any) {
 func (a *catalogAPI) listOutbox(aggregateID string) []catalogOutboxRow {
 	a.t.Helper()
 	ctx := context.Background()
-	tx := beginScoped(a.t, connect(a.t, shared.appURL), productSchema, a.tenant.ID.String())
-	rows, err := tx.Query(ctx, "SELECT event_type, topic, aggregate_version, payload FROM outbox WHERE aggregate_id = $1 ORDER BY aggregate_version, created_at", aggregateID)
+	conn := connect(a.t, shared.appURL)
+	defer func() { _ = conn.Close(ctx) }()
+	rows, err := beginScoped(a.t, conn, productSchema, a.tenant.ID.String()).Query(ctx, "SELECT event_type, topic, aggregate_version, payload FROM outbox WHERE aggregate_id = $1 ORDER BY aggregate_version, created_at", aggregateID)
 	if err != nil {
 		a.t.Fatal(err)
 	}
