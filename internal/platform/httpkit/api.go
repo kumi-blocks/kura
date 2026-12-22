@@ -7,6 +7,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-openapi/go/apierr"
 
 	"github.com/kumi-blocks/kura/internal/errcodes"
@@ -84,7 +85,7 @@ func NewConfig() huma.Config {
 func NewAPI(mux humago.Mux, routes ...Registrar) huma.API {
 	huma.DefaultArrayNullable = false
 	api := humago.New(mux, NewConfig())
-	apierr.Install(api, errcodes.ListCatalog(), apierr.WithRateLimitHeaders())
+	apierr.Install(api, errcodes.ListCatalog(), apierr.WithChain(ListChainErrors()...), apierr.WithRateLimitHeaders())
 	addRetryAfter(api.OpenAPI())
 	addChallenges(api.OpenAPI())
 	copySuccessSchemas(api.OpenAPI())
@@ -94,6 +95,12 @@ func NewAPI(mux humago.Mux, routes ...Registrar) huma.API {
 		r.Register(api)
 	}
 	return api
+}
+
+// ListChainErrors are the codes any route can answer before its handler: those of every service and the usage limit
+// the tenant gate refuses with.
+func ListChainErrors() []errs.Definition {
+	return append(apierr.DefaultChain(), errs.UsageLimitReached)
 }
 
 // copySuccessSchemas gives a second success status (putFeePackage answers 200 and 201) the schema of the first.

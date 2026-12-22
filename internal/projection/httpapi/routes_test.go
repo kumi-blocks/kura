@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kumi-blocks/kura/internal/errcodes"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-core/go/page"
@@ -111,7 +112,7 @@ func serve(router http.Handler, path string) *httptest.ResponseRecorder {
 func TestBehindProjectionAnswersConflictWithRetryAfter(t *testing.T) {
 	router := newTestRouter(&stubReadModel{balance: domain.Balance{Version: 2}})
 	rec := serve(router, "/kura/v1/accounts/"+ids.NewV7().String()+"/balances/BRL?min_version=3")
-	if rec.Code != http.StatusConflict || rec.Header().Get("Retry-After") != "1" || !strings.Contains(rec.Body.String(), string(errs.Conflict.Code)) {
+	if rec.Code != http.StatusConflict || rec.Header().Get("Retry-After") != "1" || !strings.Contains(rec.Body.String(), string(errcodes.MinVersionNotReached.Code)) {
 		t.Fatalf("status %d, Retry-After %q, body %s", rec.Code, rec.Header().Get("Retry-After"), rec.Body)
 	}
 }

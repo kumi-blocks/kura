@@ -24,11 +24,15 @@ func (s *Store) CreateHolder(ctx context.Context, holder domain.Holder) (domain.
 		var err error
 		created, err = scanHolder(row)
 		if isPgError(err, codeUniqueViolation) {
-			return errs.New(errs.Conflict, "a holder with this document already exists")
+			return errs.New(domain.ErrAlreadyExists, "a holder with this document already exists")
 		}
 		return err
 	})
 	return created, err
+}
+
+func (s *Store) ReadHolder(ctx context.Context, id ids.UUID) (domain.Holder, error) {
+	return s.selectHolder(ctx, "read_holder", "SELECT "+holderColumns+" FROM holders WHERE id = $1", id)
 }
 
 func (s *Store) LockHolder(ctx context.Context, id ids.UUID) (domain.Holder, error) {

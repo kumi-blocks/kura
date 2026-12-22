@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/kumi-blocks/kura/internal/idempotency"
 	"github.com/kumi-blocks/kura/internal/ledger/domain"
 	"github.com/kumi-blocks/libs/kumi-core/go/clock"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -39,7 +40,7 @@ func (uc *CreateHold) Execute(ctx context.Context, in CreateHoldInput) (out Hold
 	ctx, span := otel.Tracer(instrumentationName).Start(ctx, "command.create_hold")
 	defer func() { recordOutcome(span, err) }()
 
-	key, err := buildIdempotencyKey(CreateHoldOperation, createHoldHashVersion, in.IdempotencyKey, in.Request)
+	key, err := idempotency.BuildKey(CreateHoldOperation, createHoldHashVersion, in.IdempotencyKey, in.Request)
 	if err != nil {
 		return HoldOutput{}, err
 	}

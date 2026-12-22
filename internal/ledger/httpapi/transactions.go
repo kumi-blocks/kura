@@ -6,12 +6,9 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
-
-	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/kura/internal/ledger/command"
@@ -25,10 +22,9 @@ import (
 )
 
 const (
-	headerIdempotentReplayed = "Idempotent-Replayed"
-	minLegs                  = 2
-	maxLegs                  = 100
-	fromRouteTemplate        = "comes from the route template; do not send it with route_code"
+	minLegs           = 2
+	maxLegs           = 100
+	fromRouteTemplate = "comes from the route template; do not send it with route_code"
 )
 
 var routeParamPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
@@ -54,24 +50,9 @@ func (t *TransactionRoutes) createTransaction(ctx context.Context, in *createTra
 	}
 	out, err := t.create.Execute(ctx, command.CreateTransactionInput{IdempotencyKey: in.IdempotencyKey, Posting: posting})
 	if err != nil {
-		return nil, markReplayedError(err, out.Replayed)
+		return nil, httpkit.MarkReplayedError(err, out.Replayed)
 	}
-	return &transactionReplayedOutput{IdempotentReplayed: markReplayed(out.Replayed), Body: contract.ToTransaction(out.Transaction)}, nil
-}
-
-// markReplayed sets Idempotent-Replayed only on a replay: a first answer carries no such header.
-func markReplayed(replayed bool) *bool {
-	if !replayed {
-		return nil
-	}
-	return &replayed
-}
-
-func markReplayedError(err error, replayed bool) error {
-	if !replayed {
-		return err
-	}
-	return huma.ErrorWithHeaders(err, http.Header{headerIdempotentReplayed: {"true"}})
+	return &transactionReplayedOutput{IdempotentReplayed: httpkit.MarkReplayed(out.Replayed), Body: contract.ToTransaction(out.Transaction)}, nil
 }
 
 func buildPosting(body apitypes.CreateTransactionRequest) (domain.Posting, error) {

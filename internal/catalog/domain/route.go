@@ -14,6 +14,7 @@ import (
 const (
 	AggregateRoute       = "route"
 	FullShareBasisPoints = 10000
+	FirstRouteVersion    = 1
 	minRouteLegs         = 2
 	maxRouteLegs         = 100
 )
@@ -90,7 +91,7 @@ func NewRoute(id, ledgerID ids.UUID, code string, draft RouteDraft) Route {
 		ID:          id,
 		LedgerID:    ledgerID,
 		Code:        code,
-		Version:     1,
+		Version:     FirstRouteVersion,
 		Status:      RouteStatusActive,
 		Description: draft.Description,
 		Legs:        draft.Legs,

@@ -7,8 +7,8 @@ import (
 )
 
 type HolderUseCases struct {
-	CreateHolder *command.CreateHolder
-	UpdateHolder *command.UpdateHolder
+	CreateHolder *command.IdempotentHolderWrite[command.CreateHolderInput]
+	UpdateHolder *command.IdempotentHolderWrite[command.UpdateHolderInput]
 }
 
 type HolderRoutes struct {

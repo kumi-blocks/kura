@@ -184,6 +184,24 @@ No ambiente de dev, o provisionamento do `kumi-gitops` (`environments/dev/kumi-p
 
 **Os tópicos são criados fora do Kura**, com partições, réplicas e retenção por ambiente.
 
+## Idempotência
+
+Toda escrita recebe `Idempotency-Key`: obrigatória nas que movem dinheiro (`KUMI-0007` sem ela), opcional nas outras (ledger, asset, conta, limite, rota, tarifas, titular, cancelamento de agendamento). Só a simulação de tarifas não recebe, porque não grava nada. A regra é a mesma em todas, em `internal/idempotency`: a resposta é guardada em `idempotency_keys` na mesma transação da escrita.
+
+- Mesma chave e mesmo corpo: a primeira resposta, com `Idempotent-Replayed: true`, também quando ela foi uma recusa (4xx). Outro corpo: 422 `KUMI-0008`. Ainda em andamento: 409 `KUMI-0009`.
+- `KUMI-0006`, `KUMI-0009` e 5xx não são guardados: a mesma chave pode ser mandada de novo.
+- De titular, só o id fica guardado; a repetição devolve o titular como está agora. Nome e documento ficam só na tabela `holders`.
+- A chave vale 7 dias. O worker `KURA_WORKERS=holds` apaga as vencidas de cada tenant a cada 10 minutos.
+
+Os 409 que não são do estado do recurso têm cada um o seu código:
+
+| Código | Quando | Repetir? |
+|---|---|---|
+| `KUMI-0006` | a escrita perdeu para outras ao mesmo tempo, depois de 3 tentativas no servidor | sim, o mesmo pedido |
+| `KUMI-0009` | um pedido com a mesma chave está em andamento | sim, o mesmo pedido |
+| `KURA-0025` | valor único já usado (nome do ledger, código do asset ou da rota, `alias`, documento, `external_id`) | não |
+| `KURA-0026` | a leitura ainda não chegou ao `min_version` | sim, depois do `Retry-After` |
+
 ## Holds
 
 `POST /kura/v1/holds` move o valor de `available` para `on_hold` sem mexer em `posted`. `POST /kura/v1/holds/{hold_id}/commit` lança as pernas (o mesmo núcleo do `POST /kura/v1/transactions`, com `type = hold_commit`) e libera o hold inteiro: o que não foi capturado volta para `available`, e o hold fica `committed`, mesmo num commit parcial. `POST /kura/v1/holds/{hold_id}/cancel` devolve o valor sem lançamento. Os três exigem `Idempotency-Key`. `GET /kura/v1/holds` e `GET /kura/v1/holds/{hold_id}` são da superfície query.
@@ -215,7 +233,7 @@ Métricas (OTLP), por `tenant_id`: `kura_holds_expired_total`, `kura_hold_expiry
 
 ## Lançamentos agendados
 
-`POST /kura/v1/scheduled-transactions` (exige `Idempotency-Key`) guarda um lançamento para `execute_at`: o mesmo corpo do `POST /kura/v1/transactions` (pernas, ou `route_code` + `amount` + `accounts`) mais `execute_at`, que precisa estar no futuro e no máximo 366 dias à frente (`KUMI-0001` no campo `execute_at`). Na criação o Kura valida o lançamento como se fosse lançar agora (contas, ledger, rota, tarifas, balanceamento) e recusa com o mesmo erro, sem mexer em saldo; saldo suficiente só é visto na execução. O agendamento guarda o pedido como veio: rota sem `route_version` usa a versão ativa na hora de lançar. `external_id` é único por tenant entre os agendamentos (`KUMI-0006`) e passa para a transação lançada.
+`POST /kura/v1/scheduled-transactions` (exige `Idempotency-Key`) guarda um lançamento para `execute_at`: o mesmo corpo do `POST /kura/v1/transactions` (pernas, ou `route_code` + `amount` + `accounts`) mais `execute_at`, que precisa estar no futuro e no máximo 366 dias à frente (`KUMI-0001` no campo `execute_at`). Na criação o Kura valida o lançamento como se fosse lançar agora (contas, ledger, rota, tarifas, balanceamento) e recusa com o mesmo erro, sem mexer em saldo; saldo suficiente só é visto na execução. O agendamento guarda o pedido como veio: rota sem `route_version` usa a versão ativa na hora de lançar. `external_id` é único por tenant entre os agendamentos (`KURA-0025`) e passa para a transação lançada.
 
 - Estados: `scheduled` → `posted` | `failed` | `canceled`. A `version` começa em 1 e sobe a cada mudança.
 - `POST /kura/v1/scheduled-transactions/{scheduled_transaction_id}/cancel` só cancela `scheduled`; nos outros estados responde 409 `KURA-0024`. `Idempotency-Key` é opcional: com a mesma chave, a repetição devolve a primeira resposta (`Idempotent-Replayed: true`); sem chave, o segundo cancel recebe o 409.
@@ -359,7 +377,7 @@ Módulo `internal/projection`. O projetor consome com o consumer do `kumi-events
 - Cada evento traz o estado do que mudou (`balance_after` da perna, `balance_version` do hold), então aplicar não depende da ordem de chegada. Tópicos diferentes não têm ordem entre si.
 - A `version` de um saldo só avança por versões contíguas. Uma versão que chega antes da anterior fica em `balance_changes` e aparece quando a lacuna fecha. O extrato só mostra até essa versão.
 - No commit de hold, a mesma versão recebe dois eventos: `posted` vem de `kura.transaction.created.v1` e a liberação do `on_hold`, de `kura.hold.committed.v1`. Entre a chegada de um e do outro, a versão já aparece e um dos dois campos ainda está atrasado. Criar e cancelar hold sobem a versão só com o evento de hold (a transação interna não é publicada). Num commit com mais de uma perna no saldo reservado, a liberação entra na versão da última perna (`hold.balance_version`), não na da primeira; como todas têm o mesmo horário, o saldo atual e o saldo em data não mudam.
-- `min_version` compara com a `version` do saldo (saldos, extrato) ou do recurso (transação, hold, ledger, asset, conta, rota, pacote de tarifas, titular). Abaixo dela, ou recurso ainda não projetado, a resposta é 409 `KUMI-0006` com `Retry-After: 1`. Sem `min_version`, um recurso ainda não projetado responde 404.
+- `min_version` compara com a `version` do saldo (saldos, extrato) ou do recurso (transação, hold, ledger, asset, conta, rota, pacote de tarifas, titular). Abaixo dela, ou recurso ainda não projetado, a resposta é 409 `KURA-0026` com `Retry-After: 1`. Sem `min_version`, um recurso ainda não projetado responde 404.
 - Ler o que acabou de escrever: use o corpo da resposta da escrita ou mande a `version` dela como `min_version` (descrito no contrato, seção *Reading after a write*).
 - As listas por id (`ledgers`, `assets`, `accounts`, `holders`, `transactions`, `holds`, `scheduled_transactions`) vêm da mais nova para a mais antiga (ids UUIDv7); `routes` vem por código.
 - `?at=` (RFC 3339) em `GET /balances` e `GET /balances/{asset}` responde o saldo naquele instante. O `overdraft_limit` é sempre o atual. O parâmetro entra no contrato por outra sessão; até lá, o extrato com `to` também mostra o saldo histórico (`balance_after` da entrada mais nova).

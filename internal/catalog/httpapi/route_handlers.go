@@ -19,11 +19,11 @@ func (c *CatalogRoutes) createRoute(ctx context.Context, in *createRouteInput) (
 	if err := problems.ToError(); err != nil {
 		return nil, err
 	}
-	route, err := c.useCases.CreateRoute.Execute(ctx, command.CreateRouteInput{LedgerID: in.LedgerID, Code: in.Body.Code, Draft: draft})
+	route, replayed, err := c.useCases.CreateRoute.Execute(ctx, in.IdempotencyKey, command.CreateRouteInput{LedgerID: in.LedgerID, Code: in.Body.Code, Draft: draft})
 	if err != nil {
-		return nil, err
+		return nil, httpkit.MarkReplayedError(err, replayed)
 	}
-	return &routeOutput{Body: contract.ToRoute(route)}, nil
+	return &routeOutput{IdempotentReplayed: httpkit.MarkReplayed(replayed), Body: contract.ToRoute(route)}, nil
 }
 
 func (c *CatalogRoutes) updateRoute(ctx context.Context, in *updateRouteInput) (*routeOutput, error) {
@@ -32,19 +32,19 @@ func (c *CatalogRoutes) updateRoute(ctx context.Context, in *updateRouteInput) (
 	if err := problems.ToError(); err != nil {
 		return nil, err
 	}
-	route, err := c.useCases.UpdateRoute.Execute(ctx, command.UpdateRouteInput{LedgerID: in.LedgerID, Code: in.RouteCode, Draft: draft})
+	route, replayed, err := c.useCases.UpdateRoute.Execute(ctx, in.IdempotencyKey, command.UpdateRouteInput{LedgerID: in.LedgerID, Code: in.RouteCode, Draft: draft})
 	if err != nil {
-		return nil, err
+		return nil, httpkit.MarkReplayedError(err, replayed)
 	}
-	return &routeOutput{Body: contract.ToRoute(route)}, nil
+	return &routeOutput{IdempotentReplayed: httpkit.MarkReplayed(replayed), Body: contract.ToRoute(route)}, nil
 }
 
 func (c *CatalogRoutes) deactivateRoute(ctx context.Context, in *deactivateRouteInput) (*routeOutput, error) {
-	route, err := c.useCases.DeactivateRoute.Execute(ctx, command.DeactivateRouteInput{LedgerID: in.LedgerID, Code: in.RouteCode})
+	route, replayed, err := c.useCases.DeactivateRoute.Execute(ctx, in.IdempotencyKey, command.DeactivateRouteInput{LedgerID: in.LedgerID, Code: in.RouteCode})
 	if err != nil {
-		return nil, err
+		return nil, httpkit.MarkReplayedError(err, replayed)
 	}
-	return &routeOutput{Body: contract.ToRoute(route)}, nil
+	return &routeOutput{IdempotentReplayed: httpkit.MarkReplayed(replayed), Body: contract.ToRoute(route)}, nil
 }
 
 func readRouteDraft(problems *httpkit.FieldErrors, description *string, legs []apitypes.RouteLeg, metadata *apitypes.Metadata) domain.RouteDraft {

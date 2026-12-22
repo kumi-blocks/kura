@@ -9,6 +9,7 @@ import (
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-core/go/page"
 
+	"github.com/kumi-blocks/kura/internal/errcodes"
 	"github.com/kumi-blocks/kura/internal/projection/domain"
 )
 
@@ -71,14 +72,14 @@ func TestGetTransactionComparesMinVersion(t *testing.T) {
 	if _, err := NewGetTransaction(found).Execute(ctx, GetTransactionInput{MinVersion: new(int64(1))}); err != nil {
 		t.Errorf("version reached: %v", err)
 	}
-	if _, err := NewGetTransaction(found).Execute(ctx, GetTransactionInput{MinVersion: new(int64(2))}); !errs.HasCode(err, errs.Conflict) {
+	if _, err := NewGetTransaction(found).Execute(ctx, GetTransactionInput{MinVersion: new(int64(2))}); !errs.HasCode(err, errcodes.MinVersionNotReached) {
 		t.Errorf("want conflict when behind, got %v", err)
 	}
 	missing := fakeReadModel{}
 	if _, err := NewGetTransaction(missing).Execute(ctx, GetTransactionInput{}); !errs.HasCode(err, errs.NotFound) {
 		t.Errorf("want not found without min_version, got %v", err)
 	}
-	if _, err := NewGetTransaction(missing).Execute(ctx, GetTransactionInput{MinVersion: new(int64(1))}); !errs.HasCode(err, errs.Conflict) {
+	if _, err := NewGetTransaction(missing).Execute(ctx, GetTransactionInput{MinVersion: new(int64(1))}); !errs.HasCode(err, errcodes.MinVersionNotReached) {
 		t.Errorf("want conflict for a transaction not projected yet, got %v", err)
 	}
 }
@@ -91,7 +92,7 @@ func TestGetBalanceAtChecksMinVersionOnTheCurrentBalance(t *testing.T) {
 	if err != nil || got.Posted != 10 {
 		t.Errorf("want the past balance once the projection reached 5, got %+v %v", got, err)
 	}
-	if _, err := NewGetBalance(readModel).Execute(ctx, GetBalanceInput{At: &at, MinVersion: new(int64(6))}); !errs.HasCode(err, errs.Conflict) {
+	if _, err := NewGetBalance(readModel).Execute(ctx, GetBalanceInput{At: &at, MinVersion: new(int64(6))}); !errs.HasCode(err, errcodes.MinVersionNotReached) {
 		t.Errorf("want conflict, got %v", err)
 	}
 }
@@ -113,7 +114,7 @@ func TestGetStatementPagesByVersion(t *testing.T) {
 	if err != nil || cursor.Key != "3" {
 		t.Errorf("cursor = %+v %v", cursor, err)
 	}
-	if _, err := NewGetStatement(readModel).Execute(ctx, GetStatementInput{MinVersion: new(int64(4)), Request: page.Request{Limit: 1}}); !errs.HasCode(err, errs.Conflict) {
+	if _, err := NewGetStatement(readModel).Execute(ctx, GetStatementInput{MinVersion: new(int64(4)), Request: page.Request{Limit: 1}}); !errs.HasCode(err, errcodes.MinVersionNotReached) {
 		t.Errorf("want conflict, got %v", err)
 	}
 	if _, err := NewGetStatement(fakeReadModel{}).Execute(ctx, GetStatementInput{Request: page.Request{Limit: 1}}); !errs.HasCode(err, errs.NotFound) {
@@ -138,13 +139,13 @@ func TestGetHoldComparesMinVersion(t *testing.T) {
 	if _, err := NewGetHold(found).Execute(ctx, GetHoldInput{MinVersion: new(int64(2))}); err != nil {
 		t.Errorf("version reached: %v", err)
 	}
-	if _, err := NewGetHold(found).Execute(ctx, GetHoldInput{MinVersion: new(int64(3))}); !errs.HasCode(err, errs.Conflict) {
+	if _, err := NewGetHold(found).Execute(ctx, GetHoldInput{MinVersion: new(int64(3))}); !errs.HasCode(err, errcodes.MinVersionNotReached) {
 		t.Errorf("want conflict when behind, got %v", err)
 	}
 	if _, err := NewGetHold(fakeReadModel{}).Execute(ctx, GetHoldInput{}); !errs.HasCode(err, errs.NotFound) {
 		t.Errorf("want not found without min_version, got %v", err)
 	}
-	if _, err := NewGetHold(fakeReadModel{}).Execute(ctx, GetHoldInput{MinVersion: new(int64(1))}); !errs.HasCode(err, errs.Conflict) {
+	if _, err := NewGetHold(fakeReadModel{}).Execute(ctx, GetHoldInput{MinVersion: new(int64(1))}); !errs.HasCode(err, errcodes.MinVersionNotReached) {
 		t.Errorf("want conflict for a hold not projected yet, got %v", err)
 	}
 }
@@ -190,10 +191,10 @@ func TestGetScheduledTransactionComparesMinVersion(t *testing.T) {
 	if _, err := NewGetScheduledTransaction(found).Execute(ctx, GetScheduledTransactionInput{MinVersion: new(int64(2))}); err != nil {
 		t.Errorf("version reached: %v", err)
 	}
-	if _, err := NewGetScheduledTransaction(found).Execute(ctx, GetScheduledTransactionInput{MinVersion: new(int64(3))}); !errs.HasCode(err, errs.Conflict) {
+	if _, err := NewGetScheduledTransaction(found).Execute(ctx, GetScheduledTransactionInput{MinVersion: new(int64(3))}); !errs.HasCode(err, errcodes.MinVersionNotReached) {
 		t.Errorf("want conflict when behind, got %v", err)
 	}
-	if _, err := NewGetScheduledTransaction(fakeScheduledReadModel{}).Execute(ctx, GetScheduledTransactionInput{MinVersion: new(int64(1))}); !errs.HasCode(err, errs.Conflict) {
+	if _, err := NewGetScheduledTransaction(fakeScheduledReadModel{}).Execute(ctx, GetScheduledTransactionInput{MinVersion: new(int64(1))}); !errs.HasCode(err, errcodes.MinVersionNotReached) {
 		t.Errorf("want conflict when not projected with min_version, got %v", err)
 	}
 }

@@ -27,6 +27,8 @@ var (
 	RouteDoesNotConsumeHold         = errs.Define("KURA-0022", "route_does_not_consume_hold", 422, 3, "Route does not consume the hold")
 	FeePackageMismatch              = errs.Define("KURA-0023", "fee_package_mismatch", 422, 3, "Fee package does not match the route")
 	ScheduledTransactionNotPending  = errs.Define("KURA-0024", "scheduled_transaction_not_pending", 409, 9, "Scheduled transaction not pending")
+	AlreadyExists                   = errs.Define("KURA-0025", "already_exists", 409, 6, "Already exists")
+	MinVersionNotReached            = errs.Define("KURA-0026", "min_version_not_reached", 409, 10, "min_version not reached")
 )
 
 // ListKura is every KURA code; the contract test fails when no route declares one of them.
@@ -56,6 +58,8 @@ func ListKura() []errs.Definition {
 		RouteDoesNotConsumeHold,
 		FeePackageMismatch,
 		ScheduledTransactionNotPending,
+		AlreadyExists,
+		MinVersionNotReached,
 	}
 }
 

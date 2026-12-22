@@ -58,8 +58,10 @@ func (s *Store) InsertRoute(ctx context.Context, route domain.Route) (domain.Rou
 		var scanErr error
 		created, scanErr = scanRoute(row)
 		switch {
+		case isPgError(scanErr, codeUniqueViolation) && route.Version == domain.FirstRouteVersion:
+			return errs.Newf(domain.ErrAlreadyExists, "route %s already exists", route.Code)
 		case isPgError(scanErr, codeUniqueViolation):
-			return errs.Newf(errs.Conflict, "route %s version %d already exists", route.Code, route.Version)
+			return errs.Newf(errs.Conflict, "route %s changed concurrently", route.Code)
 		case isPgError(scanErr, codeForeignKeyViolation):
 			return errs.Newf(domain.ErrUnknownLedger, "ledger %s does not exist.", route.LedgerID)
 		}

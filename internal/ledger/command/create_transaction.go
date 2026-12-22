@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/kumi-blocks/kura/internal/idempotency"
 	"github.com/kumi-blocks/kura/internal/ledger/domain"
 	"github.com/kumi-blocks/libs/kumi-core/go/clock"
 	"go.opentelemetry.io/otel"
@@ -38,7 +39,7 @@ func (uc *CreateTransaction) Execute(ctx context.Context, in CreateTransactionIn
 	ctx, span := otel.Tracer(instrumentationName).Start(ctx, "command.create_transaction")
 	defer func() { recordOutcome(span, err) }()
 
-	key, err := buildIdempotencyKey(CreateTransactionOperation, requestHashVersion, in.IdempotencyKey, in.Posting)
+	key, err := idempotency.BuildKey(CreateTransactionOperation, requestHashVersion, in.IdempotencyKey, in.Posting)
 	if err != nil {
 		return CreateTransactionOutput{}, err
 	}

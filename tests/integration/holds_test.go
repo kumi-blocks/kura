@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kumi-blocks/kura/internal/apitypes"
+	"github.com/kumi-blocks/kura/internal/errcodes"
 	"github.com/kumi-blocks/libs/kumi-core/go/clock"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -174,7 +175,7 @@ func TestCreateHoldReservesAndReplays(t *testing.T) {
 		t.Fatalf("replay: %d %q %s", replay.Code, replay.Header().Get("Idempotent-Replayed"), replay.Body.String())
 	}
 	h.expectProblem(h.createHold(key, "301", ""), errs.IdempotencyKeyReused)
-	h.expectProblem(h.createHold(ids.NewV7().String(), "1", `,"external_id":"auth-`+key+`"`), errs.Conflict)
+	h.expectProblem(h.createHold(ids.NewV7().String(), "1", `,"external_id":"auth-`+key+`"`), errcodes.AlreadyExists)
 	h.expectProblem(h.createHold(ids.NewV7().String(), "701", ""), domain.ErrInsufficientFunds)
 	h.expectProblem(h.createHold("", "1", ""), errs.IdempotencyKeyRequired)
 	h.expectProblem(h.createHold(ids.NewV7().String(), "1", `,"expires_at":"2020-01-01T00:00:00Z"`), errs.ValidationFailed)

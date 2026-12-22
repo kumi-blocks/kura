@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kumi-blocks/kura/internal/apitypes"
+	"github.com/kumi-blocks/kura/internal/errcodes"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
@@ -116,7 +117,7 @@ func TestRoutesAreVersionedDeactivatedAndPublished(t *testing.T) {
 	if created.Version != 1 || created.Status != apitypes.RouteStatusActive || len(created.Legs) != 2 || *created.Legs[0].BalanceKey != "default" {
 		t.Fatalf("created = %+v", created)
 	}
-	api.expectProblem(api.send(http.MethodPost, api.routesPath(""), apitypes.CreateRouteRequest{Code: "pix.out", Legs: legs}), http.StatusConflict, errs.Conflict)
+	api.expectProblem(api.send(http.MethodPost, api.routesPath(""), apitypes.CreateRouteRequest{Code: "pix.out", Legs: legs}), http.StatusConflict, errcodes.AlreadyExists)
 
 	description := "second"
 	var updated apitypes.Route
@@ -145,7 +146,7 @@ func (a *routeAPI) assertRouteVersions() {
 	if latest.Version != 2 || first.Version != 1 || first.Description != nil {
 		a.t.Fatalf("latest v%d, first v%d", latest.Version, first.Version)
 	}
-	a.expectProblem(a.send(http.MethodGet, a.routesPath("/pix.out?min_version=3"), nil), http.StatusConflict, errs.Conflict)
+	a.expectProblem(a.send(http.MethodGet, a.routesPath("/pix.out?min_version=3"), nil), http.StatusConflict, errcodes.MinVersionNotReached)
 	a.expectProblem(a.send(http.MethodGet, a.routesPath("/pix.out/versions/9"), nil), http.StatusNotFound, errs.NotFound)
 }
 

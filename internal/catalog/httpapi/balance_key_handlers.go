@@ -20,13 +20,13 @@ func (c *CatalogRoutes) setOverdraftLimit(ctx context.Context, in *setOverdraftL
 	if err := problems.ToError(); err != nil {
 		return nil, err
 	}
-	balance, err := c.useCases.SetOverdraftLimit.Execute(ctx, command.SetOverdraftLimitInput{
+	balance, replayed, err := c.useCases.SetOverdraftLimit.Execute(ctx, in.IdempotencyKey, command.SetOverdraftLimitInput{
 		AccountID: in.AccountID, Asset: in.Asset, BalanceKey: balanceKey, OverdraftLimit: limit,
 	})
 	if err != nil {
-		return nil, err
+		return nil, httpkit.MarkReplayedError(err, replayed)
 	}
-	return &balanceOutput{Body: contract.ToBalance(balance)}, nil
+	return &balanceOutput{IdempotentReplayed: httpkit.MarkReplayed(replayed), Body: contract.ToBalance(balance)}, nil
 }
 
 // readOverdraftLimit takes the limit the schema already checked as a non-negative integer string; it only has to fit

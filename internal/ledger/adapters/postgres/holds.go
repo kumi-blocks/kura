@@ -140,7 +140,7 @@ func (p *postingTx) InsertHold(ctx context.Context, h domain.Hold) (err error) {
 		string(h.Status), h.ExternalID, h.Description, metadata, h.Version, h.BalanceVersion, h.ExpiresAt, h.CreatedAt)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && pgErr.ConstraintName == holdsExternalID {
-		return errs.Newf(errs.Conflict, "external_id %s is already in use.", h.ExternalID)
+		return errs.Newf(domain.ErrAlreadyExists, "external_id %s is already in use.", h.ExternalID)
 	}
 	if err != nil {
 		return fmt.Errorf("postgres: insert hold: %w", err)

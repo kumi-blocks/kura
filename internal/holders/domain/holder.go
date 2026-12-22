@@ -42,6 +42,7 @@ type HolderChanges struct {
 
 type HolderRepository interface {
 	CreateHolder(ctx context.Context, holder Holder) (Holder, error)
+	ReadHolder(ctx context.Context, id ids.UUID) (Holder, error)
 	LockHolder(ctx context.Context, id ids.UUID) (Holder, error)
 	UpdateHolder(ctx context.Context, holder Holder) (Holder, error)
 }

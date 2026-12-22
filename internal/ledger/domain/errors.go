@@ -16,4 +16,5 @@ var (
 	ErrReversalExceedsOriginal        = errcodes.ReversalExceedsOriginal
 	ErrRouteDoesNotConsumeHold        = errcodes.RouteDoesNotConsumeHold
 	ErrScheduledTransactionNotPending = errcodes.ScheduledTransactionNotPending
+	ErrAlreadyExists                  = errcodes.AlreadyExists
 )

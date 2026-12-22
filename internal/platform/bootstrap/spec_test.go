@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-openapi/go/apierr"
 	"github.com/kumi-blocks/libs/kumi-testkit/go/authtest"
 	"github.com/kumi-blocks/libs/kumi-testkit/go/tenanttest"
@@ -122,11 +123,16 @@ func TestRoutePolicyComesFromTheGeneratedSpec(t *testing.T) {
 	}
 }
 
+type specParameter struct {
+	Name string `yaml:"name"`
+}
+
 type specOperation struct {
 	OperationID string                `yaml:"operationId"`
 	Surface     string                `yaml:"x-kumi-surface"`
 	Audit       string                `yaml:"x-kumi-audit"`
 	Codes       []string              `yaml:"x-kumi-error-codes"`
+	Parameters  []specParameter       `yaml:"parameters"`
 	Security    []map[string][]string `yaml:"security"`
 	Responses   map[string]struct {
 		Headers map[string]any `yaml:"headers"`
@@ -336,7 +342,7 @@ func TestScopeBlockMarksMoney(t *testing.T) {
 }
 
 func TestEveryCatalogCodeIsDeclaredByARoute(t *testing.T) {
-	undocumented, err := apierr.FindUndocumented(exportTestSpec(t), append(errcodes.ListCatalog(), apierr.DefaultChain()...)...)
+	undocumented, err := apierr.FindUndocumented(exportTestSpec(t), append(errcodes.ListCatalog(), httpkit.ListChainErrors()...)...)
 	if err != nil || len(undocumented) > 0 {
 		t.Errorf("catalog codes no route declares: %v %v", undocumented, err)
 	}
@@ -429,5 +435,31 @@ func TestTheSensitiveReadsAreTheHolderBalanceAndStatementReads(t *testing.T) {
 	want := []string{"getBalance", "getHolder", "getStatement", "listBalances", "listHolderAccounts", "listHolders"}
 	if !slices.Equal(sensitive, want) {
 		t.Errorf("sensitive operations %v, want %v", sensitive, want)
+	}
+}
+
+func TestEveryOperationDeclaresTheCodesItCanAnswer(t *testing.T) {
+	for key, op := range readOperations(t) {
+		if !slices.Contains(op.Codes, string(errs.UsageLimitReached.Code)) {
+			t.Errorf("%s does not declare %s", key, errs.UsageLimitReached.Code)
+		}
+		if isWrite := !strings.HasPrefix(key, "get "); isWrite != slices.Contains(op.Codes, string(errs.Conflict.Code)) {
+			t.Errorf("%s: declares %s = %v", key, errs.Conflict.Code, !isWrite)
+		}
+		takesKey := slices.ContainsFunc(op.Parameters, func(p specParameter) bool { return p.Name == "Idempotency-Key" })
+		isSimulation := op.OperationID == "simulateFees"
+		if isWrite := !strings.HasPrefix(key, "get "); takesKey != (isWrite && !isSimulation) {
+			t.Errorf("%s: takes Idempotency-Key = %v", key, takesKey)
+		}
+		for _, code := range []errs.Code{errs.IdempotencyKeyReused.Code, errs.IdempotencyInProgress.Code} {
+			if slices.Contains(op.Codes, string(code)) != takesKey {
+				t.Errorf("%s: takes the key = %v, declares %s = %v", key, takesKey, code, !takesKey)
+			}
+		}
+		for status, response := range op.Responses {
+			if _, documented := response.Headers["Idempotent-Replayed"]; takesKey && strings.HasPrefix(status, "2") && !documented {
+				t.Errorf("%s: %s does not document Idempotent-Replayed", key, status)
+			}
+		}
 	}
 }

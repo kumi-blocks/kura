@@ -309,6 +309,7 @@ func addDatabaseWorkers(a *app.App, cfg Config, tenants tenantSource, dbs databa
 		if err := addHoldExpiry(a, cfg, tenants, dbs.jobs); err != nil {
 			return err
 		}
+		addIdempotencyPurge(a, cfg, tenants, dbs.jobs)
 	}
 	if workers.Scheduler {
 		if err := addScheduler(a, cfg, tenants, dbs.jobs); err != nil {

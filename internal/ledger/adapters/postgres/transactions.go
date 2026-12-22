@@ -78,7 +78,7 @@ func (p *postingTx) claimExternalID(ctx context.Context, t domain.Transaction) e
 		return fmt.Errorf("postgres: insert external id: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return errs.Newf(errs.Conflict, "external_id %s is already in use.", t.ExternalID)
+		return errs.Newf(domain.ErrAlreadyExists, "external_id %s is already in use.", t.ExternalID)
 	}
 	return nil
 }

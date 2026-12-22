@@ -31,6 +31,10 @@ func (f *fakeHolders) CreateHolder(_ context.Context, holder domain.Holder) (dom
 	return holder, nil
 }
 
+func (f *fakeHolders) ReadHolder(context.Context, ids.UUID) (domain.Holder, error) {
+	return f.holder, nil
+}
+
 func (f *fakeHolders) LockHolder(context.Context, ids.UUID) (domain.Holder, error) {
 	return f.holder, nil
 }

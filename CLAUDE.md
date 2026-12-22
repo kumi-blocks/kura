@@ -15,7 +15,7 @@
 - Money scopes (`kura:transactions:write`, `kura:transactions:reverse`, `kura:holds:write`) need a DPoP token and MFA for people (ADR 16).
 - A read that returns holder data is `x-kumi-audit: sensitive`.
 - Transactions are immutable. A reversal is a new transaction with `reversal_of`.
-- Money-moving writes (transactions, reversals, holds, scheduled transactions) require `Idempotency-Key`. Other writes accept it as optional.
+- Money-moving writes (transactions, reversals, holds, scheduled transactions) require `Idempotency-Key`. Other writes accept it as optional and honor it the same way: wire them through `internal/idempotency`, and never let the kept answer have holder data.
 - Commit subjects start with `kura: `.
 
 # Migrations

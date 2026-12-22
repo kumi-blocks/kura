@@ -67,7 +67,7 @@ func (s *Store) InsertFeePackage(ctx context.Context, pkg domain.FeePackage) (do
 		created, scanErr = scanFeePackage(row)
 		switch {
 		case isPgError(scanErr, codeUniqueViolation):
-			return errs.Newf(errs.Conflict, "fee package of route %s version %d already exists", pkg.RouteCode, pkg.Version)
+			return errs.Newf(errs.Conflict, "the fee package of route %s changed concurrently", pkg.RouteCode)
 		case isPgError(scanErr, codeForeignKeyViolation):
 			return errs.Newf(catalogapi.ErrUnknownLedger, "ledger %s does not exist.", pkg.LedgerID)
 		}

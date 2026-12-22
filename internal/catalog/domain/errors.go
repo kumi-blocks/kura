@@ -16,4 +16,5 @@ var (
 	ErrRouteMismatch                   = errcodes.RouteMismatch
 	ErrRouteInactive                   = errcodes.RouteInactive
 	ErrUnbalancedRoute                 = errcodes.UnbalancedRoute
+	ErrAlreadyExists                   = errcodes.AlreadyExists
 )

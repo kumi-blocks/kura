@@ -4,18 +4,20 @@ import (
 	"log/slog"
 
 	"github.com/kumi-blocks/kura/internal/catalog/command"
+	"github.com/kumi-blocks/kura/internal/catalog/domain"
+	"github.com/kumi-blocks/kura/internal/idempotency"
 	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
 type CatalogUseCases struct {
-	CreateLedger      *command.CreateLedger
-	CreateAsset       *command.CreateAsset
-	CreateAccount     *command.CreateAccount
-	UpdateAccount     *command.UpdateAccount
-	SetOverdraftLimit *command.SetOverdraftLimit
-	CreateRoute       *command.CreateRoute
-	UpdateRoute       *command.UpdateRoute
-	DeactivateRoute   *command.DeactivateRoute
+	CreateLedger      *idempotency.Command[command.CreateLedgerInput, domain.Ledger]
+	CreateAsset       *idempotency.Command[command.CreateAssetInput, domain.Asset]
+	CreateAccount     *idempotency.Command[command.CreateAccountInput, domain.Account]
+	UpdateAccount     *idempotency.Command[command.UpdateAccountInput, domain.Account]
+	SetOverdraftLimit *idempotency.Command[command.SetOverdraftLimitInput, domain.BalanceSnapshot]
+	CreateRoute       *idempotency.Command[command.CreateRouteInput, domain.Route]
+	UpdateRoute       *idempotency.Command[command.UpdateRouteInput, domain.Route]
+	DeactivateRoute   *idempotency.Command[command.DeactivateRouteInput, domain.Route]
 }
 
 // CatalogRoutes are the catalog writes. Creating a ledger is the administrative creation an expired license refuses

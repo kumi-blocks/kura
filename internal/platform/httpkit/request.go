@@ -9,9 +9,14 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/page"
+
+	"github.com/kumi-blocks/kura/internal/errcodes"
 )
 
-const retryAfterSeconds = 1
+const (
+	retryAfterSeconds        = 1
+	headerIdempotentReplayed = "Idempotent-Replayed"
+)
 
 // FieldErrors collects the rules the schema cannot express. A field is named where it is, as huma names the
 // fields it validates: body.legs[0].amount, query.limit, path.account_id.
@@ -40,10 +45,25 @@ func (q PageQuery) ParsePage(filters page.Filters) (page.Request, error) {
 
 // ToRetryable tells the client when to read again after a projection that has not reached min_version.
 func ToRetryable(err error) error {
-	if errs.HasCode(err, errs.Conflict) {
+	if errs.HasCode(err, errcodes.MinVersionNotReached) {
 		return huma.ErrorWithHeaders(err, http.Header{"Retry-After": {strconv.Itoa(retryAfterSeconds)}})
 	}
 	return err
+}
+
+// MarkReplayed sets Idempotent-Replayed only on a replay: a first answer carries no such header.
+func MarkReplayed(replayed bool) *bool {
+	if !replayed {
+		return nil
+	}
+	return &replayed
+}
+
+func MarkReplayedError(err error, replayed bool) error {
+	if !replayed {
+		return err
+	}
+	return huma.ErrorWithHeaders(err, http.Header{headerIdempotentReplayed: {"true"}})
 }
 
 // refuseBlankQueryValues keeps the rule of the contract: a query parameter is absent or has a value, and a blank

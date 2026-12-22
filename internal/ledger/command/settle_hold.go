@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/kumi-blocks/kura/internal/idempotency"
 	"github.com/kumi-blocks/kura/internal/ledger/domain"
 	"github.com/kumi-blocks/libs/kumi-core/go/clock"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -51,7 +52,7 @@ func (uc *CommitHold) Execute(ctx context.Context, in CommitHoldInput) (out Comm
 	ctx, span := otel.Tracer(instrumentationName).Start(ctx, "command.commit_hold")
 	defer func() { recordOutcome(span, err) }()
 
-	key, err := buildIdempotencyKey(CommitHoldOperation, commitHoldHashVersion, in.IdempotencyKey, commitRequest{HoldID: in.HoldID, Posting: in.Posting})
+	key, err := idempotency.BuildKey(CommitHoldOperation, commitHoldHashVersion, in.IdempotencyKey, commitRequest{HoldID: in.HoldID, Posting: in.Posting})
 	if err != nil {
 		return CommitHoldOutput{}, err
 	}
@@ -151,7 +152,7 @@ func (uc *CancelHold) Execute(ctx context.Context, in CancelHoldInput) (out Hold
 	ctx, span := otel.Tracer(instrumentationName).Start(ctx, "command.cancel_hold")
 	defer func() { recordOutcome(span, err) }()
 
-	key, err := buildIdempotencyKey(CancelHoldOperation, cancelHoldHashVersion, in.IdempotencyKey, in.HoldID)
+	key, err := idempotency.BuildKey(CancelHoldOperation, cancelHoldHashVersion, in.IdempotencyKey, in.HoldID)
 	if err != nil {
 		return HoldOutput{}, err
 	}

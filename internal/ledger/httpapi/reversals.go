@@ -32,9 +32,9 @@ func (r *ReversalRoutes) reverseTransaction(ctx context.Context, in *reverseTran
 	request.TransactionID = in.TransactionID
 	out, err := r.reverse.Execute(ctx, command.ReverseTransactionInput{IdempotencyKey: in.IdempotencyKey, Request: request})
 	if err != nil {
-		return nil, markReplayedError(err, out.Replayed)
+		return nil, httpkit.MarkReplayedError(err, out.Replayed)
 	}
-	return &transactionReplayedOutput{IdempotentReplayed: markReplayed(out.Replayed), Body: contract.ToTransaction(out.Transaction)}, nil
+	return &transactionReplayedOutput{IdempotentReplayed: httpkit.MarkReplayed(out.Replayed), Body: contract.ToTransaction(out.Transaction)}, nil
 }
 
 func buildReversalRequest(body apitypes.ReverseTransactionRequest) (domain.ReversalRequest, error) {

@@ -19,6 +19,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	"github.com/kumi-blocks/kura/internal/apitypes"
+	"github.com/kumi-blocks/kura/internal/errcodes"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-events/go/cloudevent"
@@ -262,8 +263,8 @@ func assertProjectionBehind(t *testing.T, client *kuraClient, statementPath stri
 	response := client.send(http.MethodGet, statementPath+"&min_version=999", nil)
 	var problem errs.Problem
 	client.expect(response, http.StatusConflict, &problem)
-	if problem.Code != errs.Conflict.Code || response.headers.Get("Retry-After") == "" {
-		t.Fatalf("want KUMI-0006 with Retry-After, got %s %q", response.body, response.headers.Get("Retry-After"))
+	if problem.Code != errcodes.MinVersionNotReached.Code || response.headers.Get("Retry-After") == "" {
+		t.Fatalf("want KURA-0026 with Retry-After, got %s %q", response.body, response.headers.Get("Retry-After"))
 	}
 	client.expect(client.send(http.MethodGet, "/kura/v1/transactions/"+ids.NewV7().String()+"?min_version=1", nil), http.StatusConflict, nil)
 	client.expect(client.send(http.MethodGet, "/kura/v1/transactions/"+ids.NewV7().String(), nil), http.StatusNotFound, nil)

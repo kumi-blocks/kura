@@ -7,6 +7,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kumi-blocks/kura/internal/apitypes"
+	"github.com/kumi-blocks/kura/internal/errcodes"
 	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -39,7 +40,7 @@ var getLedgerOperation = httpkit.Operation{
 	Summary:     "Get a ledger",
 	Description: "Send the `version` a write returned as `min_version` to read your own write (see\nReading after a write).",
 	Response:    "The ledger",
-	Errors:      []errs.Definition{errs.NotFound, errs.Conflict},
+	Errors:      []errs.Definition{errs.NotFound, errcodes.MinVersionNotReached},
 }
 
 type getLedgerInput struct {
@@ -75,7 +76,7 @@ var getRouteOperation = httpkit.Operation{
 	Summary:     "Get the latest version of a route",
 	Description: "Answers the latest version, active or inactive. Use getRouteVersion to read a version that\na transaction pinned or recorded in `route_version`.",
 	Response:    "The latest version of the route",
-	Errors:      []errs.Definition{errs.NotFound, errs.Conflict},
+	Errors:      []errs.Definition{errs.NotFound, errcodes.MinVersionNotReached},
 }
 
 type getRouteInput struct {
@@ -113,7 +114,7 @@ var getFeePackageOperation = httpkit.Operation{
 	Summary:     "Get the latest version of a route's fee package",
 	Description: "Answers the latest version, active or inactive. A route without a fee package answers\n`404`.",
 	Response:    "The latest version of the fee package",
-	Errors:      []errs.Definition{errs.NotFound, errs.Conflict},
+	Errors:      []errs.Definition{errs.NotFound, errcodes.MinVersionNotReached},
 }
 
 type getFeePackageInput struct {
@@ -168,7 +169,7 @@ var getAssetOperation = httpkit.Operation{
 	Summary:     "Get an asset by code",
 	Description: "Read by the asset code (`BRL`). `scale` is the number of decimal places of the minor unit\nin which every `amount` of the asset is written.",
 	Response:    "The asset",
-	Errors:      []errs.Definition{errs.NotFound, errs.Conflict},
+	Errors:      []errs.Definition{errs.NotFound, errcodes.MinVersionNotReached},
 }
 
 type getAssetInput struct {
@@ -207,7 +208,7 @@ var getAccountOperation = httpkit.Operation{
 	Summary:     "Get an account",
 	Description: "Answers the account, not its money: read balances with listBalances or getBalance. Send\nthe `version` a write returned as `min_version` to read your own write.",
 	Response:    "The account",
-	Errors:      []errs.Definition{errs.NotFound, errs.Conflict},
+	Errors:      []errs.Definition{errs.NotFound, errcodes.MinVersionNotReached},
 }
 
 type getAccountInput struct {
@@ -243,9 +244,9 @@ var getBalanceOperation = httpkit.Operation{
 	Scope:       httpkit.ScopeBalancesRead,
 	Status:      http.StatusOK,
 	Summary:     "Get the balance of an account in one asset and balance key",
-	Description: "`min_version` is compared with the `version` of this (account, asset, balance_key)\nbalance. A balance that was never used answers `404`.\n\nWith `at`, answers the balance as it was at that instant\n(`GET /kura/v1/accounts/{account_id}/balances/BRL?at=2026-12-01T00:00:00Z`). `at` and\n`min_version` can be sent together: the projection must first reach `min_version`\n(otherwise `409` `KUMI-0006`), then the balance at `at` is read, so the `version` in\nthe answer may be lower than `min_version`. A balance with no change at or before `at`\nanswers `404`.",
+	Description: "`min_version` is compared with the `version` of this (account, asset, balance_key)\nbalance. A balance that was never used answers `404`.\n\nWith `at`, answers the balance as it was at that instant\n(`GET /kura/v1/accounts/{account_id}/balances/BRL?at=2026-12-01T00:00:00Z`). `at` and\n`min_version` can be sent together: the projection must first reach `min_version`\n(otherwise `409` `KURA-0026`), then the balance at `at` is read, so the `version` in\nthe answer may be lower than `min_version`. A balance with no change at or before `at`\nanswers `404`.",
 	Response:    "The balance",
-	Errors:      []errs.Definition{errs.NotFound, errs.Conflict},
+	Errors:      []errs.Definition{errs.NotFound, errcodes.MinVersionNotReached},
 	Sensitive:   true,
 }
 
@@ -267,7 +268,7 @@ var getStatementOperation = httpkit.Operation{
 	Summary:     "Get the statement of one balance of an account",
 	Description: "Posted entries only, ordered by `version` descending. Holds appear once committed. Entries of `noted` transactions never appear here. A reversal entry carries `reversal_of`; an entry of a reversed transaction carries `reversed_amount`, and `reversed_by` once fully reversed.",
 	Response:    "One page of the statement",
-	Errors:      []errs.Definition{errs.NotFound, errs.Conflict, errs.InvalidCursor},
+	Errors:      []errs.Definition{errs.NotFound, errcodes.MinVersionNotReached, errs.InvalidCursor},
 	Sensitive:   true,
 }
 
@@ -311,7 +312,7 @@ var getHolderOperation = httpkit.Operation{
 	Summary:     "Get a holder",
 	Description: "Send the `version` a write returned as `min_version` to read your own write. List its\naccounts with listHolderAccounts.",
 	Response:    "The holder",
-	Errors:      []errs.Definition{errs.NotFound, errs.Conflict},
+	Errors:      []errs.Definition{errs.NotFound, errcodes.MinVersionNotReached},
 	Sensitive:   true,
 }
 
@@ -368,7 +369,7 @@ var getTransactionOperation = httpkit.Operation{
 	Summary:     "Get a transaction",
 	Description: "`version` starts at 1 and grows by one with each reversal, so `min_version` can wait for a\nreversal as well as for the posting itself.",
 	Response:    "The transaction",
-	Errors:      []errs.Definition{errs.NotFound, errs.Conflict},
+	Errors:      []errs.Definition{errs.NotFound, errcodes.MinVersionNotReached},
 }
 
 type getTransactionInput struct {
@@ -406,7 +407,7 @@ var getHoldOperation = httpkit.Operation{
 	Summary:     "Get a hold",
 	Description: "A canceled hold carries `cancel_reason`: `requested` when canceled through cancelHold,\n`expired` when the system canceled it after `expires_at`. Until the read model catches up, a\nhold past `expires_at` may still read `pending`; send the `version` a write returned as\n`min_version` to read your own write.",
 	Response:    "The hold",
-	Errors:      []errs.Definition{errs.NotFound, errs.Conflict},
+	Errors:      []errs.Definition{errs.NotFound, errcodes.MinVersionNotReached},
 }
 
 type getHoldInput struct {
@@ -444,7 +445,7 @@ var getScheduledTransactionOperation = httpkit.Operation{
 	Summary:     "Get a scheduled transaction",
 	Description: "`version` starts at 1 and grows by one when the scheduled transaction is posted, fails or\nis canceled. Once `posted`, `transaction_id` is the posted transaction.",
 	Response:    "The scheduled transaction",
-	Errors:      []errs.Definition{errs.NotFound, errs.Conflict},
+	Errors:      []errs.Definition{errs.NotFound, errcodes.MinVersionNotReached},
 }
 
 type getScheduledTransactionInput struct {

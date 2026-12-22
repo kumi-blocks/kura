@@ -4,11 +4,13 @@ import (
 	"log/slog"
 
 	"github.com/kumi-blocks/kura/internal/fees/command"
+	"github.com/kumi-blocks/kura/internal/fees/domain"
+	"github.com/kumi-blocks/kura/internal/idempotency"
 )
 
 type FeeUseCases struct {
-	PutFeePackage        *command.PutFeePackage
-	DeactivateFeePackage *command.DeactivateFeePackage
+	PutFeePackage        *idempotency.Command[command.PutFeePackageInput, command.PutFeePackageOutput]
+	DeactivateFeePackage *idempotency.Command[command.DeactivateFeePackageInput, domain.FeePackage]
 }
 
 type FeeRoutes struct {

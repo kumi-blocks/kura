@@ -22,7 +22,7 @@ func (s *Store) CreateLedger(ctx context.Context, ledger domain.Ledger) (domain.
 		var err error
 		created, err = scanLedger(row)
 		if isPgError(err, codeUniqueViolation) {
-			return errs.Newf(errs.Conflict, "a ledger named %q already exists", ledger.Name)
+			return errs.Newf(domain.ErrAlreadyExists, "a ledger named %q already exists", ledger.Name)
 		}
 		return err
 	})

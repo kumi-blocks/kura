@@ -13,14 +13,14 @@ when you need the result right away. A `GET` sent right after it may not see the
 yet: without `min_version` it answers what the projection has, which can be the previous
 version or `404` for a resource just created. To read your own write, send the `version`
 the write returned as `min_version`. If the projection has not reached it, the response
-is `409` `KUMI-0006` with `Retry-After`; retry after that many seconds.
+is `409` `KURA-0026` with `Retry-After`; retry after that many seconds.
 
 ## Tenant
 The tenant comes only from the `tid` claim of the access token. It never appears in a
 path, body or header.
 
 ## Scopes
-The access token is a JWT signed with `EdDSA` or `ES256` and validated against the
+The access token is a JWT signed with `ES256`, the only algorithm accepted, and validated against the
 issuer's JWKS; `iss`, `aud` and `exp` are required. A token that fails validation is
 `401` `KUMI-0002`. Each operation needs one scope in the space-separated `scope` claim;
 without it the response is `403` `KUMI-0004`. A write scope does not grant reads.
@@ -73,10 +73,17 @@ An account holds one balance per asset and `balance_key`. When `balance_key` is 
 it is `default`. A balance is created on first use.
 
 ## Idempotency
-Operations that move money require `Idempotency-Key`. A replay returns the original
-status and body with `Idempotent-Replayed: true`. The same key with a different body
-is `422` `KUMI-0008`; a key still being processed is `409` `KUMI-0009`. Other writes
-accept the header.
+Operations that move money require `Idempotency-Key`; without it the answer is `400`
+`KUMI-0007`. Every other operation that changes something takes the header as optional,
+with the same rules. Without it, repeating a creation is refused by what is unique in the
+resource (`409` `KURA-0025`), and repeating an update applies it again. Send a key on
+every write, and repeat a request that got no answer with the same key and the same body.
+
+A replay returns the original status and body with `Idempotent-Replayed: true`, a refusal
+(`4xx`) included; only `createHolder` and `updateHolder` answer the holder as it is now. The
+same key with a different body is `422` `KUMI-0008`; a key still being processed is `409`
+`KUMI-0009`. `KUMI-0006`, `KUMI-0009` and `5xx` answers are not kept, so the same key can be
+sent again. A key belongs to one operation of the tenant and is kept for 7 days.
 
 ## Query parameters
 A query parameter is either absent or has a value. A parameter sent with an empty or
@@ -90,6 +97,18 @@ All errors are `application/problem+json` (RFC 9457). Decide by `code`, never by
 `title` or `detail`. Codes are listed in the Kumi error catalog, and each operation lists the
 codes it can return in `x-kumi-error-codes`. A field error names where the field is:
 `body.legs[0].amount`, `query.limit`, `path.account_id`, `header.Idempotency-Key`.
+
+Each `409` that is not about the state of the resource has its own code:
+
+| Code | Meaning | Retry |
+|---|---|---|
+| `KUMI-0006` | The write lost to concurrent ones, after the server tried it 3 times. Nothing was written | Yes: the same request, after a short random wait |
+| `KUMI-0009` | A request with the same `Idempotency-Key` is still running | Yes: the same request, after a short wait |
+| `KURA-0025` | A value that must be unique is already used: a ledger's name, an asset or route code, an account's alias, a holder's document or an `external_id` | No: use another value, or the resource that already has it |
+| `KURA-0026` | The read has not reached `min_version` | Yes: the same read, after the seconds in `Retry-After` |
+
+`429` `KUMI-0012`, `500` `KUMI-0014` and `503` `KUMI-0015` can also be retried. Any other
+`4xx` answers the same until the request or the resource changes.
 
 ## Tracing
 Send `traceparent` (W3C) to propagate a trace. Errors echo the `trace_id`.

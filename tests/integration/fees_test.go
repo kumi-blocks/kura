@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kumi-blocks/kura/internal/apitypes"
+	"github.com/kumi-blocks/kura/internal/errcodes"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
@@ -301,7 +302,7 @@ func TestFeePackagesAreVersionedDeactivatedAndPublished(t *testing.T) {
 	if second.Version != 2 || latest.ID != second.ID || pinned.ID != first.ID || *pinned.Fees[0].Tiers[0].Fixed != "10" {
 		t.Fatalf("second %+v, latest %+v, pinned %+v", second, latest, pinned)
 	}
-	f.expectProblem(f.send(http.MethodGet, f.feesPath("pix.out", "?min_version=3"), nil), http.StatusConflict, errs.Conflict)
+	f.expectProblem(f.send(http.MethodGet, f.feesPath("pix.out", "?min_version=3"), nil), http.StatusConflict, errcodes.MinVersionNotReached)
 	if readFeeCredit(f.pay("100", payer), f.revenue) != "20" {
 		t.Fatal("the posting did not use the latest version")
 	}

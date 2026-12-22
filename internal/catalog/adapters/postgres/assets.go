@@ -22,7 +22,7 @@ func (s *Store) CreateAsset(ctx context.Context, asset domain.Asset) (domain.Ass
 		var err error
 		created, err = scanAsset(row)
 		if isPgError(err, codeUniqueViolation) {
-			return errs.Newf(errs.Conflict, "asset %s already exists", asset.Code)
+			return errs.Newf(domain.ErrAlreadyExists, "asset %s already exists", asset.Code)
 		}
 		return err
 	})

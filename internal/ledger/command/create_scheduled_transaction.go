@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/kumi-blocks/kura/internal/idempotency"
 	"github.com/kumi-blocks/kura/internal/ledger/domain"
 	"github.com/kumi-blocks/libs/kumi-core/go/clock"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -47,7 +48,7 @@ func (uc *CreateScheduledTransaction) Execute(ctx context.Context, in CreateSche
 	ctx, span := otel.Tracer(instrumentationName).Start(ctx, "command.create_scheduled_transaction")
 	defer func() { recordOutcome(span, err) }()
 
-	key, err := buildIdempotencyKey(CreateScheduledTransactionOperation, createScheduledTransactionHashVersion, in.IdempotencyKey,
+	key, err := idempotency.BuildKey(CreateScheduledTransactionOperation, createScheduledTransactionHashVersion, in.IdempotencyKey,
 		scheduleRequest{ExecuteAt: in.ExecuteAt, Posting: in.Posting})
 	if err != nil {
 		return ScheduledTransactionOutput{}, err
@@ -114,7 +115,7 @@ func (uc *CancelScheduledTransaction) Execute(ctx context.Context, in CancelSche
 		}
 		return out, nil
 	}
-	key, err := buildIdempotencyKey(CancelScheduledTransactionOperation, cancelScheduledTransactionHashVersion, in.IdempotencyKey, in.ScheduledTransactionID)
+	key, err := idempotency.BuildKey(CancelScheduledTransactionOperation, cancelScheduledTransactionHashVersion, in.IdempotencyKey, in.ScheduledTransactionID)
 	if err != nil {
 		return ScheduledTransactionOutput{}, err
 	}

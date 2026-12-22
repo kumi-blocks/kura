@@ -8,6 +8,7 @@ import (
 	"github.com/kumi-blocks/kura/internal/apitypes"
 	"github.com/kumi-blocks/kura/internal/ledger/command"
 	"github.com/kumi-blocks/kura/internal/ledger/contract"
+	"github.com/kumi-blocks/kura/internal/platform/httpkit"
 )
 
 type ScheduledTransactionCreator interface {
@@ -60,10 +61,10 @@ func (s *ScheduledTransactionRoutes) cancelScheduledTransaction(ctx context.Cont
 
 func (s *ScheduledTransactionRoutes) buildOutput(out command.ScheduledTransactionOutput, err error) (*scheduledTransactionReplayedOutput, error) {
 	if err != nil {
-		return nil, markReplayedError(err, out.Replayed)
+		return nil, httpkit.MarkReplayedError(err, out.Replayed)
 	}
 	return &scheduledTransactionReplayedOutput{
-		IdempotentReplayed: markReplayed(out.Replayed),
+		IdempotentReplayed: httpkit.MarkReplayed(out.Replayed),
 		Body:               contract.ToScheduledTransaction(out.ScheduledTransaction),
 	}, nil
 }

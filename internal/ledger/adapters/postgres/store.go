@@ -2,13 +2,12 @@ package postgres
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/kumi-blocks/kura/internal/catalog/catalogapi"
 	"github.com/kumi-blocks/kura/internal/fees/feesapi"
+	idempotencypg "github.com/kumi-blocks/kura/internal/idempotency/postgres"
 	"github.com/kumi-blocks/kura/internal/ledger/domain"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -19,10 +18,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-const (
-	instrumentationName         = "github.com/kumi-blocks/kura/internal/ledger/adapters/postgres"
-	DefaultIdempotencyRetention = 7 * 24 * time.Hour
-)
+const instrumentationName = "github.com/kumi-blocks/kura/internal/ledger/adapters/postgres"
 
 var _ domain.PostingStore = (*Store)(nil)
 
@@ -44,36 +40,19 @@ func (s *Store) RunInTx(ctx context.Context, fn func(ctx context.Context, tx dom
 		return err
 	}
 	return s.db.InTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
-		return fn(ctx, &postingTx{tx: tx, tenantID: tenant.ID, rules: s.rules, fees: s.fees, retention: s.retention})
+		return fn(ctx, &postingTx{Keeper: idempotencypg.NewKeeper(tx, tenant.ID, s.retention), tx: tx, tenantID: tenant.ID, rules: s.rules, fees: s.fees})
 	}, s.txOptions...)
 }
 
 type postingTx struct {
-	tx        pgx.Tx
-	tenantID  ids.UUID
-	rules     catalogapi.PostingRules
-	fees      feesapi.Schedule
-	retention time.Duration
+	idempotencypg.Keeper
+	tx       pgx.Tx
+	tenantID ids.UUID
+	rules    catalogapi.PostingRules
+	fees     feesapi.Schedule
 }
 
 var _ domain.PostingTx = (*postingTx)(nil)
-
-func (p *postingTx) RunInSavepoint(ctx context.Context, fn func(ctx context.Context) error) error {
-	savepoint, err := p.tx.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("postgres: savepoint: %w", err)
-	}
-	if err := fn(ctx); err != nil {
-		if rbErr := savepoint.Rollback(ctx); rbErr != nil {
-			return errors.Join(err, fmt.Errorf("postgres: rollback to savepoint: %w", rbErr))
-		}
-		return err
-	}
-	if err := savepoint.Commit(ctx); err != nil {
-		return fmt.Errorf("postgres: release savepoint: %w", err)
-	}
-	return nil
-}
 
 func (p *postingTx) CheckLedgerExists(ctx context.Context, ledgerID ids.UUID) error {
 	return p.rules.CheckLedgerExists(ctx, p.tx, ledgerID)

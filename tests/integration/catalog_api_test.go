@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kumi-blocks/kura/internal/apitypes"
+	"github.com/kumi-blocks/kura/internal/errcodes"
 	"github.com/kumi-blocks/libs/kumi-core/go/clock"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -253,10 +254,10 @@ func TestLedgersAreCreatedReadAndPagedByCursor(t *testing.T) {
 		t.Fatalf("second page starts at %v", second.Data)
 	}
 
-	api.expectProblem(api.send(http.MethodPost, "/kura/v1/ledgers", apitypes.CreateLedgerRequest{Name: prefix + "a"}), http.StatusConflict, errs.Conflict)
+	api.expectProblem(api.send(http.MethodPost, "/kura/v1/ledgers", apitypes.CreateLedgerRequest{Name: prefix + "a"}), http.StatusConflict, errcodes.AlreadyExists)
 	api.expectProblem(api.send(http.MethodGet, "/kura/v1/ledgers/"+ids.NewV7().String(), nil), http.StatusNotFound, errs.NotFound)
 	behind := api.send(http.MethodGet, "/kura/v1/ledgers/"+created[0].ID.String()+"?min_version=2", nil)
-	api.expectProblem(behind, http.StatusConflict, errs.Conflict)
+	api.expectProblem(behind, http.StatusConflict, errcodes.MinVersionNotReached)
 	if behind.headers.Get("Retry-After") == "" {
 		t.Fatal("Retry-After is missing")
 	}
@@ -301,7 +302,7 @@ func TestAssetsAreRegisteredOnceAndReadByCode(t *testing.T) {
 	if asset.Version != 1 || asset.Metadata == nil || (*asset.Metadata)["issuer"] != "bcb" {
 		t.Fatalf("asset = %+v", asset)
 	}
-	api.expectProblem(api.send(http.MethodPost, "/kura/v1/assets", apitypes.CreateAssetRequest{Code: code, Name: "Again", Scale: 2}), http.StatusConflict, errs.Conflict)
+	api.expectProblem(api.send(http.MethodPost, "/kura/v1/assets", apitypes.CreateAssetRequest{Code: code, Name: "Again", Scale: 2}), http.StatusConflict, errcodes.AlreadyExists)
 
 	var fetched apitypes.Asset
 	api.expect(api.send(http.MethodGet, "/kura/v1/assets/"+code, nil), http.StatusOK, &fetched)
@@ -333,7 +334,7 @@ func TestAccountsAreOpenedListedAndFilteredWithCursor(t *testing.T) {
 	if first.Status != apitypes.AccountStatusActive || first.NormalSide != apitypes.NormalSide("credit") || first.AllowOverdraft || first.Version != 1 {
 		t.Fatalf("defaults = %+v", first)
 	}
-	api.expectProblem(api.send(http.MethodPost, "/kura/v1/accounts", apitypes.CreateAccountRequest{LedgerID: ledger.ID, Alias: "@one", Name: "Dup"}), http.StatusConflict, errs.Conflict)
+	api.expectProblem(api.send(http.MethodPost, "/kura/v1/accounts", apitypes.CreateAccountRequest{LedgerID: ledger.ID, Alias: "@one", Name: "Dup"}), http.StatusConflict, errcodes.AlreadyExists)
 	api.expectProblem(api.send(http.MethodPost, "/kura/v1/accounts", apitypes.CreateAccountRequest{LedgerID: apitypes.ID(ids.NewV7()), Alias: "@x", Name: "X"}), http.StatusUnprocessableEntity, domain.ErrUnknownLedger)
 
 	api.assertAccountPages(ledger, other, first)

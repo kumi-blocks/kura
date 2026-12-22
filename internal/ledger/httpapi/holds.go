@@ -44,9 +44,9 @@ func (h *HoldRoutes) createHold(ctx context.Context, in *createHoldInput) (*hold
 	}
 	out, err := h.create.Execute(ctx, command.CreateHoldInput{IdempotencyKey: in.IdempotencyKey, Request: request})
 	if err != nil {
-		return nil, markReplayedError(err, out.Replayed)
+		return nil, httpkit.MarkReplayedError(err, out.Replayed)
 	}
-	return &holdReplayedOutput{IdempotentReplayed: markReplayed(out.Replayed), Body: contract.ToHold(out.Hold)}, nil
+	return &holdReplayedOutput{IdempotentReplayed: httpkit.MarkReplayed(out.Replayed), Body: contract.ToHold(out.Hold)}, nil
 }
 
 func (h *HoldRoutes) commitHold(ctx context.Context, in *commitHoldInput) (*commitHoldResultReplayedOutput, error) {
@@ -67,10 +67,10 @@ func (h *HoldRoutes) commitHold(ctx context.Context, in *commitHoldInput) (*comm
 	}
 	out, err := h.commit.Execute(ctx, command.CommitHoldInput{IdempotencyKey: in.IdempotencyKey, HoldID: in.HoldID, Posting: posting})
 	if err != nil {
-		return nil, markReplayedError(err, out.Replayed)
+		return nil, httpkit.MarkReplayedError(err, out.Replayed)
 	}
 	return &commitHoldResultReplayedOutput{
-		IdempotentReplayed: markReplayed(out.Replayed),
+		IdempotentReplayed: httpkit.MarkReplayed(out.Replayed),
 		Body:               contract.ToCommitHoldResult(out.Result.Hold, out.Result.Transaction),
 	}, nil
 }
@@ -78,9 +78,9 @@ func (h *HoldRoutes) commitHold(ctx context.Context, in *commitHoldInput) (*comm
 func (h *HoldRoutes) cancelHold(ctx context.Context, in *cancelHoldInput) (*holdReplayedOutput, error) {
 	out, err := h.cancel.Execute(ctx, command.CancelHoldInput{IdempotencyKey: in.IdempotencyKey, HoldID: in.HoldID})
 	if err != nil {
-		return nil, markReplayedError(err, out.Replayed)
+		return nil, httpkit.MarkReplayedError(err, out.Replayed)
 	}
-	return &holdReplayedOutput{IdempotentReplayed: markReplayed(out.Replayed), Body: contract.ToHold(out.Hold)}, nil
+	return &holdReplayedOutput{IdempotentReplayed: httpkit.MarkReplayed(out.Replayed), Body: contract.ToHold(out.Hold)}, nil
 }
 
 func buildHoldRequest(body apitypes.CreateHoldRequest) (domain.HoldRequest, error) {

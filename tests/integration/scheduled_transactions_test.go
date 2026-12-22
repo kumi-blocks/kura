@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kumi-blocks/kura/internal/apitypes"
+	"github.com/kumi-blocks/kura/internal/errcodes"
 	"github.com/kumi-blocks/libs/kumi-core/go/clock"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -357,7 +358,7 @@ func TestScheduledTransactionExternalID(t *testing.T) {
 	if replay.status != http.StatusCreated || replay.headers.Get("Idempotent-Replayed") != "true" {
 		t.Fatalf("replay: %d %s", replay.status, replay.body)
 	}
-	s.expectProblem(s.sendWithKey("/kura/v1/scheduled-transactions", ids.NewV7().String(), request), http.StatusConflict, errs.Conflict)
+	s.expectProblem(s.sendWithKey("/kura/v1/scheduled-transactions", ids.NewV7().String(), request), http.StatusConflict, errcodes.AlreadyExists)
 
 	taken := "taken-" + ids.NewV7().String()
 	legs := []apitypes.Leg{
@@ -374,8 +375,8 @@ func TestScheduledTransactionExternalID(t *testing.T) {
 
 	var failureCode string
 	s.queryTenant(&failureCode, `SELECT failure_code FROM scheduled_transactions WHERE id = $1`, scheduled.ID)
-	if status, postings := s.readState(scheduled.ID); status != "failed" || postings != 0 || failureCode != string(errs.Conflict.Code) {
-		t.Fatalf("status %s, %d postings, failure %s; want failed with KUMI-0006", status, postings, failureCode)
+	if status, postings := s.readState(scheduled.ID); status != "failed" || postings != 0 || failureCode != string(errcodes.AlreadyExists.Code) {
+		t.Fatalf("status %s, %d postings, failure %s; want failed with KURA-0025", status, postings, failureCode)
 	}
 }
 

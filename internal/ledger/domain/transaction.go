@@ -9,6 +9,7 @@ import (
 
 	"github.com/kumi-blocks/kura/internal/catalog/catalogapi"
 	"github.com/kumi-blocks/kura/internal/fees/feesapi"
+	"github.com/kumi-blocks/kura/internal/idempotency"
 )
 
 type TransactionType string
@@ -75,26 +76,12 @@ type BalanceChange struct {
 	Version      int64
 }
 
-type IdempotencyKey struct {
-	Operation   string
-	Key         string
-	RequestHash [32]byte
-}
-
-type StoredResponse struct {
-	RequestHash [32]byte
-	Status      int
-	Body        []byte
-}
-
 type PostingStore interface {
 	RunInTx(ctx context.Context, fn func(ctx context.Context, tx PostingTx) error) error
 }
 
 type PostingTx interface {
-	ClaimIdempotencyKey(ctx context.Context, key IdempotencyKey) (*StoredResponse, error)
-	SaveIdempotencyResponse(ctx context.Context, key IdempotencyKey, response StoredResponse) error
-	RunInSavepoint(ctx context.Context, fn func(ctx context.Context) error) error
+	idempotency.Keeper
 	CheckLedgerExists(ctx context.Context, ledgerID ids.UUID) error
 	CheckAssetsExist(ctx context.Context, assets []money.Asset) error
 	LoadPostingAccounts(ctx context.Context, ledgerID ids.UUID, accountIDs []ids.UUID) (map[ids.UUID]PostingAccount, error)

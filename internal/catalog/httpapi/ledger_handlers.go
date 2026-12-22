@@ -14,11 +14,11 @@ func (c *CatalogRoutes) createLedger(ctx context.Context, in *createLedgerInput)
 	if err := problems.ToError(); err != nil {
 		return nil, err
 	}
-	ledger, err := c.useCases.CreateLedger.Execute(ctx, command.CreateLedgerInput{
+	ledger, replayed, err := c.useCases.CreateLedger.Execute(ctx, in.IdempotencyKey, command.CreateLedgerInput{
 		Name: in.Body.Name, Timezone: readOptionalString(in.Body.Timezone), Metadata: readMetadata(in.Body.Metadata),
 	})
 	if err != nil {
-		return nil, err
+		return nil, httpkit.MarkReplayedError(err, replayed)
 	}
-	return &ledgerOutput{Body: contract.ToLedger(ledger)}, nil
+	return &ledgerOutput{IdempotentReplayed: httpkit.MarkReplayed(replayed), Body: contract.ToLedger(ledger)}, nil
 }

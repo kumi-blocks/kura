@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kumi-blocks/kura/internal/apitypes"
+	"github.com/kumi-blocks/kura/internal/errcodes"
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -96,7 +97,7 @@ func (a *catalogAPI) assertHolderReads(person apitypes.Holder, cpf string) {
 		a.t.Fatalf("fetched = %+v", fetched)
 	}
 	a.expectProblem(a.send(http.MethodGet, "/kura/v1/holders/"+ids.NewV7().String(), nil), http.StatusNotFound, errs.NotFound)
-	a.expectProblem(a.send(http.MethodGet, "/kura/v1/holders/"+person.ID.String()+"?min_version=2", nil), http.StatusConflict, errs.Conflict)
+	a.expectProblem(a.send(http.MethodGet, "/kura/v1/holders/"+person.ID.String()+"?min_version=2", nil), http.StatusConflict, errcodes.MinVersionNotReached)
 }
 
 func (a *catalogAPI) assertHolderPages(person, company apitypes.Holder) {
@@ -153,7 +154,7 @@ func TestHolderDocumentsAreValidatedUniqueAndNeverEchoed(t *testing.T) {
 	api.createHolder(cpf, apitypes.Individual, "Maria")
 
 	duplicate := api.send(http.MethodPost, "/kura/v1/holders", apitypes.CreateHolderRequest{Document: formatCPF(cpf), Type: apitypes.Individual, Name: "Again"})
-	api.expectProblem(duplicate, http.StatusConflict, errs.Conflict)
+	api.expectProblem(duplicate, http.StatusConflict, errcodes.AlreadyExists)
 	api.assertNoDocument(duplicate, cpf)
 
 	wrongDigit := cpf[:10] + fmt.Sprint((int(cpf[10]-'0')+1)%10)

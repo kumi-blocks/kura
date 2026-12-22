@@ -18,7 +18,7 @@ func NewHolderRoutes(db *pgstore.DB, logger *slog.Logger) *httpapi.HolderRoutes 
 	store := holderspg.NewStore(db)
 	generator := ids.NewGenerator(clock.System())
 	return httpapi.NewHolderRoutes(httpapi.HolderUseCases{
-		CreateHolder: command.NewCreateHolder(store, store, store, generator),
-		UpdateHolder: command.NewUpdateHolder(store, store, store),
+		CreateHolder: command.NewIdempotentCreateHolder(store, store, command.NewCreateHolder(store, store, store, generator)),
+		UpdateHolder: command.NewIdempotentUpdateHolder(store, store, command.NewUpdateHolder(store, store, store)),
 	}, logger)
 }

@@ -20,23 +20,23 @@ func (f *FeeRoutes) putFeePackage(ctx context.Context, in *putFeePackageInput) (
 	if err := problems.ToError(); err != nil {
 		return nil, err
 	}
-	out, err := f.useCases.PutFeePackage.Execute(ctx, command.PutFeePackageInput{LedgerID: in.LedgerID, RouteCode: in.RouteCode, Draft: draft})
+	out, replayed, err := f.useCases.PutFeePackage.Execute(ctx, in.IdempotencyKey, command.PutFeePackageInput{LedgerID: in.LedgerID, RouteCode: in.RouteCode, Draft: draft})
 	if err != nil {
-		return nil, err
+		return nil, httpkit.MarkReplayedError(err, replayed)
 	}
 	status := http.StatusOK
 	if out.Created {
 		status = http.StatusCreated
 	}
-	return &feePackageOutput{Status: status, Body: contract.ToFeePackage(out.Package)}, nil
+	return &feePackageOutput{Status: status, IdempotentReplayed: httpkit.MarkReplayed(replayed), Body: contract.ToFeePackage(out.Package)}, nil
 }
 
 func (f *FeeRoutes) deactivateFeePackage(ctx context.Context, in *deactivateFeePackageInput) (*feePackageOutput, error) {
-	pkg, err := f.useCases.DeactivateFeePackage.Execute(ctx, command.DeactivateFeePackageInput{LedgerID: in.LedgerID, RouteCode: in.RouteCode})
+	pkg, replayed, err := f.useCases.DeactivateFeePackage.Execute(ctx, in.IdempotencyKey, command.DeactivateFeePackageInput{LedgerID: in.LedgerID, RouteCode: in.RouteCode})
 	if err != nil {
-		return nil, err
+		return nil, httpkit.MarkReplayedError(err, replayed)
 	}
-	return &feePackageOutput{Status: http.StatusOK, Body: contract.ToFeePackage(pkg)}, nil
+	return &feePackageOutput{Status: http.StatusOK, IdempotentReplayed: httpkit.MarkReplayed(replayed), Body: contract.ToFeePackage(pkg)}, nil
 }
 
 func readFeePackageDraft(problems *httpkit.FieldErrors, body apitypes.PutFeePackageRequest) domain.FeePackageDraft {

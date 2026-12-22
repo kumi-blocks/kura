@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kumi-blocks/kura/internal/idempotency"
 	"github.com/kumi-blocks/kura/internal/ledger/domain"
 	"github.com/kumi-blocks/libs/kumi-core/go/clock"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
@@ -24,7 +25,7 @@ type fakeStore struct {
 	assets          map[money.Asset]bool
 	accounts        map[ids.UUID]domain.PostingAccount
 	balances        map[domain.BalanceRef]domain.Balance
-	idem            map[string]domain.StoredResponse
+	idem            map[string]idempotency.StoredResponse
 	saved           []domain.Transaction
 	published       []domain.Transaction
 	holds           map[ids.UUID]domain.Hold
@@ -46,7 +47,7 @@ func newFakeStore() *fakeStore {
 		assets:    map[money.Asset]bool{"BRL": true},
 		accounts:  map[ids.UUID]domain.PostingAccount{},
 		balances:  map[domain.BalanceRef]domain.Balance{},
-		idem:      map[string]domain.StoredResponse{},
+		idem:      map[string]idempotency.StoredResponse{},
 		holds:     map[ids.UUID]domain.Hold{},
 		scheduled: map[ids.UUID]domain.ScheduledTransaction{},
 	}
@@ -71,7 +72,7 @@ func (f *fakeStore) RunInTx(ctx context.Context, fn func(ctx context.Context, tx
 
 type fakeState struct {
 	balances        map[domain.BalanceRef]domain.Balance
-	idem            map[string]domain.StoredResponse
+	idem            map[string]idempotency.StoredResponse
 	holds           map[ids.UUID]domain.Hold
 	saved           []domain.Transaction
 	published       []domain.Transaction
@@ -104,14 +105,14 @@ func (f *fakeStore) restore(s fakeState) {
 
 type fakeTx struct{ store *fakeStore }
 
-func (t *fakeTx) ClaimIdempotencyKey(_ context.Context, key domain.IdempotencyKey) (*domain.StoredResponse, error) {
+func (t *fakeTx) ClaimIdempotencyKey(_ context.Context, key idempotency.Key) (*idempotency.StoredResponse, error) {
 	if stored, ok := t.store.idem[key.Operation+key.Key]; ok {
 		return &stored, nil
 	}
 	return nil, nil
 }
 
-func (t *fakeTx) SaveIdempotencyResponse(_ context.Context, key domain.IdempotencyKey, response domain.StoredResponse) error {
+func (t *fakeTx) SaveIdempotencyResponse(_ context.Context, key idempotency.Key, response idempotency.StoredResponse) error {
 	t.store.idem[key.Operation+key.Key] = response
 	return nil
 }

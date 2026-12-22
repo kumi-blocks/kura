@@ -126,7 +126,7 @@ func (p *postingTx) InsertScheduledTransaction(ctx context.Context, s domain.Sch
 		s.Posting.Description, metadata, toNullableID(s.Posting.GroupID), posting, s.Version, s.CreatedAt)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && pgErr.ConstraintName == scheduledTransactionsExternalID {
-		return errs.Newf(errs.Conflict, "external_id %s is already in use.", s.Posting.ExternalID)
+		return errs.Newf(domain.ErrAlreadyExists, "external_id %s is already in use.", s.Posting.ExternalID)
 	}
 	if err != nil {
 		return fmt.Errorf("postgres: insert scheduled transaction: %w", err)

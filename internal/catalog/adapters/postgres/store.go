@@ -8,11 +8,14 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kumi-blocks/kura/internal/catalog/domain"
+	"github.com/kumi-blocks/kura/internal/idempotency"
+	idempotencypg "github.com/kumi-blocks/kura/internal/idempotency/postgres"
 )
 
 const (
@@ -32,6 +35,7 @@ type Store struct {
 
 var (
 	_ domain.CatalogUnitOfWork     = (*Store)(nil)
+	_ idempotency.Store            = (*Store)(nil)
 	_ domain.CatalogEventRecorder  = (*Store)(nil)
 	_ domain.LedgerRepository      = (*Store)(nil)
 	_ domain.AssetRepository       = (*Store)(nil)
@@ -51,6 +55,18 @@ func (s *Store) RunInTx(ctx context.Context, fn func(ctx context.Context) error)
 	}
 	return s.db.InTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
 		return fn(context.WithValue(ctx, txKey{}, tx))
+	})
+}
+
+// RunWithKeeper opens the transaction RunInTx then joins, so a write and the answer kept for its Idempotency-Key commit
+// together.
+func (s *Store) RunWithKeeper(ctx context.Context, fn func(ctx context.Context, keeper idempotency.Keeper) error) error {
+	tenant, err := tenancy.Require(ctx)
+	if err != nil {
+		return err
+	}
+	return s.db.InTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		return fn(context.WithValue(ctx, txKey{}, tx), idempotencypg.NewKeeper(tx, tenant.ID, idempotencypg.DefaultRetention))
 	})
 }
 

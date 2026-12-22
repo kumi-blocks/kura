@@ -17,13 +17,13 @@ func (h *HolderRoutes) createHolder(ctx context.Context, in *createHolderInput) 
 		problems.Add("body.document", err.Error())
 		return nil, problems.ToError()
 	}
-	holder, err := h.useCases.CreateHolder.Execute(ctx, command.CreateHolderInput{
+	holder, replayed, err := h.useCases.CreateHolder.Execute(ctx, in.IdempotencyKey, command.CreateHolderInput{
 		Document: document, Type: domain.HolderType(in.Body.Type), Name: in.Body.Name, Metadata: readMetadata(in.Body.Metadata),
 	})
 	if err != nil {
-		return nil, err
+		return nil, httpkit.MarkReplayedError(err, replayed)
 	}
-	return &holderOutput{Body: contract.ToHolder(holder)}, nil
+	return &holderOutput{IdempotentReplayed: httpkit.MarkReplayed(replayed), Body: contract.ToHolder(holder)}, nil
 }
 
 func (h *HolderRoutes) updateHolder(ctx context.Context, in *updateHolderInput) (*holderOutput, error) {
@@ -32,11 +32,11 @@ func (h *HolderRoutes) updateHolder(ctx context.Context, in *updateHolderInput) 
 		status := domain.HolderStatus(*in.Body.Status)
 		changes.Status = &status
 	}
-	holder, err := h.useCases.UpdateHolder.Execute(ctx, command.UpdateHolderInput{HolderID: in.HolderID, Changes: changes})
+	holder, replayed, err := h.useCases.UpdateHolder.Execute(ctx, in.IdempotencyKey, command.UpdateHolderInput{HolderID: in.HolderID, Changes: changes})
 	if err != nil {
-		return nil, err
+		return nil, httpkit.MarkReplayedError(err, replayed)
 	}
-	return &holderOutput{Body: contract.ToHolder(holder)}, nil
+	return &holderOutput{IdempotentReplayed: httpkit.MarkReplayed(replayed), Body: contract.ToHolder(holder)}, nil
 }
 
 func readMetadata(metadata *apitypes.Metadata) map[string]string {

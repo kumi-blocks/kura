@@ -29,7 +29,7 @@ func (s *Store) CreateAccount(ctx context.Context, account domain.Account) (doma
 		created, err = scanAccount(row)
 		switch {
 		case isPgError(err, codeUniqueViolation):
-			return errs.New(errs.Conflict, "an account with this alias or external_id already exists")
+			return errs.New(domain.ErrAlreadyExists, "an account with this alias or external_id already exists")
 		case isConstraintError(err, codeForeignKeyViolation, accountHolderConstraint):
 			return errs.Newf(holdersapi.ErrUnknownHolder, "holder %s does not exist", *account.HolderID)
 		case isPgError(err, codeForeignKeyViolation):

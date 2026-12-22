@@ -2043,14 +2043,14 @@ info:
     yet: without `min_version` it answers what the projection has, which can be the previous
     version or `404` for a resource just created. To read your own write, send the `version`
     the write returned as `min_version`. If the projection has not reached it, the response
-    is `409` `KUMI-0006` with `Retry-After`; retry after that many seconds.
+    is `409` `KURA-0026` with `Retry-After`; retry after that many seconds.
 
     ## Tenant
     The tenant comes only from the `tid` claim of the access token. It never appears in a
     path, body or header.
 
     ## Scopes
-    The access token is a JWT signed with `EdDSA` or `ES256` and validated against the
+    The access token is a JWT signed with `ES256`, the only algorithm accepted, and validated against the
     issuer's JWKS; `iss`, `aud` and `exp` are required. A token that fails validation is
     `401` `KUMI-0002`. Each operation needs one scope in the space-separated `scope` claim;
     without it the response is `403` `KUMI-0004`. A write scope does not grant reads.
@@ -2103,10 +2103,17 @@ info:
     it is `default`. A balance is created on first use.
 
     ## Idempotency
-    Operations that move money require `Idempotency-Key`. A replay returns the original
-    status and body with `Idempotent-Replayed: true`. The same key with a different body
-    is `422` `KUMI-0008`; a key still being processed is `409` `KUMI-0009`. Other writes
-    accept the header.
+    Operations that move money require `Idempotency-Key`; without it the answer is `400`
+    `KUMI-0007`. Every other operation that changes something takes the header as optional,
+    with the same rules. Without it, repeating a creation is refused by what is unique in the
+    resource (`409` `KURA-0025`), and repeating an update applies it again. Send a key on
+    every write, and repeat a request that got no answer with the same key and the same body.
+
+    A replay returns the original status and body with `Idempotent-Replayed: true`, a refusal
+    (`4xx`) included; only `createHolder` and `updateHolder` answer the holder as it is now. The
+    same key with a different body is `422` `KUMI-0008`; a key still being processed is `409`
+    `KUMI-0009`. `KUMI-0006`, `KUMI-0009` and `5xx` answers are not kept, so the same key can be
+    sent again. A key belongs to one operation of the tenant and is kept for 7 days.
 
     ## Query parameters
     A query parameter is either absent or has a value. A parameter sent with an empty or
@@ -2120,6 +2127,18 @@ info:
     `title` or `detail`. Codes are listed in the Kumi error catalog, and each operation lists the
     codes it can return in `x-kumi-error-codes`. A field error names where the field is:
     `body.legs[0].amount`, `query.limit`, `path.account_id`, `header.Idempotency-Key`.
+
+    Each `409` that is not about the state of the resource has its own code:
+
+    | Code | Meaning | Retry |
+    |---|---|---|
+    | `KUMI-0006` | The write lost to concurrent ones, after the server tried it 3 times. Nothing was written | Yes: the same request, after a short random wait |
+    | `KUMI-0009` | A request with the same `Idempotency-Key` is still running | Yes: the same request, after a short wait |
+    | `KURA-0025` | A value that must be unique is already used: a ledger's name, an asset or route code, an account's alias, a holder's document or an `external_id` | No: use another value, or the resource that already has it |
+    | `KURA-0026` | The read has not reached `min_version` | Yes: the same read, after the seconds in `Retry-After` |
+
+    `429` `KUMI-0012`, `500` `KUMI-0014` and `503` `KUMI-0015` can also be retried. Any other
+    `4xx` answers the same until the request or the resource changes.
 
     ## Tracing
     Send `traceparent` (W3C) to propagate a trace. Errors echo the `trace_id`.
@@ -2296,6 +2315,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -2304,6 +2330,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -2399,11 +2426,12 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
       x-kumi-surface: query
     post:
       description: |-
         The account opens `active` in the ledger of `ledger_id`. `alias` is unique within the
-        ledger and `external_id` is unique: a repeated one is `409` `KUMI-0006`.
+        ledger and `external_id` is unique: a repeated one is `409` `KURA-0025`.
         `normal_side` defaults to `credit` and cannot be changed later; `allow_overdraft` defaults
         to `false`. An unknown ledger is `KURA-0014` and an unknown holder is `KURA-0021`.
 
@@ -2411,9 +2439,11 @@ paths:
         first use.
       operationId: createAccount
       parameters:
-        - in: header
+        - description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
+          in: header
           name: Idempotency-Key
           schema:
+            description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
             maxLength: 255
             minLength: 1
             type: string
@@ -2459,6 +2489,10 @@ paths:
                 $ref: "#/components/schemas/Account"
           description: Account opened
           headers:
+            Idempotent-Replayed:
+              schema:
+                description: true when the response is a replay of an earlier request.
+                type: boolean
             RateLimit:
               description: Remaining requests and seconds to the reset of the tenant's quota (IETF RateLimit header fields draft).
               schema:
@@ -2535,6 +2569,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -2543,6 +2584,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -2557,6 +2599,20 @@ paths:
                     status: 409
                     title: Conflict
                     type: https://kumi.dev/errors/KUMI-0006
+                KUMI-0009:
+                  summary: Request with this Idempotency-Key is in progress
+                  value:
+                    code: KUMI-0009
+                    status: 409
+                    title: Request with this Idempotency-Key is in progress
+                    type: https://kumi.dev/errors/KUMI-0009
+                KURA-0025:
+                  summary: Already exists
+                  value:
+                    code: KURA-0025
+                    status: 409
+                    title: Already exists
+                    type: https://kumi.dev/errors/KURA-0025
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -2564,6 +2620,8 @@ paths:
                       code:
                         enum:
                           - KUMI-0006
+                          - KUMI-0009
+                          - KURA-0025
                         type: string
                     type: object
           description: Conflict
@@ -2571,6 +2629,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0008:
+                  summary: Idempotency-Key reused with a different request
+                  value:
+                    code: KUMI-0008
+                    status: 422
+                    title: Idempotency-Key reused with a different request
+                    type: https://kumi.dev/errors/KUMI-0008
                 KURA-0014:
                   summary: Unknown ledger
                   value:
@@ -2591,6 +2656,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0008
                           - KURA-0014
                           - KURA-0021
                         type: string
@@ -2684,12 +2750,16 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0006
+        - KUMI-0008
+        - KUMI-0009
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
         - KURA-0014
         - KURA-0021
+        - KURA-0025
       x-kumi-surface: write
   /kura/v1/accounts/{account_id}:
     get:
@@ -2812,6 +2882,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -2820,6 +2897,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -2848,20 +2926,20 @@ paths:
           content:
             application/problem+json:
               examples:
-                KUMI-0006:
-                  summary: Conflict
+                KURA-0026:
+                  summary: min_version not reached
                   value:
-                    code: KUMI-0006
+                    code: KURA-0026
                     status: 409
-                    title: Conflict
-                    type: https://kumi.dev/errors/KUMI-0006
+                    title: min_version not reached
+                    type: https://kumi.dev/errors/KURA-0026
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
                   - properties:
                       code:
                         enum:
-                          - KUMI-0006
+                          - KURA-0026
                         type: string
                     type: object
           description: Conflict
@@ -2958,11 +3036,12 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0005
-        - KUMI-0006
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
+        - KURA-0026
       x-kumi-surface: query
     patch:
       description: |-
@@ -2987,9 +3066,11 @@ paths:
             description: UUIDv7 generated by the server
             format: uuid
             type: string
-        - in: header
+        - description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
+          in: header
           name: Idempotency-Key
           schema:
+            description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
             maxLength: 255
             minLength: 1
             type: string
@@ -3030,6 +3111,10 @@ paths:
                 $ref: "#/components/schemas/Account"
           description: The updated account
           headers:
+            Idempotent-Replayed:
+              schema:
+                description: true when the response is a replay of an earlier request.
+                type: boolean
             RateLimit:
               description: Remaining requests and seconds to the reset of the tenant's quota (IETF RateLimit header fields draft).
               schema:
@@ -3106,6 +3191,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -3114,6 +3206,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -3142,6 +3235,20 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0006:
+                  summary: Conflict
+                  value:
+                    code: KUMI-0006
+                    status: 409
+                    title: Conflict
+                    type: https://kumi.dev/errors/KUMI-0006
+                KUMI-0009:
+                  summary: Request with this Idempotency-Key is in progress
+                  value:
+                    code: KUMI-0009
+                    status: 409
+                    title: Request with this Idempotency-Key is in progress
+                    type: https://kumi.dev/errors/KUMI-0009
                 KURA-0015:
                   summary: Invalid account status transition
                   value:
@@ -3155,6 +3262,8 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0006
+                          - KUMI-0009
                           - KURA-0015
                         type: string
                     type: object
@@ -3163,6 +3272,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0008:
+                  summary: Idempotency-Key reused with a different request
+                  value:
+                    code: KUMI-0008
+                    status: 422
+                    title: Idempotency-Key reused with a different request
+                    type: https://kumi.dev/errors/KUMI-0008
                 KURA-0017:
                   summary: Account has a pending balance or holds
                   value:
@@ -3183,6 +3299,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0008
                           - KURA-0017
                           - KURA-0021
                         type: string
@@ -3276,10 +3393,14 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0005
+        - KUMI-0006
+        - KUMI-0008
+        - KUMI-0009
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
         - KURA-0015
         - KURA-0017
         - KURA-0021
@@ -3453,6 +3574,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -3461,6 +3589,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -3579,6 +3708,7 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
       x-kumi-surface: query
   /kura/v1/accounts/{account_id}/balances/{asset}:
     get:
@@ -3589,7 +3719,7 @@ paths:
         With `at`, answers the balance as it was at that instant
         (`GET /kura/v1/accounts/{account_id}/balances/BRL?at=2026-12-01T00:00:00Z`). `at` and
         `min_version` can be sent together: the projection must first reach `min_version`
-        (otherwise `409` `KUMI-0006`), then the balance at `at` is read, so the `version` in
+        (otherwise `409` `KURA-0026`), then the balance at `at` is read, so the `version` in
         the answer may be lower than `min_version`. A balance with no change at or before `at`
         answers `404`.
       operationId: getBalance
@@ -3748,6 +3878,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -3756,6 +3893,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -3784,20 +3922,20 @@ paths:
           content:
             application/problem+json:
               examples:
-                KUMI-0006:
-                  summary: Conflict
+                KURA-0026:
+                  summary: min_version not reached
                   value:
-                    code: KUMI-0006
+                    code: KURA-0026
                     status: 409
-                    title: Conflict
-                    type: https://kumi.dev/errors/KUMI-0006
+                    title: min_version not reached
+                    type: https://kumi.dev/errors/KURA-0026
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
                   - properties:
                       code:
                         enum:
-                          - KUMI-0006
+                          - KURA-0026
                         type: string
                     type: object
           description: Conflict
@@ -3895,11 +4033,12 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0005
-        - KUMI-0006
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
+        - KURA-0026
       x-kumi-surface: query
     put:
       description: |-
@@ -3930,9 +4069,11 @@ paths:
             default: default
             pattern: ^[a-z0-9_.-]{1,64}$
             type: string
-        - in: header
+        - description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
+          in: header
           name: Idempotency-Key
           schema:
+            description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
             maxLength: 255
             minLength: 1
             type: string
@@ -3966,6 +4107,10 @@ paths:
                 $ref: "#/components/schemas/Balance"
           description: The balance
           headers:
+            Idempotent-Replayed:
+              schema:
+                description: true when the response is a replay of an earlier request.
+                type: boolean
             RateLimit:
               description: Remaining requests and seconds to the reset of the tenant's quota (IETF RateLimit header fields draft).
               schema:
@@ -4047,6 +4192,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -4055,6 +4207,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -4079,10 +4232,46 @@ paths:
                         type: string
                     type: object
           description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0006:
+                  summary: Conflict
+                  value:
+                    code: KUMI-0006
+                    status: 409
+                    title: Conflict
+                    type: https://kumi.dev/errors/KUMI-0006
+                KUMI-0009:
+                  summary: Request with this Idempotency-Key is in progress
+                  value:
+                    code: KUMI-0009
+                    status: 409
+                    title: Request with this Idempotency-Key is in progress
+                    type: https://kumi.dev/errors/KUMI-0009
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0006
+                          - KUMI-0009
+                        type: string
+                    type: object
+          description: Conflict
         "422":
           content:
             application/problem+json:
               examples:
+                KUMI-0008:
+                  summary: Idempotency-Key reused with a different request
+                  value:
+                    code: KUMI-0008
+                    status: 422
+                    title: Idempotency-Key reused with a different request
+                    type: https://kumi.dev/errors/KUMI-0008
                 KURA-0009:
                   summary: Unknown asset
                   value:
@@ -4103,6 +4292,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0008
                           - KURA-0009
                           - KURA-0016
                         type: string
@@ -4196,10 +4386,14 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0005
+        - KUMI-0006
+        - KUMI-0008
+        - KUMI-0009
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
         - KURA-0009
         - KURA-0016
       x-kumi-surface: write
@@ -4393,6 +4587,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -4401,6 +4602,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -4429,20 +4631,20 @@ paths:
           content:
             application/problem+json:
               examples:
-                KUMI-0006:
-                  summary: Conflict
+                KURA-0026:
+                  summary: min_version not reached
                   value:
-                    code: KUMI-0006
+                    code: KURA-0026
                     status: 409
-                    title: Conflict
-                    type: https://kumi.dev/errors/KUMI-0006
+                    title: min_version not reached
+                    type: https://kumi.dev/errors/KURA-0026
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
                   - properties:
                       code:
                         enum:
-                          - KUMI-0006
+                          - KURA-0026
                         type: string
                     type: object
           description: Conflict
@@ -4540,12 +4742,13 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0005
-        - KUMI-0006
         - KUMI-0011
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
+        - KURA-0026
       x-kumi-surface: query
   /kura/v1/assets:
     get:
@@ -4672,6 +4875,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -4680,6 +4890,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -4775,14 +4986,17 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
       x-kumi-surface: query
     post:
       description: The code and the scale of an asset can never change.
       operationId: createAsset
       parameters:
-        - in: header
+        - description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
+          in: header
           name: Idempotency-Key
           schema:
+            description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
             maxLength: 255
             minLength: 1
             type: string
@@ -4820,6 +5034,10 @@ paths:
                 $ref: "#/components/schemas/Asset"
           description: Asset registered
           headers:
+            Idempotent-Replayed:
+              schema:
+                description: true when the response is a replay of an earlier request.
+                type: boolean
             RateLimit:
               description: Remaining requests and seconds to the reset of the tenant's quota (IETF RateLimit header fields draft).
               schema:
@@ -4896,6 +5114,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -4904,6 +5129,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -4918,6 +5144,20 @@ paths:
                     status: 409
                     title: Conflict
                     type: https://kumi.dev/errors/KUMI-0006
+                KUMI-0009:
+                  summary: Request with this Idempotency-Key is in progress
+                  value:
+                    code: KUMI-0009
+                    status: 409
+                    title: Request with this Idempotency-Key is in progress
+                    type: https://kumi.dev/errors/KUMI-0009
+                KURA-0025:
+                  summary: Already exists
+                  value:
+                    code: KURA-0025
+                    status: 409
+                    title: Already exists
+                    type: https://kumi.dev/errors/KURA-0025
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -4925,9 +5165,32 @@ paths:
                       code:
                         enum:
                           - KUMI-0006
+                          - KUMI-0009
+                          - KURA-0025
                         type: string
                     type: object
           description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0008:
+                  summary: Idempotency-Key reused with a different request
+                  value:
+                    code: KUMI-0008
+                    status: 422
+                    title: Idempotency-Key reused with a different request
+                    type: https://kumi.dev/errors/KUMI-0008
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0008
+                        type: string
+                    type: object
+          description: Unprocessable Entity
         "429":
           content:
             application/problem+json:
@@ -5016,10 +5279,14 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0006
+        - KUMI-0008
+        - KUMI-0009
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
+        - KURA-0025
       x-kumi-surface: write
   /kura/v1/assets/{asset}:
     get:
@@ -5136,6 +5403,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -5144,6 +5418,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -5172,20 +5447,20 @@ paths:
           content:
             application/problem+json:
               examples:
-                KUMI-0006:
-                  summary: Conflict
+                KURA-0026:
+                  summary: min_version not reached
                   value:
-                    code: KUMI-0006
+                    code: KURA-0026
                     status: 409
-                    title: Conflict
-                    type: https://kumi.dev/errors/KUMI-0006
+                    title: min_version not reached
+                    type: https://kumi.dev/errors/KURA-0026
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
                   - properties:
                       code:
                         enum:
-                          - KUMI-0006
+                          - KURA-0026
                         type: string
                     type: object
           description: Conflict
@@ -5282,11 +5557,12 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0005
-        - KUMI-0006
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
+        - KURA-0026
       x-kumi-surface: query
   /kura/v1/holders:
     get:
@@ -5432,6 +5708,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -5440,6 +5723,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -5536,17 +5820,23 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
       x-kumi-surface: query
     post:
       description: |-
         The holder starts `active`. `document` is a CPF for `individual` and a CNPJ for `company`,
         validated by its check digits and unique per tenant: a second holder with the same document
-        is `409` `KUMI-0006`. Link accounts to it with `holder_id` on createAccount.
+        is `409` `KURA-0025`. Link accounts to it with `holder_id` on createAccount.
+
+        A replay with the same `Idempotency-Key` answers the same holder as it is now: Kura keeps no
+        copy of a holder's data with the key.
       operationId: createHolder
       parameters:
-        - in: header
+        - description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
+          in: header
           name: Idempotency-Key
           schema:
+            description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
             maxLength: 255
             minLength: 1
             type: string
@@ -5585,6 +5875,10 @@ paths:
                 $ref: "#/components/schemas/Holder"
           description: Holder registered
           headers:
+            Idempotent-Replayed:
+              schema:
+                description: true when the response is a replay of an earlier request.
+                type: boolean
             RateLimit:
               description: Remaining requests and seconds to the reset of the tenant's quota (IETF RateLimit header fields draft).
               schema:
@@ -5661,6 +5955,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -5669,6 +5970,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -5683,6 +5985,20 @@ paths:
                     status: 409
                     title: Conflict
                     type: https://kumi.dev/errors/KUMI-0006
+                KUMI-0009:
+                  summary: Request with this Idempotency-Key is in progress
+                  value:
+                    code: KUMI-0009
+                    status: 409
+                    title: Request with this Idempotency-Key is in progress
+                    type: https://kumi.dev/errors/KUMI-0009
+                KURA-0025:
+                  summary: Already exists
+                  value:
+                    code: KURA-0025
+                    status: 409
+                    title: Already exists
+                    type: https://kumi.dev/errors/KURA-0025
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -5690,9 +6006,32 @@ paths:
                       code:
                         enum:
                           - KUMI-0006
+                          - KUMI-0009
+                          - KURA-0025
                         type: string
                     type: object
           description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0008:
+                  summary: Idempotency-Key reused with a different request
+                  value:
+                    code: KUMI-0008
+                    status: 422
+                    title: Idempotency-Key reused with a different request
+                    type: https://kumi.dev/errors/KUMI-0008
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0008
+                        type: string
+                    type: object
+          description: Unprocessable Entity
         "429":
           content:
             application/problem+json:
@@ -5781,10 +6120,14 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0006
+        - KUMI-0008
+        - KUMI-0009
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
+        - KURA-0025
       x-kumi-surface: write
   /kura/v1/holders/{holder_id}:
     get:
@@ -5904,6 +6247,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -5912,6 +6262,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -5940,20 +6291,20 @@ paths:
           content:
             application/problem+json:
               examples:
-                KUMI-0006:
-                  summary: Conflict
+                KURA-0026:
+                  summary: min_version not reached
                   value:
-                    code: KUMI-0006
+                    code: KURA-0026
                     status: 409
-                    title: Conflict
-                    type: https://kumi.dev/errors/KUMI-0006
+                    title: min_version not reached
+                    type: https://kumi.dev/errors/KURA-0026
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
                   - properties:
                       code:
                         enum:
-                          - KUMI-0006
+                          - KURA-0026
                         type: string
                     type: object
           description: Conflict
@@ -6051,16 +6402,20 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0005
-        - KUMI-0006
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
+        - KURA-0026
       x-kumi-surface: query
     patch:
       description: |-
         Omitted fields are kept. `document` and `type` cannot be changed. An `inactive` holder
         keeps its accounts and can be activated again.
+
+        A replay with the same `Idempotency-Key` answers the same holder as it is now: Kura keeps no
+        copy of a holder's data with the key.
       operationId: updateHolder
       parameters:
         - description: UUIDv7 generated by the server
@@ -6071,9 +6426,11 @@ paths:
             description: UUIDv7 generated by the server
             format: uuid
             type: string
-        - in: header
+        - description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
+          in: header
           name: Idempotency-Key
           schema:
+            description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
             maxLength: 255
             minLength: 1
             type: string
@@ -6105,6 +6462,10 @@ paths:
                 $ref: "#/components/schemas/Holder"
           description: The updated holder
           headers:
+            Idempotent-Replayed:
+              schema:
+                description: true when the response is a replay of an earlier request.
+                type: boolean
             RateLimit:
               description: Remaining requests and seconds to the reset of the tenant's quota (IETF RateLimit header fields draft).
               schema:
@@ -6181,6 +6542,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -6189,6 +6557,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -6224,6 +6593,13 @@ paths:
                     status: 409
                     title: Conflict
                     type: https://kumi.dev/errors/KUMI-0006
+                KUMI-0009:
+                  summary: Request with this Idempotency-Key is in progress
+                  value:
+                    code: KUMI-0009
+                    status: 409
+                    title: Request with this Idempotency-Key is in progress
+                    type: https://kumi.dev/errors/KUMI-0009
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -6231,9 +6607,31 @@ paths:
                       code:
                         enum:
                           - KUMI-0006
+                          - KUMI-0009
                         type: string
                     type: object
           description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0008:
+                  summary: Idempotency-Key reused with a different request
+                  value:
+                    code: KUMI-0008
+                    status: 422
+                    title: Idempotency-Key reused with a different request
+                    type: https://kumi.dev/errors/KUMI-0008
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0008
+                        type: string
+                    type: object
+          description: Unprocessable Entity
         "429":
           content:
             application/problem+json:
@@ -6323,10 +6721,13 @@ paths:
         - KUMI-0004
         - KUMI-0005
         - KUMI-0006
+        - KUMI-0008
+        - KUMI-0009
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
       x-kumi-surface: write
   /kura/v1/holders/{holder_id}/accounts:
     get:
@@ -6465,6 +6866,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -6473,6 +6881,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -6592,6 +7001,7 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
       x-kumi-surface: query
   /kura/v1/holds:
     get:
@@ -6741,6 +7151,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -6749,6 +7166,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -6844,6 +7262,7 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
       x-kumi-surface: query
     post:
       description: |-
@@ -6995,6 +7414,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -7003,6 +7429,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -7024,6 +7451,13 @@ paths:
                     status: 409
                     title: Request with this Idempotency-Key is in progress
                     type: https://kumi.dev/errors/KUMI-0009
+                KURA-0025:
+                  summary: Already exists
+                  value:
+                    code: KURA-0025
+                    status: 409
+                    title: Already exists
+                    type: https://kumi.dev/errors/KURA-0025
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -7032,6 +7466,7 @@ paths:
                         enum:
                           - KUMI-0006
                           - KUMI-0009
+                          - KURA-0025
                         type: string
                     type: object
           description: Conflict
@@ -7207,6 +7642,7 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
         - KURA-0001
         - KURA-0002
         - KURA-0008
@@ -7214,6 +7650,7 @@ paths:
         - KURA-0013
         - KURA-0014
         - KURA-0016
+        - KURA-0025
       x-kumi-surface: write
   /kura/v1/holds/{hold_id}:
     get:
@@ -7340,6 +7777,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -7348,6 +7792,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -7376,20 +7821,20 @@ paths:
           content:
             application/problem+json:
               examples:
-                KUMI-0006:
-                  summary: Conflict
+                KURA-0026:
+                  summary: min_version not reached
                   value:
-                    code: KUMI-0006
+                    code: KURA-0026
                     status: 409
-                    title: Conflict
-                    type: https://kumi.dev/errors/KUMI-0006
+                    title: min_version not reached
+                    type: https://kumi.dev/errors/KURA-0026
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
                   - properties:
                       code:
                         enum:
-                          - KUMI-0006
+                          - KURA-0026
                         type: string
                     type: object
           description: Conflict
@@ -7486,11 +7931,12 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0005
-        - KUMI-0006
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
+        - KURA-0026
       x-kumi-surface: query
   /kura/v1/holds/{hold_id}/cancel:
     post:
@@ -7631,6 +8077,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -7639,6 +8092,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -7667,6 +8121,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0006:
+                  summary: Conflict
+                  value:
+                    code: KUMI-0006
+                    status: 409
+                    title: Conflict
+                    type: https://kumi.dev/errors/KUMI-0006
                 KUMI-0009:
                   summary: Request with this Idempotency-Key is in progress
                   value:
@@ -7687,6 +8148,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0006
                           - KUMI-0009
                           - KURA-0003
                         type: string
@@ -7801,6 +8263,7 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0005
+        - KUMI-0006
         - KUMI-0007
         - KUMI-0008
         - KUMI-0009
@@ -7808,6 +8271,7 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
         - KURA-0003
       x-kumi-surface: write
   /kura/v1/holds/{hold_id}/commit:
@@ -8026,6 +8490,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -8034,6 +8505,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -8083,6 +8555,13 @@ paths:
                     status: 409
                     title: Hold already settled
                     type: https://kumi.dev/errors/KURA-0003
+                KURA-0025:
+                  summary: Already exists
+                  value:
+                    code: KURA-0025
+                    status: 409
+                    title: Already exists
+                    type: https://kumi.dev/errors/KURA-0025
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -8092,6 +8571,7 @@ paths:
                           - KUMI-0006
                           - KUMI-0009
                           - KURA-0003
+                          - KURA-0025
                         type: string
                     type: object
           description: Conflict
@@ -8324,6 +8804,7 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
         - KURA-0001
         - KURA-0002
         - KURA-0003
@@ -8339,6 +8820,7 @@ paths:
         - KURA-0019
         - KURA-0022
         - KURA-0023
+        - KURA-0025
       x-kumi-surface: write
   /kura/v1/ledgers:
     get:
@@ -8463,6 +8945,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -8471,6 +8960,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -8566,18 +9056,21 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
       x-kumi-surface: query
     post:
       description: |-
         A ledger groups the accounts, routes and transactions that post together. The name is
-        unique per tenant: a second ledger with the same name is `409` `KUMI-0006`. Every account
+        unique per tenant: a second ledger with the same name is `409` `KURA-0025`. Every account
         belongs to exactly one ledger, and a transaction only moves money between accounts of the
         same ledger.
       operationId: createLedger
       parameters:
-        - in: header
+        - description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
+          in: header
           name: Idempotency-Key
           schema:
+            description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
             maxLength: 255
             minLength: 1
             type: string
@@ -8606,6 +9099,10 @@ paths:
                 $ref: "#/components/schemas/Ledger"
           description: Ledger created
           headers:
+            Idempotent-Replayed:
+              schema:
+                description: true when the response is a replay of an earlier request.
+                type: boolean
             RateLimit:
               description: Remaining requests and seconds to the reset of the tenant's quota (IETF RateLimit header fields draft).
               schema:
@@ -8682,6 +9179,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
                 KUMI-0017:
                   summary: License expired
                   value:
@@ -8697,6 +9201,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                           - KUMI-0017
                         type: string
                     type: object
@@ -8712,6 +9217,20 @@ paths:
                     status: 409
                     title: Conflict
                     type: https://kumi.dev/errors/KUMI-0006
+                KUMI-0009:
+                  summary: Request with this Idempotency-Key is in progress
+                  value:
+                    code: KUMI-0009
+                    status: 409
+                    title: Request with this Idempotency-Key is in progress
+                    type: https://kumi.dev/errors/KUMI-0009
+                KURA-0025:
+                  summary: Already exists
+                  value:
+                    code: KURA-0025
+                    status: 409
+                    title: Already exists
+                    type: https://kumi.dev/errors/KURA-0025
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -8719,9 +9238,32 @@ paths:
                       code:
                         enum:
                           - KUMI-0006
+                          - KUMI-0009
+                          - KURA-0025
                         type: string
                     type: object
           description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0008:
+                  summary: Idempotency-Key reused with a different request
+                  value:
+                    code: KUMI-0008
+                    status: 422
+                    title: Idempotency-Key reused with a different request
+                    type: https://kumi.dev/errors/KUMI-0008
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0008
+                        type: string
+                    type: object
+          description: Unprocessable Entity
         "429":
           content:
             application/problem+json:
@@ -8810,11 +9352,15 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0006
+        - KUMI-0008
+        - KUMI-0009
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
         - KUMI-0017
+        - KURA-0025
       x-kumi-surface: write
   /kura/v1/ledgers/{ledger_id}:
     get:
@@ -8931,6 +9477,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -8939,6 +9492,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -8967,20 +9521,20 @@ paths:
           content:
             application/problem+json:
               examples:
-                KUMI-0006:
-                  summary: Conflict
+                KURA-0026:
+                  summary: min_version not reached
                   value:
-                    code: KUMI-0006
+                    code: KURA-0026
                     status: 409
-                    title: Conflict
-                    type: https://kumi.dev/errors/KUMI-0006
+                    title: min_version not reached
+                    type: https://kumi.dev/errors/KURA-0026
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
                   - properties:
                       code:
                         enum:
-                          - KUMI-0006
+                          - KURA-0026
                         type: string
                     type: object
           description: Conflict
@@ -9077,11 +9631,12 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0005
-        - KUMI-0006
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
+        - KURA-0026
       x-kumi-surface: query
   /kura/v1/ledgers/{ledger_id}/closes:
     get:
@@ -9230,6 +9785,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -9238,6 +9800,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -9333,6 +9896,7 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
       x-kumi-surface: query
   /kura/v1/ledgers/{ledger_id}/closes/{day}:
     get:
@@ -9471,6 +10035,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -9479,6 +10050,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -9595,6 +10167,7 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
       x-kumi-surface: query
   /kura/v1/ledgers/{ledger_id}/closes/{day}/balances:
     get:
@@ -9762,6 +10335,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -9770,6 +10350,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -9887,6 +10468,7 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
       x-kumi-surface: query
   /kura/v1/ledgers/{ledger_id}/routes:
     get:
@@ -10015,6 +10597,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -10023,6 +10612,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -10118,6 +10708,7 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
       x-kumi-surface: query
     post:
       description: |-
@@ -10145,9 +10736,11 @@ paths:
             description: UUIDv7 generated by the server
             format: uuid
             type: string
-        - in: header
+        - description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
+          in: header
           name: Idempotency-Key
           schema:
+            description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
             maxLength: 255
             minLength: 1
             type: string
@@ -10232,6 +10825,10 @@ paths:
                 $ref: "#/components/schemas/Route"
           description: Route defined
           headers:
+            Idempotent-Replayed:
+              schema:
+                description: true when the response is a replay of an earlier request.
+                type: boolean
             RateLimit:
               description: Remaining requests and seconds to the reset of the tenant's quota (IETF RateLimit header fields draft).
               schema:
@@ -10308,6 +10905,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -10316,6 +10920,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -10330,6 +10935,20 @@ paths:
                     status: 409
                     title: Conflict
                     type: https://kumi.dev/errors/KUMI-0006
+                KUMI-0009:
+                  summary: Request with this Idempotency-Key is in progress
+                  value:
+                    code: KUMI-0009
+                    status: 409
+                    title: Request with this Idempotency-Key is in progress
+                    type: https://kumi.dev/errors/KUMI-0009
+                KURA-0025:
+                  summary: Already exists
+                  value:
+                    code: KURA-0025
+                    status: 409
+                    title: Already exists
+                    type: https://kumi.dev/errors/KURA-0025
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -10337,6 +10956,8 @@ paths:
                       code:
                         enum:
                           - KUMI-0006
+                          - KUMI-0009
+                          - KURA-0025
                         type: string
                     type: object
           description: Conflict
@@ -10344,6 +10965,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0008:
+                  summary: Idempotency-Key reused with a different request
+                  value:
+                    code: KUMI-0008
+                    status: 422
+                    title: Idempotency-Key reused with a different request
+                    type: https://kumi.dev/errors/KUMI-0008
                 KURA-0008:
                   summary: Unknown account
                   value:
@@ -10378,6 +11006,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0008
                           - KURA-0008
                           - KURA-0009
                           - KURA-0014
@@ -10473,14 +11102,18 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0006
+        - KUMI-0008
+        - KUMI-0009
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
         - KURA-0008
         - KURA-0009
         - KURA-0014
         - KURA-0020
+        - KURA-0025
       x-kumi-surface: write
   /kura/v1/ledgers/{ledger_id}/routes/{route_code}:
     delete:
@@ -10505,9 +11138,11 @@ paths:
           schema:
             pattern: ^[a-z][a-z0-9_.-]{0,63}$
             type: string
-        - in: header
+        - description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
+          in: header
           name: Idempotency-Key
           schema:
+            description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
             maxLength: 255
             minLength: 1
             type: string
@@ -10543,6 +11178,10 @@ paths:
                 $ref: "#/components/schemas/Route"
           description: The route, inactive
           headers:
+            Idempotent-Replayed:
+              schema:
+                description: true when the response is a replay of an earlier request.
+                type: boolean
             RateLimit:
               description: Remaining requests and seconds to the reset of the tenant's quota (IETF RateLimit header fields draft).
               schema:
@@ -10619,6 +11258,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -10627,6 +11273,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -10651,6 +11298,56 @@ paths:
                         type: string
                     type: object
           description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0006:
+                  summary: Conflict
+                  value:
+                    code: KUMI-0006
+                    status: 409
+                    title: Conflict
+                    type: https://kumi.dev/errors/KUMI-0006
+                KUMI-0009:
+                  summary: Request with this Idempotency-Key is in progress
+                  value:
+                    code: KUMI-0009
+                    status: 409
+                    title: Request with this Idempotency-Key is in progress
+                    type: https://kumi.dev/errors/KUMI-0009
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0006
+                          - KUMI-0009
+                        type: string
+                    type: object
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0008:
+                  summary: Idempotency-Key reused with a different request
+                  value:
+                    code: KUMI-0008
+                    status: 422
+                    title: Idempotency-Key reused with a different request
+                    type: https://kumi.dev/errors/KUMI-0008
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0008
+                        type: string
+                    type: object
+          description: Unprocessable Entity
         "429":
           content:
             application/problem+json:
@@ -10739,10 +11436,14 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0005
+        - KUMI-0006
+        - KUMI-0008
+        - KUMI-0009
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
       x-kumi-surface: write
     get:
       description: |-
@@ -10882,6 +11583,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -10890,6 +11598,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -10918,20 +11627,20 @@ paths:
           content:
             application/problem+json:
               examples:
-                KUMI-0006:
-                  summary: Conflict
+                KURA-0026:
+                  summary: min_version not reached
                   value:
-                    code: KUMI-0006
+                    code: KURA-0026
                     status: 409
-                    title: Conflict
-                    type: https://kumi.dev/errors/KUMI-0006
+                    title: min_version not reached
+                    type: https://kumi.dev/errors/KURA-0026
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
                   - properties:
                       code:
                         enum:
-                          - KUMI-0006
+                          - KURA-0026
                         type: string
                     type: object
           description: Conflict
@@ -11028,11 +11737,12 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0005
-        - KUMI-0006
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
+        - KURA-0026
       x-kumi-surface: query
     put:
       description: |-
@@ -11056,9 +11766,11 @@ paths:
           schema:
             pattern: ^[a-z][a-z0-9_.-]{0,63}$
             type: string
-        - in: header
+        - description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
+          in: header
           name: Idempotency-Key
           schema:
+            description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
             maxLength: 255
             minLength: 1
             type: string
@@ -11118,6 +11830,10 @@ paths:
                 $ref: "#/components/schemas/Route"
           description: New version published
           headers:
+            Idempotent-Replayed:
+              schema:
+                description: true when the response is a replay of an earlier request.
+                type: boolean
             RateLimit:
               description: Remaining requests and seconds to the reset of the tenant's quota (IETF RateLimit header fields draft).
               schema:
@@ -11194,6 +11910,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -11202,6 +11925,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -11226,10 +11950,46 @@ paths:
                         type: string
                     type: object
           description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0006:
+                  summary: Conflict
+                  value:
+                    code: KUMI-0006
+                    status: 409
+                    title: Conflict
+                    type: https://kumi.dev/errors/KUMI-0006
+                KUMI-0009:
+                  summary: Request with this Idempotency-Key is in progress
+                  value:
+                    code: KUMI-0009
+                    status: 409
+                    title: Request with this Idempotency-Key is in progress
+                    type: https://kumi.dev/errors/KUMI-0009
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0006
+                          - KUMI-0009
+                        type: string
+                    type: object
+          description: Conflict
         "422":
           content:
             application/problem+json:
               examples:
+                KUMI-0008:
+                  summary: Idempotency-Key reused with a different request
+                  value:
+                    code: KUMI-0008
+                    status: 422
+                    title: Idempotency-Key reused with a different request
+                    type: https://kumi.dev/errors/KUMI-0008
                 KURA-0008:
                   summary: Unknown account
                   value:
@@ -11257,6 +12017,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0008
                           - KURA-0008
                           - KURA-0009
                           - KURA-0020
@@ -11351,10 +12112,14 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0005
+        - KUMI-0006
+        - KUMI-0008
+        - KUMI-0009
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
         - KURA-0008
         - KURA-0009
         - KURA-0020
@@ -11381,9 +12146,11 @@ paths:
           schema:
             pattern: ^[a-z][a-z0-9_.-]{0,63}$
             type: string
-        - in: header
+        - description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
+          in: header
           name: Idempotency-Key
           schema:
+            description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
             maxLength: 255
             minLength: 1
             type: string
@@ -11427,6 +12194,10 @@ paths:
                 $ref: "#/components/schemas/FeePackage"
           description: The fee package, inactive
           headers:
+            Idempotent-Replayed:
+              schema:
+                description: true when the response is a replay of an earlier request.
+                type: boolean
             RateLimit:
               description: Remaining requests and seconds to the reset of the tenant's quota (IETF RateLimit header fields draft).
               schema:
@@ -11508,6 +12279,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -11516,6 +12294,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -11540,6 +12319,56 @@ paths:
                         type: string
                     type: object
           description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0006:
+                  summary: Conflict
+                  value:
+                    code: KUMI-0006
+                    status: 409
+                    title: Conflict
+                    type: https://kumi.dev/errors/KUMI-0006
+                KUMI-0009:
+                  summary: Request with this Idempotency-Key is in progress
+                  value:
+                    code: KUMI-0009
+                    status: 409
+                    title: Request with this Idempotency-Key is in progress
+                    type: https://kumi.dev/errors/KUMI-0009
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0006
+                          - KUMI-0009
+                        type: string
+                    type: object
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0008:
+                  summary: Idempotency-Key reused with a different request
+                  value:
+                    code: KUMI-0008
+                    status: 422
+                    title: Idempotency-Key reused with a different request
+                    type: https://kumi.dev/errors/KUMI-0008
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0008
+                        type: string
+                    type: object
+          description: Unprocessable Entity
         "429":
           content:
             application/problem+json:
@@ -11628,10 +12457,14 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0005
+        - KUMI-0006
+        - KUMI-0008
+        - KUMI-0009
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
       x-kumi-surface: write
     get:
       description: |-
@@ -11778,6 +12611,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -11786,6 +12626,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -11814,20 +12655,20 @@ paths:
           content:
             application/problem+json:
               examples:
-                KUMI-0006:
-                  summary: Conflict
+                KURA-0026:
+                  summary: min_version not reached
                   value:
-                    code: KUMI-0006
+                    code: KURA-0026
                     status: 409
-                    title: Conflict
-                    type: https://kumi.dev/errors/KUMI-0006
+                    title: min_version not reached
+                    type: https://kumi.dev/errors/KURA-0026
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
                   - properties:
                       code:
                         enum:
-                          - KUMI-0006
+                          - KURA-0026
                         type: string
                     type: object
           description: Conflict
@@ -11924,11 +12765,12 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0005
-        - KUMI-0006
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
+        - KURA-0026
       x-kumi-surface: query
     put:
       description: |-
@@ -11976,9 +12818,11 @@ paths:
           schema:
             pattern: ^[a-z][a-z0-9_.-]{0,63}$
             type: string
-        - in: header
+        - description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
+          in: header
           name: Idempotency-Key
           schema:
+            description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
             maxLength: 255
             minLength: 1
             type: string
@@ -12048,6 +12892,10 @@ paths:
                 $ref: "#/components/schemas/FeePackage"
           description: New version published
           headers:
+            Idempotent-Replayed:
+              schema:
+                description: true when the response is a replay of an earlier request.
+                type: boolean
             RateLimit:
               description: Remaining requests and seconds to the reset of the tenant's quota (IETF RateLimit header fields draft).
               schema:
@@ -12176,6 +13024,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -12184,6 +13039,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -12198,6 +13054,13 @@ paths:
                     status: 409
                     title: Conflict
                     type: https://kumi.dev/errors/KUMI-0006
+                KUMI-0009:
+                  summary: Request with this Idempotency-Key is in progress
+                  value:
+                    code: KUMI-0009
+                    status: 409
+                    title: Request with this Idempotency-Key is in progress
+                    type: https://kumi.dev/errors/KUMI-0009
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -12205,6 +13068,7 @@ paths:
                       code:
                         enum:
                           - KUMI-0006
+                          - KUMI-0009
                         type: string
                     type: object
           description: Conflict
@@ -12212,6 +13076,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0008:
+                  summary: Idempotency-Key reused with a different request
+                  value:
+                    code: KUMI-0008
+                    status: 422
+                    title: Idempotency-Key reused with a different request
+                    type: https://kumi.dev/errors/KUMI-0008
                 KURA-0008:
                   summary: Unknown account
                   value:
@@ -12253,6 +13124,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0008
                           - KURA-0008
                           - KURA-0009
                           - KURA-0010
@@ -12349,10 +13221,13 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0006
+        - KUMI-0008
+        - KUMI-0009
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
         - KURA-0008
         - KURA-0009
         - KURA-0010
@@ -12513,6 +13388,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -12521,9 +13403,31 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
+        "409":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0006:
+                  summary: Conflict
+                  value:
+                    code: KUMI-0006
+                    status: 409
+                    title: Conflict
+                    type: https://kumi.dev/errors/KUMI-0006
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0006
+                        type: string
+                    type: object
+          description: Conflict
         "422":
           content:
             application/problem+json:
@@ -12712,10 +13616,12 @@ paths:
         - KUMI-0002
         - KUMI-0003
         - KUMI-0004
+        - KUMI-0006
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
         - KURA-0002
         - KURA-0004
         - KURA-0008
@@ -12872,6 +13778,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -12880,6 +13793,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -12996,6 +13910,7 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
       x-kumi-surface: query
   /kura/v1/ledgers/{ledger_id}/routes/{route_code}/versions/{route_version}:
     get:
@@ -13134,6 +14049,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -13142,6 +14064,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -13258,6 +14181,7 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
       x-kumi-surface: query
   /kura/v1/license:
     get:
@@ -13361,6 +14285,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -13369,6 +14300,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -13485,6 +14417,7 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
       x-kumi-surface: query
   /kura/v1/scheduled-transactions:
     get:
@@ -13636,6 +14569,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -13644,6 +14584,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -13739,6 +14680,7 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
       x-kumi-surface: query
     post:
       description: |-
@@ -13764,7 +14706,7 @@ paths:
         get (`KUMI-0013` while it is suspended or closed, `KUMI-0003` or `KUMI-0016`), and it is
         not posted when the tenant comes back. `external_id` is unique per tenant among scheduled
         transactions; the posted transaction gets the same `external_id`, so a transaction that
-        already uses it makes the posting fail with `KUMI-0006`.
+        already uses it makes the posting fail with `KURA-0025`.
       operationId: createScheduledTransaction
       parameters:
         - description: A UUIDv7 generated by the client is recommended.
@@ -13921,6 +14863,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -13929,6 +14878,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -13950,6 +14900,13 @@ paths:
                     status: 409
                     title: Request with this Idempotency-Key is in progress
                     type: https://kumi.dev/errors/KUMI-0009
+                KURA-0025:
+                  summary: Already exists
+                  value:
+                    code: KURA-0025
+                    status: 409
+                    title: Already exists
+                    type: https://kumi.dev/errors/KURA-0025
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -13958,6 +14915,7 @@ paths:
                         enum:
                           - KUMI-0006
                           - KUMI-0009
+                          - KURA-0025
                         type: string
                     type: object
           description: Conflict
@@ -14157,6 +15115,7 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
         - KURA-0002
         - KURA-0004
         - KURA-0008
@@ -14167,6 +15126,7 @@ paths:
         - KURA-0014
         - KURA-0016
         - KURA-0019
+        - KURA-0025
       x-kumi-surface: write
   /kura/v1/scheduled-transactions/{scheduled_transaction_id}:
     get:
@@ -14322,6 +15282,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -14330,6 +15297,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -14358,20 +15326,20 @@ paths:
           content:
             application/problem+json:
               examples:
-                KUMI-0006:
-                  summary: Conflict
+                KURA-0026:
+                  summary: min_version not reached
                   value:
-                    code: KUMI-0006
+                    code: KURA-0026
                     status: 409
-                    title: Conflict
-                    type: https://kumi.dev/errors/KUMI-0006
+                    title: min_version not reached
+                    type: https://kumi.dev/errors/KURA-0026
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
                   - properties:
                       code:
                         enum:
-                          - KUMI-0006
+                          - KURA-0026
                         type: string
                     type: object
           description: Conflict
@@ -14468,11 +15436,12 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0005
-        - KUMI-0006
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
+        - KURA-0026
       x-kumi-surface: query
   /kura/v1/scheduled-transactions/{scheduled_transaction_id}/cancel:
     post:
@@ -14490,9 +15459,11 @@ paths:
             description: UUIDv7 generated by the server
             format: uuid
             type: string
-        - in: header
+        - description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
+          in: header
           name: Idempotency-Key
           schema:
+            description: Optional. With it, repeating the request answers the first response again instead of running twice. A UUIDv7 generated by the client is recommended.
             maxLength: 255
             minLength: 1
             type: string
@@ -14548,13 +15519,6 @@ paths:
                     status: 400
                     title: Validation failed
                     type: https://kumi.dev/errors/KUMI-0001
-                KUMI-0007:
-                  summary: Idempotency-Key header is required
-                  value:
-                    code: KUMI-0007
-                    status: 400
-                    title: Idempotency-Key header is required
-                    type: https://kumi.dev/errors/KUMI-0007
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -14562,7 +15526,6 @@ paths:
                       code:
                         enum:
                           - KUMI-0001
-                          - KUMI-0007
                         type: string
                     type: object
           description: Bad Request
@@ -14618,6 +15581,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -14626,6 +15596,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -14654,6 +15625,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0006:
+                  summary: Conflict
+                  value:
+                    code: KUMI-0006
+                    status: 409
+                    title: Conflict
+                    type: https://kumi.dev/errors/KUMI-0006
                 KUMI-0009:
                   summary: Request with this Idempotency-Key is in progress
                   value:
@@ -14674,6 +15652,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0006
                           - KUMI-0009
                           - KURA-0024
                         type: string
@@ -14788,13 +15767,14 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0005
-        - KUMI-0007
+        - KUMI-0006
         - KUMI-0008
         - KUMI-0009
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
         - KURA-0024
       x-kumi-surface: write
   /kura/v1/transactions:
@@ -14935,6 +15915,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -14943,6 +15930,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -15038,6 +16026,7 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
       x-kumi-surface: query
     post:
       description: |-
@@ -15274,6 +16263,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -15282,6 +16278,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -15303,6 +16300,13 @@ paths:
                     status: 409
                     title: Request with this Idempotency-Key is in progress
                     type: https://kumi.dev/errors/KUMI-0009
+                KURA-0025:
+                  summary: Already exists
+                  value:
+                    code: KURA-0025
+                    status: 409
+                    title: Already exists
+                    type: https://kumi.dev/errors/KURA-0025
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -15311,6 +16315,7 @@ paths:
                         enum:
                           - KUMI-0006
                           - KUMI-0009
+                          - KURA-0025
                         type: string
                     type: object
           description: Conflict
@@ -15526,6 +16531,7 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
         - KURA-0001
         - KURA-0002
         - KURA-0004
@@ -15538,6 +16544,7 @@ paths:
         - KURA-0016
         - KURA-0019
         - KURA-0023
+        - KURA-0025
       x-kumi-surface: write
   /kura/v1/transactions/{transaction_id}:
     get:
@@ -15678,6 +16685,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -15686,6 +16700,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -15714,20 +16729,20 @@ paths:
           content:
             application/problem+json:
               examples:
-                KUMI-0006:
-                  summary: Conflict
+                KURA-0026:
+                  summary: min_version not reached
                   value:
-                    code: KUMI-0006
+                    code: KURA-0026
                     status: 409
-                    title: Conflict
-                    type: https://kumi.dev/errors/KUMI-0006
+                    title: min_version not reached
+                    type: https://kumi.dev/errors/KURA-0026
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
                   - properties:
                       code:
                         enum:
-                          - KUMI-0006
+                          - KURA-0026
                         type: string
                     type: object
           description: Conflict
@@ -15824,11 +16839,12 @@ paths:
         - KUMI-0003
         - KUMI-0004
         - KUMI-0005
-        - KUMI-0006
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
+        - KURA-0026
       x-kumi-surface: query
   /kura/v1/transactions/{transaction_id}/reversal:
     post:
@@ -16019,6 +17035,13 @@ paths:
                     status: 403
                     title: Insufficient scope
                     type: https://kumi.dev/errors/KUMI-0004
+                KUMI-0016:
+                  summary: Usage limit reached
+                  value:
+                    code: KUMI-0016
+                    status: 403
+                    title: Usage limit reached
+                    type: https://kumi.dev/errors/KUMI-0016
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -16027,6 +17050,7 @@ paths:
                         enum:
                           - KUMI-0003
                           - KUMI-0004
+                          - KUMI-0016
                         type: string
                     type: object
           description: Forbidden
@@ -16076,6 +17100,13 @@ paths:
                     status: 409
                     title: Transaction already reversed
                     type: https://kumi.dev/errors/KURA-0006
+                KURA-0025:
+                  summary: Already exists
+                  value:
+                    code: KURA-0025
+                    status: 409
+                    title: Already exists
+                    type: https://kumi.dev/errors/KURA-0025
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -16085,6 +17116,7 @@ paths:
                           - KUMI-0006
                           - KUMI-0009
                           - KURA-0006
+                          - KURA-0025
                         type: string
                     type: object
           description: Conflict
@@ -16261,6 +17293,7 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+        - KUMI-0016
         - KURA-0001
         - KURA-0002
         - KURA-0004
@@ -16269,6 +17302,7 @@ paths:
         - KURA-0013
         - KURA-0016
         - KURA-0018
+        - KURA-0025
       x-kumi-surface: write
 servers:
   - description: Edge
@@ -16342,6 +17376,10 @@ x-kumi-errors:
     name: unavailable
     status: 503
     title: Service unavailable
+  - code: KUMI-0016
+    name: usage_limit_reached
+    status: 403
+    title: Usage limit reached
   - code: KUMI-0017
     name: license_expired
     status: 403
@@ -16442,6 +17480,14 @@ x-kumi-errors:
     name: scheduled_transaction_not_pending
     status: 409
     title: Scheduled transaction not pending
+  - code: KURA-0025
+    name: already_exists
+    status: 409
+    title: Already exists
+  - code: KURA-0026
+    name: min_version_not_reached
+    status: 409
+    title: min_version not reached
 x-kumi-scopes:
   module: kura
   scopes:

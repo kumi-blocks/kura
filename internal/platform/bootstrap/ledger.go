@@ -8,6 +8,7 @@ import (
 
 	catalogpg "github.com/kumi-blocks/kura/internal/catalog/adapters/postgres"
 	feespg "github.com/kumi-blocks/kura/internal/fees/adapters/postgres"
+	idempotencypg "github.com/kumi-blocks/kura/internal/idempotency/postgres"
 	ledgerpg "github.com/kumi-blocks/kura/internal/ledger/adapters/postgres"
 	"github.com/kumi-blocks/kura/internal/ledger/command"
 	"github.com/kumi-blocks/kura/internal/ledger/httpapi"
@@ -15,7 +16,7 @@ import (
 
 func NewPostingStore(db *pgstore.DB, txOptions ...pgstore.TxOption) *ledgerpg.Store {
 	rules := catalogpg.NewPostingRules()
-	return ledgerpg.NewStore(db, rules, feespg.NewSchedule(rules), ledgerpg.DefaultIdempotencyRetention, txOptions...)
+	return ledgerpg.NewStore(db, rules, feespg.NewSchedule(rules), idempotencypg.DefaultRetention, txOptions...)
 }
 
 func NewTransactionRoutes(db *pgstore.DB, logger *slog.Logger) *httpapi.TransactionRoutes {
