@@ -1,3 +1,9 @@
+# This file
+
+Only commands, code conventions and traps that the code does not show. What the product does, and why, goes in
+`docs/domain-rules.md` or in an ADR, never here. Read `docs/domain-rules.md` before changing behavior. A new line here
+must name something an agent would get wrong without it.
+
 # Commands
 
 - Build: `make build` (`bin/core-kura`). `make build-dev` adds `-tags kumi_dev`, the only build that trusts dev license keys.
@@ -12,10 +18,8 @@
 - The contract is code-first (huma). Operations live in `internal/*/httpapi/operations.go`, bodies in `internal/apitypes`, `KURA-*` codes in `internal/errcodes`. Never hand edit `api/openapi/kura.v1.yaml`. `TestCommittedSpecIsWhatTheCodeServes` fails when it drifts.
 - Every GET is `x-kumi-surface: query` and every other method is `write`. Envoy routes by method on this rule.
 - A new scope goes in `internal/platform/httpkit/scopes.go`. A route without exactly one declared scope fails `TestScopeBlockDeclaresExactlyTheScopesTheRoutesRequire`. Give it its `callers` and `tenant` (ADR 42). `kumi-auth` decides who calls: never compare the tenant, the client or the amr of a token in a handler (`TestOnlyKumiAuthTellsCallersApart`). A change that widens the matrix needs a reason in the commit.
-- Money scopes (`kura:transactions:write`, `kura:transactions:reverse`, `kura:holds:write`) need a DPoP token and MFA for people (ADR 16).
 - A read that returns holder data is `x-kumi-audit: sensitive`.
-- Transactions are immutable. A reversal is a new transaction with `reversal_of`.
-- Money-moving writes (transactions, reversals, holds, scheduled transactions) require `Idempotency-Key`. Other writes accept it as optional and honor it the same way: wire them through `internal/idempotency`, and never let the kept answer have holder data.
+- Wire every write through `internal/idempotency`, and never let the kept answer have holder data. The header is required on writes that move money.
 - Commit subjects start with `kura: `.
 
 # Migrations
@@ -33,10 +37,5 @@
 - Kura never creates Kafka topics. They come from the environment provisioning.
 - The process does not start without a license for `kura`. Use `make build-dev` locally.
 - With `TENANCY_FEED=file` the license carries the hash of the exact bytes of the tenants file (ADR 39). Write `config/tenants.json` only with `registry.EncodeFile`, and run `make dev-license` again after a change.
-- The projector waits for a read database that is down and never sends an event to the dead letter topic for it: `consumer.PatientDeduper` with `inbox.IsPassing` in `NewProjectorConsumer`. Any other error is tried 5 times.
-- A job that moves money asks `bootstrap.PostingAdmission` (the `Gate` of the requests) right before each posting: a refusal fails the scheduled transaction, a registry that cannot tell leaves it `scheduled` (ADR 21). Hold expiry, daily close, relay and projector run in every tenant status.
-
-# Boundaries
-
-- Kura is the ledger product. It does not sign people in (Kagi), create tenants (Kanri), deliver webhooks (Nagare) or keep the audit trail (Kiroku).
-- Tenants come only from the Kanri registry through `kumi-tenancy` (`TENANCY_FEED`).
+- A Kafka consumer uses `consumer.PatientDeduper` with `inbox.IsPassing`, as `NewProjectorConsumer` does, so that a database that is down never sends an event to the dead letter topic.
+- A job that moves money asks `bootstrap.PostingAdmission` right before each posting.
