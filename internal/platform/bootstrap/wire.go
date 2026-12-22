@@ -68,7 +68,7 @@ func Run(ctx context.Context, version string, opts ...RunOption) error {
 	if err = addLicenseCheck(a, cfg.License, checker); err != nil {
 		return err
 	}
-	tenants, err := addTenantRegistry(a, cfg)
+	tenants, err := addTenantRegistry(a, cfg, checker)
 	if err != nil {
 		return err
 	}

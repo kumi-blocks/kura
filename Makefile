@@ -11,7 +11,7 @@ SQUAWK_CHECK := $(SQUAWK) -c migrations/.squawk.toml --reporter gcc
 CHECK_IGNORE_REASONS := awk 'FNR == 1 { prev = "" } /^[[:space:]]*-- squawk-ignore/ && prev !~ /^[[:space:]]*-- reason: [^[:space:]]/ { printf "%s:%d: squawk-ignore needs a \"-- reason: ...\" line right above it\n", FILENAME, FNR; bad = 1 } { prev = $$0 } END { exit bad }'
 MIGRATIONS := $(wildcard migrations/holders/*.sql migrations/catalog/*.sql migrations/ledger/*.sql migrations/read/*.sql)
 
-.PHONY: build build-dev openapi test test-integration test-invariants lint run migrate migrate-status migrate-lint api-surfaces
+.PHONY: build build-dev openapi test test-integration test-invariants lint run dev-license migrate migrate-status migrate-lint api-surfaces
 
 build:
 	go build -ldflags "-X main.version=$(VERSION)" -o bin/core-kura ./cmd/core-kura
@@ -38,6 +38,22 @@ lint: migrate-lint api-lint
 	test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
 	go vet -tags integration ./...
 	golangci-lint run --build-tags integration ./...
+
+LICENSE_TOOL_DIR ?= ../tools/kumi-license
+LICENSE_TOOL = GOWORK=off GOFLAGS=-mod=mod GOPRIVATE='github.com/kumi-blocks/*' go -C $(LICENSE_TOOL_DIR) run .
+
+# dev-license signs the hash of config/tenants.json with a throwaway key that never reaches the disk. Run it again when
+# the file changes (ADR 39).
+dev-license:
+	@test -n "$(KUMI_LICENSE_DIR)" || (echo "set KUMI_LICENSE_DIR to a directory for the license of this repository alone" && exit 1)
+	@test -d "$(LICENSE_TOOL_DIR)" || (echo "no kumi-license in $(LICENSE_TOOL_DIR), set LICENSE_TOOL_DIR to tools/kumi-license" && exit 1)
+	@mkdir -p "$(KUMI_LICENSE_DIR)"
+	@set -e; dir="$(abspath $(KUMI_LICENSE_DIR))"; key="$$(openssl ecparam -name prime256v1 -genkey -noout)"; \
+	entry="$$(echo "$$key" | $(LICENSE_TOOL) public-key -key-stdin)"; \
+	echo "{\"keys\": [$$entry]}" > "$$dir/trusted_keys.json"; \
+	echo "$$key" | $(LICENSE_TOOL) issue -key-stdin -customer dev -deployment-id dev -products kura \
+		-tenants-file "$(CURDIR)/config/tenants.json" -expires-at 2099-12-31T00:00:00Z -out "$$dir/license.jwt"; \
+	$(LICENSE_TOOL) verify -file "$$dir/license.jwt" -tenants-file "$(CURDIR)/config/tenants.json" -trusted-keys "$$dir/trusted_keys.json"
 
 run migrate migrate-status: export KUMI_ENV ?= local
 run: build-dev

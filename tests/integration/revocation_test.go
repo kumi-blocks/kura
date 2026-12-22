@@ -64,8 +64,6 @@ func TestRevokedSubjectIsRefusedOnceTheReplicaIsReady(t *testing.T) {
 		"KURA_API_SURFACES":    "write,query",
 		"DATABASE_URL":         shared.appURL,
 		"DATABASE_SCHEMA":      productSchema,
-		"TENANCY_FEED":         "file",
-		"TENANCY_FEED_FILE":    writeTenantsFile(t),
 		"KAFKA_BROKERS":        strings.Join(broker.Seeds, ","),
 		"HTTP_ADDR":            httpAddr,
 		"ADMIN_ADDR":           adminAddr,
@@ -75,7 +73,7 @@ func TestRevokedSubjectIsRefusedOnceTheReplicaIsReady(t *testing.T) {
 		t.Setenv(key, value)
 	}
 	authtest.SetAuthEnv(t)
-	verifier := setLicenseEnv(t, time.Now().Add(24*time.Hour))
+	verifier := setTenantsEnv(t)
 	runCtx, cancel := context.WithCancel(ctx)
 	stopped := make(chan error, 1)
 	go func() { stopped <- bootstrap.Run(runCtx, "test", bootstrap.WithLicenseVerifier(verifier)) }()

@@ -19,17 +19,27 @@ import (
 	"github.com/kumi-blocks/kura/internal/apitypes"
 )
 
-// setLicenseEnv points LICENSE_FILE at a Kura license that expires at expiresAt, signed by a key only the returned
-// verifier trusts.
-func setLicenseEnv(t *testing.T, expiresAt time.Time) *license.Verifier {
+// setTenantsEnv points TENANCY_FEED_FILE at the tenants of sharedTenants and LICENSE_FILE at the Kura license issued
+// with that file, signed by a key only the returned verifier trusts.
+func setTenantsEnv(t *testing.T) *license.Verifier {
 	t.Helper()
-	issuer := licensetest.NewIssuer(t)
-	path := filepath.Join(t.TempDir(), "license.jwt")
-	raw := issuer.Issue(t, licensetest.BuildLicense([]string{"kura"}, time.Now().Add(-48*time.Hour), expiresAt))
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
+	tenantsFile, licenseFile := filepath.Join(t.TempDir(), "tenants.json"), filepath.Join(t.TempDir(), "license.jwt")
+	if err := sharedTenants.WriteFile(tenantsFile); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("LICENSE_FILE", path)
+	tenants, err := os.ReadFile(tenantsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issuer := licensetest.NewIssuer(t)
+	l := licensetest.BuildLicense([]string{"kura"}, time.Now().Add(-48*time.Hour), time.Now().Add(24*time.Hour))
+	l.RegistrySHA256 = license.HashRegistry(tenants)
+	if err := os.WriteFile(licenseFile, issuer.Issue(t, l), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TENANCY_FEED", "file")
+	t.Setenv("TENANCY_FEED_FILE", tenantsFile)
+	t.Setenv("LICENSE_FILE", licenseFile)
 	return issuer.BuildVerifier(t)
 }
 

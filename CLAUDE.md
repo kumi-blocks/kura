@@ -5,7 +5,7 @@
 - Integration: `make test-integration` and `make test-invariants` (Testcontainers, need Docker; `-tags integration`).
 - Lint: `make lint` runs gofmt, `go vet`, golangci-lint, `migrate-lint` (Squawk) and `api-lint` (vacuum plus `api-surfaces`).
 - Contract: `make openapi` rewrites `api/openapi/kura.v1.yaml` from the code. Commit the diff.
-- Run locally: `make run` with `KUMI_DEV_HOST` and `KUMI_LICENSE_DIR` set. It migrates `kura_<user>` and starts API and workers.
+- Run locally: `make dev-license` once, then `make run`, both with `KUMI_LICENSE_DIR` set (and `KUMI_DEV_HOST` for the run). It migrates `kura_<user>` and starts API and workers.
 
 # Conventions
 
@@ -32,6 +32,7 @@
 - `DATABASE_URL` must not be superuser, `BYPASSRLS` or the table owner. The `holds`, `scheduler` and `closing` workers need `KURA_JOBS_DATABASE_URL`, a different role.
 - Kura never creates Kafka topics. They come from the environment provisioning.
 - The process does not start without a license for `kura`. Use `make build-dev` locally.
+- With `TENANCY_FEED=file` the license carries the hash of the exact bytes of the tenants file (ADR 39). Write `config/tenants.json` only with `registry.EncodeFile`, and run `make dev-license` again after a change.
 
 # Boundaries
 

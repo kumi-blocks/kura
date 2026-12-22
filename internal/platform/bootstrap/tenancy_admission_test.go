@@ -2,6 +2,8 @@ package bootstrap
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-license/go/license"
 	tenantregistry "github.com/kumi-blocks/libs/kumi-tenancy/go/registry"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 	"github.com/kumi-blocks/libs/kumi-testkit/go/authtest"
@@ -50,7 +53,7 @@ func writeTenantsFile(t *testing.T) string {
 func TestTenantRegistryAdmitsOnlyActiveTenantsThatContractedKura(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	cfg := Config{Registry: tenantregistry.Config{Feed: tenantregistry.FeedFile, File: writeTenantsFile(t)}}
-	reg, _, err := buildTenantRegistry(cfg, logger)
+	reg, _, err := buildTenantRegistry(cfg, newRegistryChecker(t, cfg.Registry.File), logger)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +108,7 @@ func TestTenantRegistryAdmitsOnlyActiveTenantsThatContractedKura(t *testing.T) {
 
 func TestTenantRegistryListsEveryTenantForTheWorkers(t *testing.T) {
 	cfg := Config{Registry: tenantregistry.Config{Feed: tenantregistry.FeedFile, File: writeTenantsFile(t)}}
-	reg, _, err := buildTenantRegistry(cfg, slog.New(slog.DiscardHandler))
+	reg, _, err := buildTenantRegistry(cfg, newRegistryChecker(t, cfg.Registry.File), slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,14 +123,14 @@ func TestTenantRegistryListsEveryTenantForTheWorkers(t *testing.T) {
 }
 
 func TestTenantRegistryNeedsTenancyFeed(t *testing.T) {
-	if _, _, err := buildTenantRegistry(Config{}, slog.New(slog.DiscardHandler)); err == nil {
-		t.Fatal("started without TENANCY_FEED")
+	if _, _, err := buildTenantRegistry(Config{}, newRegistryChecker(t, ""), slog.New(slog.DiscardHandler)); err == nil || errors.Is(err, license.ErrRegistryMode) {
+		t.Fatalf("started without TENANCY_FEED, or blamed the license: %v", err)
 	}
 }
 
 func TestTenantRegistryNeedsAGoodFileToStart(t *testing.T) {
 	cfg := Config{Registry: tenantregistry.Config{Feed: tenantregistry.FeedFile, File: filepath.Join(t.TempDir(), "missing.json")}}
-	if _, _, err := buildTenantRegistry(cfg, slog.New(slog.DiscardHandler)); err == nil {
-		t.Fatal("started without the tenants file")
+	if _, _, err := buildTenantRegistry(cfg, newRegistryChecker(t, writeTenantsFile(t)), slog.New(slog.DiscardHandler)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("want the missing file to stop the start, got %v", err)
 	}
 }

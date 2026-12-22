@@ -1,6 +1,6 @@
 # core-kura
 
-Binário do Kura, o ledger da Kumi: o produto financeiro que guarda contas, saldos, lançamentos, holds, tarifas e titulares de cada tenant. É um dos produtos vendidos separadamente, sobre a plataforma (Kagi, Kanri, Nagare, Kiroku e Mado). Um binário, vários deployments. `RUN_MODE=all` com os dois seletores completos serve para dev e BYOC pequeno.
+Binário do Kura, o ledger da Kumi: o produto financeiro que guarda contas, saldos, lançamentos, holds, tarifas e titulares de cada tenant. É o produto que se vende, sobre a plataforma (Kagi, Kanri e Mado) e com as extensões Nagare e Kiroku, que vêm com qualquer produto (ADR 41). Um binário, vários deployments. `RUN_MODE=all` com os dois seletores completos serve para dev e BYOC pequeno.
 
 | Deployment | `RUN_MODE` | Seletor | O que roda |
 |---|---|---|---|
@@ -86,7 +86,16 @@ Trilha de auditoria (ADR 23): todo evento do outbox leva o ator em `ce_actorid`/
 
 O processo não sobe sem licença válida para o produto `kura` (`kumi-license`), em todo modo de execução. Licença vencida sobe; aí só a criação de ledger é recusada (`403 KUMI-0017`) e o `migrate up` também recusa. O caminho do dinheiro (lançamentos, holds, estornos, agendamentos), as leituras e o resto do catálogo seguem (ADR 04). O arquivo é relido a cada `LICENSE_CHECK_EVERY` e a métrica é `kumi.license.days_remaining`.
 
-As chaves confiáveis vêm do binário. Enquanto a chave do Kanri não está no `trusted_keys.json` do `kumi-license`, só um binário compilado com `-tags kumi_dev` (`make build-dev`, `make run`) sobe, confiando também nas chaves de `LICENSE_DEV_TRUSTED_KEYS_FILE`. Para rodar local, aponte `KUMI_LICENSE_DIR` para a pasta com `license.jwt` e `trusted_keys.json`.
+A licença e o `tenants.json` são um par (ADR 39). Com `TENANCY_FEED=file`, a licença precisa ter `registry_sha256`, o SHA-256 dos bytes exatos do arquivo; com `kafka`, não pode ter. Um espaço a mais no arquivo já desfaz o par:
+
+| Momento | Par que não bate |
+|---|---|
+| Início | o processo não sobe |
+| Releitura (`TENANCY_FEED_RELOAD_EVERY`) | relê a licença e compara de novo; se ainda não bate, segue com o último registro bom, registra erro e tenta na leitura seguinte. A métrica `kumi.license.registry_mismatch` fica em 1 |
+
+Troque os dois arquivos juntos, no mesmo Secret. O `migrate up` só confere a licença, não o par. `GET /kura/v1/license` (escopo `kura:license:read`) mostra id, produtos, prazo, estado e `registry_matches` da licença instalada, nunca o token; com `TENANCY_FEED=kafka`, o nosso SaaS, responde 404 `KUMI-0005`.
+
+As chaves confiáveis vêm do binário (`trusted_keys.json` do `kumi-license`). Só um binário compilado com `-tags kumi_dev` (`make build-dev`, `make run`) confia também nas chaves de `LICENSE_DEV_TRUSTED_KEYS_FILE`. Para rodar local, `make dev-license` emite em `KUMI_LICENSE_DIR` o `license.jwt` com o hash do `config/tenants.json` e o `trusted_keys.json` de uma chave descartável, que nunca vai para o disco. Ele usa a CLI `kumi-license` do checkout de `tools` ao lado deste (`LICENSE_TOOL_DIR`, padrão `../tools/kumi-license`). A pasta é só do Kura: outro repositório tem outro `tenants.json`, logo outra licença. Rode de novo quando o `config/tenants.json` mudar, e nunca commite a pasta.
 
 Com `make run`, o perfil `local` confia no JWKS do `dev-issuer` em `${KUMI_DEV_HOST}:8085` (`config/local.env`). O `dev-issuer` fica no repositório `tools` e emite tokens com `dev-issuer mint --tid <tenant> --scope "<escopos>"`.
 
@@ -102,10 +111,11 @@ O perfil vem de `KUMI_ENV` (`kumi-runtime`): `config/<perfil>.env` preenche o qu
 
 ```bash
 export KUMI_DEV_HOST=<host do ambiente de dev>
-export KUMI_LICENSE_DIR=<pasta com license.jwt e trusted_keys.json>
+export KUMI_LICENSE_DIR=<pasta fora do repositório, só para a licença de dev do Kura>
 ```
 
 ```bash
+make dev-license   # uma vez, e de novo quando o config/tenants.json mudar
 make run
 ```
 
@@ -114,7 +124,7 @@ make run
 - **Isolamento:** `KUMI_DEV_USER` (padrão: o usuário do sistema, em minúsculas e só `[a-z0-9_]`) dá o banco `kura_<usuário>` e o sufixo `-<usuário>` nos consumer groups (`KAFKA_GROUP_SUFFIX`). O processo local nunca migra o banco do Kura implantado nem tira mensagens dos grupos dele.
 - **Tópicos são compartilhados:** os nomes dos tópicos fazem parte do contrato e vão gravados no outbox, então o local publica e consome nos mesmos `kura.*.v1` do dev. Os eventos de quem roda local chegam aos consumidores do dev (e vice-versa, no seu banco local); no ambiente de dev isso é aceitável e os consumidores deduplicam por id de evento.
 - **Portas** usadas em `${KUMI_DEV_HOST}`: Postgres `5432`, Redpanda (listener externo) `19092`, OTel Collector `4318`, `dev-issuer` `8085`.
-- **Tenants:** `TENANCY_FEED=file` com o `config/tenants.json` do repositório (os dois tenants de dev, `…000a` e `…000b`, ativos e com o `kura`). O caminho é relativo, como o do perfil: rode da raiz do Kura, como o `make run` faz.
+- **Tenants:** `TENANCY_FEED=file` com o `config/tenants.json` do repositório (os dois tenants de dev, `…000a` e `…000b`, ativos, com o `kura` e as duas extensões sempre ligadas). O arquivo tem os bytes que o `registry.EncodeFile` da `kumi-tenancy` escreve, e o teste `TestRepositoryTenantsFileHasTheBytesTheLicenseHashes` reprova outro formato. O caminho é relativo, como o do perfil: rode da raiz do Kura, como o `make run` faz.
 - `make migrate` e `make migrate-status` também usam `KUMI_ENV=local` por padrão; `KUMI_ENV= make migrate` volta a usar só o ambiente.
 
 ## Configuração
@@ -449,3 +459,6 @@ No merge, sem passo manual, a esteira:
 - [21: fim do Hashira, tenants pelo Kanri e RLS nos produtos](https://github.com/kumi-blocks/architecture/blob/develop/adr/21-fim-do-hashira-tenants-pelo-kanri-e-rls-nos-produtos.md)
 - [23: Kiroku, a trilha de auditoria do cliente](https://github.com/kumi-blocks/architecture/blob/develop/adr/23-kiroku-trilha-de-auditoria-do-cliente.md)
 - [32: escopos, profiles e áreas do console](https://github.com/kumi-blocks/architecture/blob/develop/adr/32-escopos-perfis-e-areas-do-console.md)
+- [39: licença emitida, renovada e guardada pelo Kanri](https://github.com/kumi-blocks/architecture/blob/develop/adr/39-licenca-emitida-e-guardada-pelo-kanri.md)
+- [40: MFA recente imposta pela API](https://github.com/kumi-blocks/architecture/blob/develop/adr/40-mfa-recente-imposta-pela-api.md)
+- [41: Nagare e Kiroku são extensões que o cliente liga e desliga](https://github.com/kumi-blocks/architecture/blob/develop/adr/41-nagare-e-kiroku-sao-extensoes.md)

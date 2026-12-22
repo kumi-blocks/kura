@@ -6,7 +6,6 @@ import (
 	"context"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/kumi-blocks/kura/internal/platform/bootstrap"
@@ -25,8 +24,6 @@ func startWorker(t *testing.T) {
 		"RUN_MODE":             "worker",
 		"DATABASE_URL":         shared.appURL,
 		"DATABASE_SCHEMA":      productSchema,
-		"TENANCY_FEED":         "file",
-		"TENANCY_FEED_FILE":    writeTenantsFile(t),
 		"KAFKA_BROKERS":        strings.Join(broker.Seeds, ","),
 		"ADMIN_ADDR":           "127.0.0.1:0",
 		"OTEL_SDK_DISABLED":    "true",
@@ -34,7 +31,7 @@ func startWorker(t *testing.T) {
 	} {
 		t.Setenv(key, value)
 	}
-	verifier := setLicenseEnv(t, time.Now().Add(24*time.Hour))
+	verifier := setTenantsEnv(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	stopped := make(chan error, 1)
 	go func() { stopped <- bootstrap.Run(ctx, "test", bootstrap.WithLicenseVerifier(verifier)) }()

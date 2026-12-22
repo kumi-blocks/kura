@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
@@ -130,14 +129,4 @@ func listKuraTopics() []string {
 		"kura.holder.v1", "kura.route.v1", "kura.fee_package.v1", "kura.scheduled_transaction.v1", "kura.daily_close.v1", relayTopic,
 		consumer.BuildRetryTopic(projector.ConsumerName), consumer.BuildDeadLetterTopic(projector.ConsumerName), revocation.DefaultTopic,
 	}
-}
-
-// writeTenantsFile writes the tenants of sharedTenants as the TENANCY_FEED=file of a process under test.
-func writeTenantsFile(t *testing.T) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "tenants.json")
-	if err := sharedTenants.WriteFile(path); err != nil {
-		t.Fatal(err)
-	}
-	return path
 }

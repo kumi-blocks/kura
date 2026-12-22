@@ -11,9 +11,7 @@ import (
 // NewLicenseChecker reads the license at start: missing, forged or for another product, the process does not start.
 // An expired license starts, and only the administrative operations refuse (ADR 04, ADR 12).
 func NewLicenseChecker(cfg license.Config, verifier *license.Verifier, logger *slog.Logger) (*license.Checker, error) {
-	if cfg.Product == "" {
-		cfg.Product = productName
-	}
+	cfg.Product = productName
 	if verifier == nil {
 		trusted, err := license.LoadTrustedKeys()
 		if err != nil {

@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"bufio"
+	"bytes"
 	"os"
 	"path/filepath"
 	"slices"
@@ -83,6 +84,31 @@ func TestRepositoryTenantsFileHasTheDevTenantsWithKura(t *testing.T) {
 	}
 	if want := []string{"01990000-0000-7000-8000-00000000000a", "01990000-0000-7000-8000-00000000000b"}; !slices.Equal(got, want) {
 		t.Errorf("tenants %v, want %v", got, want)
+	}
+}
+
+func TestRepositoryTenantsFileHasTheBytesTheLicenseHashes(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(profileDir, "tenants.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, err := tenantregistry.ParseFile(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := tenantregistry.EncodeFile(records)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(raw, encoded) {
+		t.Errorf("config/tenants.json is not what registry.EncodeFile writes:\n%s", encoded)
+	}
+	for _, rec := range records {
+		for _, extension := range []string{"kiroku", "nagare"} {
+			if !rec.Extensions[extension].AlwaysOn {
+				t.Errorf("tenant %s: extension %s is not always on", rec.TenantID, extension)
+			}
+		}
 	}
 }
 

@@ -65,8 +65,6 @@ func startKura(t *testing.T) string {
 		"DATABASE_URL":           shared.appURL,
 		"KURA_JOBS_DATABASE_URL": shared.jobsURL,
 		"DATABASE_SCHEMA":        productSchema,
-		"TENANCY_FEED":           "file",
-		"TENANCY_FEED_FILE":      writeTenantsFile(t),
 		"KAFKA_BROKERS":          strings.Join(broker.Seeds, ","),
 		"HTTP_ADDR":              addr,
 		"ADMIN_ADDR":             "127.0.0.1:0",
@@ -76,7 +74,7 @@ func startKura(t *testing.T) string {
 		t.Setenv(key, value)
 	}
 	authtest.SetAuthEnv(t)
-	verifier := setLicenseEnv(t, time.Now().Add(24*time.Hour))
+	verifier := setTenantsEnv(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	stopped := make(chan error, 1)
 	go func() { stopped <- bootstrap.Run(ctx, "test", bootstrap.WithLicenseVerifier(verifier)) }()

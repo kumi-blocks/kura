@@ -16,11 +16,15 @@ import (
 func writeLicense(t *testing.T, issuer *licensetest.Issuer, products []string, expiresAt time.Time) license.Config {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "license.jwt")
-	raw := issuer.Issue(t, licensetest.BuildLicense(products, time.Now().Add(-48*time.Hour), expiresAt))
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
+	replaceLicense(t, issuer, path, licensetest.BuildLicense(products, time.Now().Add(-48*time.Hour), expiresAt))
+	return license.Config{File: path, CheckEvery: time.Hour}
+}
+
+func replaceLicense(t *testing.T, issuer *licensetest.Issuer, path string, l license.License) {
+	t.Helper()
+	if err := os.WriteFile(path, issuer.Issue(t, l), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return license.Config{File: path, CheckEvery: time.Hour}
 }
 
 func TestTheLicenseIsCheckedForTheKuraProduct(t *testing.T) {

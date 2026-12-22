@@ -3,16 +3,22 @@ package bootstrap
 import (
 	"log/slog"
 
+	"github.com/kumi-blocks/libs/kumi-license/go/license"
 	"github.com/kumi-blocks/libs/kumi-runtime/go/app"
 	tenantregistry "github.com/kumi-blocks/libs/kumi-tenancy/go/registry"
 )
 
 const tenantProduct = "kura"
 
-// buildTenantRegistry loads the tenant registry from TENANCY_FEED, the only source of tenants (ADR 13, ADR 21).
-func buildTenantRegistry(cfg Config, logger *slog.Logger) (*tenantregistry.Registry, tenantregistry.Feed, error) {
+// buildTenantRegistry loads the tenant registry from TENANCY_FEED, the only source of tenants (ADR 13, ADR 21). A tenants
+// file must be the one the license was issued with: another one stops the start, and on a reload the last good registry
+// stays (ADR 39 section 2).
+func buildTenantRegistry(cfg Config, checker *license.Checker, logger *slog.Logger) (*tenantregistry.Registry, tenantregistry.Feed, error) {
+	if err := checker.RequireRegistryMode(cfg.Registry.Feed == tenantregistry.FeedFile); err != nil {
+		return nil, nil, err
+	}
 	reg := tenantregistry.New()
-	feed, err := tenantregistry.NewFeed(cfg.Registry, reg, cfg.KafkaBrokers, logger)
+	feed, err := tenantregistry.NewFeed(cfg.Registry, reg, cfg.KafkaBrokers, logger, tenantregistry.WithFileVerifier(checker.VerifyRegistry))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -22,8 +28,8 @@ func buildTenantRegistry(cfg Config, logger *slog.Logger) (*tenantregistry.Regis
 
 // addTenantRegistry runs the feed once per process: the API admits request tenants by the registry and the workers
 // list every tenant from it, so /readyz waits for its first load either way.
-func addTenantRegistry(a *app.App, cfg Config) (*tenantregistry.Registry, error) {
-	reg, feed, err := buildTenantRegistry(cfg, a.Logger())
+func addTenantRegistry(a *app.App, cfg Config, checker *license.Checker) (*tenantregistry.Registry, error) {
+	reg, feed, err := buildTenantRegistry(cfg, checker, a.Logger())
 	if err != nil {
 		return nil, err
 	}
