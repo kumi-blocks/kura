@@ -236,7 +236,7 @@ O agendador só lança para o tenant que o `Gate` admitiria numa requisição na
 | `suspended`, `closed` ou `provisioning` | `failed` com `KUMI-0013` e o estado em `failure.detail` (`tenant is suspended`) |
 | `active` sem o `kura` no contrato, ou com `usage_blocked` | `failed` com `KUMI-0003` ou `KUMI-0016` |
 | registro velho | vale o último estado conhecido, como na requisição |
-| registro ainda não carregado, ou tenant ausente dele | continua `scheduled`: a rodada para com erro no log, o atraso aparece em `kura_scheduled_overdue_seconds`, e ele é lançado quando o tenant voltar ao registro como `active` |
+| registro ainda não carregado, ou tenant ausente dele | continua `scheduled`: a rodada para com erro no log, sem avançar `kura_scheduler_last_success_timestamp_seconds`, e ele é lançado quando o tenant voltar ao registro como `active` |
 
 - **Volta da suspensão:** o que venceu durante ela está `failed` e não é lançado. Suspenso, o cliente não consegue cancelar nada pela API; lançar tudo na volta moveria dinheiro numa data que ele não escolheu e que talvez já tenha pago por outro meio. Ele vê o motivo no agendamento e no evento `kura.scheduled_transaction.failed.v1`, e agenda de novo o que ainda quiser, com outro `external_id`. O que vence depois da volta é lançado normalmente.
 - **Suspensão durante uma rodada:** o lançamento já admitido termina, como uma requisição já admitida; o próximo agendamento falha.
@@ -250,7 +250,7 @@ O agendador só lança para o tenant que o `Gate` admitiria numa requisição na
 Métricas (OTLP), por `tenant_id`: `kura_scheduled_transactions_total{outcome}` (`posted` ou `failed`), `kura_scheduled_overdue_seconds` (há quanto tempo venceu o agendamento mais antigo ainda `scheduled`; 0 sem nenhum) e `kura_scheduler_last_success_timestamp_seconds`. Alertas sugeridos (as regras ainda não estão versionadas):
 
 - `KuraScheduledOverdue` (atraso acima de 60s por 5m): veja no log do `core-kura-scheduler-worker` o `post scheduled transaction failed` com o `scheduled_transaction_id`. Banco fora do ar some sozinho quando ele volta; outro erro é bug: abra card com o id.
-- `KuraSchedulerStale` (nenhuma rodada sem erro em 10 minutos, ou métrica ausente): o worker parou, não sobe ou não alcança o banco. Confira o pod e o `DATABASE_URL`.
+- `KuraSchedulerStale` (nenhuma rodada sem erro em 10 minutos, ou métrica ausente): o worker parou, não sobe, não alcança o banco ou não acha o tenant no registro (o log diz qual). Confira o pod, o `DATABASE_URL` e o `/readyz`.
 ## Fechamento diário
 
 Cada ledger tem um fuso IANA (`timezone` no `POST /kura/v1/ledgers`, padrão `UTC`, imutável; migração `catalog/00009`). Nome fora da base IANA, ou `Local`, é `KUMI-0001` no campo `timezone`. O binário embute a base (`time/tzdata`), então não depende do sistema da imagem. Ledger anterior à coluna fica em `UTC`, e o lado de leitura responde `UTC` para o evento antigo sem o campo.
