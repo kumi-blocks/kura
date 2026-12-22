@@ -248,13 +248,13 @@ func TestTheProjectorOutlivesAnOutageOfTheReadDatabase(t *testing.T) {
 
 	proxy.Cut()
 	client.transfer(source.LedgerID, source, destination, asset, "2000")
-	client.transfer(source.LedgerID, source, destination, asset, "3000")
+	client.transfer(source.LedgerID, source, destination, asset, "4000")
 	time.Sleep(outage)
 	proxy.Restore()
 
 	waitForVersion(3)
 	assertStatementVersions(t, client, destination.ID, asset, []int64{3, 2, 1})
-	assertCurrentBalance(t, client, destination.ID, asset, "6000")
+	assertCurrentBalance(t, client, destination.ID, asset, "7000")
 }
 
 func assertProjectionBehind(t *testing.T, client *kuraClient, statementPath string) {
