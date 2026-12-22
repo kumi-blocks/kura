@@ -49,7 +49,7 @@ Toda rota `/kura/v1/*` exige `Authorization: Bearer <JWT>` (nas rotas de dinheir
 | token emitido antes de uma revogação do tenant, do `sub` ou do `client_id` (`kagi.access.revoked.v1`) | 401 `KUMI-0002` |
 | escopo de dinheiro (`kura:transactions:write`, `kura:transactions:reverse`, `kura:holds:write`) com token que não é DPoP, ou de pessoa sem MFA (ADR 16) | 401 `KUMI-0002`, `WWW-Authenticate: DPoP error="invalid_token"`, `"invalid_dpop_proof"` ou `"insufficient_user_authentication"` |
 | escopo `step_up` (`kura:limits:write`, `kura:fees:write`) com token de pessoa sem MFA, salvo se o tenant o deixou opcional; token de app passa (ADR 40) | 401 `KUMI-0002`, `WWW-Authenticate` com `insufficient_user_authentication` e `max_age=600` |
-| tenant acima da cota (`RATELIMIT_DEFAULT_*`, chave `tid:kura`) | 429 `KUMI-0012` |
+| tenant acima da cota (a taxa do contrato ou, sem ela, `RATELIMIT_DEFAULT_*`; chave `tid:kura`) | 429 `KUMI-0012` |
 
 Escopos (claim `scope`, separados por espaço), declarados por operação e lidos do contrato gerado:
 
@@ -79,7 +79,7 @@ Escrita não implica leitura: peça os dois quando precisar. Rota sem escopo no 
 
 O bloco `x-kumi-scopes` na raiz do contrato (ADR 32) declara cada escopo com descrição, rótulo da página do console (`en` e `pt`) e marcas (`money`, `step_up`), e é a fonte do catálogo do Kagi. Ele sai de `internal/platform/httpkit/scopes.go`; `TestScopeBlockDeclaresExactlyTheScopesTheRoutesRequire` reprova escopo usado sem declaração e escopo declarado sem rota. A marca `money` também põe a rota no esquema `dpopAuth` e na política de dinheiro da `kumi-auth`. A marca `step_up` é imposta pela API, não só pelo console (ADR 40): `TestEveryMarkedRouteAnswersTheChallenge` reprova rota marcada que deixe passar pessoa sem MFA.
 
-A ordem em cada rota é a do ADR 02: token, escopo, tenant e rate limit (`RATELIMIT_BACKEND` `memory` ou `valkey`, com falha aberta; sem `RATELIMIT_DEFAULT_RPS` nada é limitado).
+A ordem em cada rota é a do ADR 02: token, escopo, tenant e rate limit (`RATELIMIT_BACKEND` `memory` ou `valkey`, com falha aberta; a taxa é a do contrato do tenant; sem ela vale `RATELIMIT_DEFAULT_RPS`, e sem as duas nada é limitado).
 
 Trilha de auditoria (ADR 23): todo evento do outbox leva o ator em `ce_actorid`/`ce_actortype` (`user` ou `app` pelo token; `system` com o nome do job nos workers, `kura-hold-expiry`, `kura-scheduler`, `kura-daily-close`). As leituras de titular, saldo e extrato são `x-kumi-audit: sensitive` no contrato, e `TestEveryReadOfHolderDataIsSensitive` reprova leitura com dado de titular sem a marca. `AUDIT_ACCESS_READS` (`off`, o padrão, não registra nada; `sensitive`; `all`; `kiroku`, que lê a política de cada tenant de `kiroku.settings.v1` em `KAFKA_BROKERS` e segura o `/readyz` até lê-la) liga o registro de acesso do middleware. Um tenant com a extensão Kiroku desligada não gera registro, nem de negação; na dúvida (tenant desconhecido, registro velho ou sem o bloco `extensions`), registra (ADR 41). O outbox publica sempre, com ou sem extensão ligada, porque o projetor do Kura lê os mesmos tópicos.
 

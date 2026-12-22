@@ -98,8 +98,8 @@ func NewAPIRouter(cfg APIRouterConfig) (*http.ServeMux, error) {
 	})
 }
 
-// NewRateLimit is step 4 of the request chain (ADR 02): one bucket per tid:kura, every tenant at RATELIMIT_DEFAULT_*
-// until the tenant record carries a rate; without a default rate nothing is limited.
+// NewRateLimit is step 4 of the request chain (ADR 02): one bucket per tid:kura, with the rate of the tenant's
+// contract, or RATELIMIT_DEFAULT_* when the contract sets none. Without both nothing is limited (ADR 12).
 func NewRateLimit(cfg ratelimit.Config, logger *slog.Logger) (func(http.Handler) http.Handler, func(), error) {
 	if cfg.Product == "" {
 		cfg.Product = productName
@@ -109,7 +109,7 @@ func NewRateLimit(cfg ratelimit.Config, logger *slog.Logger) (func(http.Handler)
 		return nil, nil, err
 	}
 	logger.Info("rate limiting requests", "backend", string(cfg.Backend), "default_rps", cfg.DefaultRPS, "default_burst", cfg.DefaultBurst)
-	return ratelimit.NewMiddleware(limiter, cfg.Product, ratelimit.NewStaticPolicy(cfg.DefaultPolicy()), logger), closeLimiter, nil
+	return ratelimit.NewMiddleware(limiter, cfg.Product, ratelimit.NewContractPolicy(cfg.DefaultPolicy()), logger), closeLimiter, nil
 }
 
 // NewAccessRecorder records the denials and, by the policy of AUDIT_ACCESS_READS, the reads of the API (ADR 23). With
