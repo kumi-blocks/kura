@@ -11,6 +11,7 @@ import (
 	"github.com/kumi-blocks/libs/kumi-core/go/clock"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-events/go/consumer"
+	"github.com/kumi-blocks/libs/kumi-events/go/inbox"
 	"github.com/kumi-blocks/libs/kumi-runtime/go/config"
 	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
@@ -68,7 +69,7 @@ func NewProjectorConsumer(readDB *pgstore.DB, brokers []string, groupSuffix stri
 		Topics:  projector.Topics,
 		Tenants: resolver,
 		Logger:  logger,
-	}, store, p.HandleEvent)
+	}, consumer.NewPatientDeduper(store, inbox.IsPassing, logger), p.HandleEvent)
 }
 
 const reprojectUsage = "usage: core-kura reproject --tenant <tenant id>"

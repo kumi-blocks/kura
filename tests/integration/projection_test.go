@@ -26,6 +26,7 @@ import (
 	testkit "github.com/kumi-blocks/libs/kumi-testkit/go"
 	"github.com/kumi-blocks/libs/kumi-testkit/go/authtest"
 	"github.com/kumi-blocks/libs/kumi-testkit/go/kafkatest"
+	"github.com/kumi-blocks/libs/kumi-testkit/go/outagetest"
 
 	"github.com/kumi-blocks/kura/internal/platform/bootstrap"
 	"github.com/kumi-blocks/kura/internal/projection/projector"
@@ -227,6 +228,33 @@ func TestProjectionServesWhatTheLedgerWrote(t *testing.T) {
 		assertStatementVersions(t, client, destination.ID, asset, []int64{3, 2, 1})
 		assertCurrentBalance(t, client, destination.ID, asset, "6000")
 	})
+}
+
+func TestTheProjectorOutlivesAnOutageOfTheReadDatabase(t *testing.T) {
+	const outage = 8 * time.Second
+	proxy, proxiedURL := outagetest.StartForURL(t, shared.appURL)
+	t.Setenv("READ_DATABASE_URL", proxiedURL)
+	client := newKuraClient(t, startKura(t))
+	asset := "O" + strings.ToUpper(strings.ReplaceAll(ids.NewV7().String(), "-", "")[20:32])
+	source, destination := client.createAccounts(asset)
+	client.transfer(source.LedgerID, source, destination, asset, "1000")
+	statementPath := "/kura/v1/accounts/" + destination.ID.String() + "/statement?asset=" + asset
+	waitForVersion := func(version int) {
+		testkit.WaitFor(t, fmt.Sprintf("the projection of version %d", version), func() bool {
+			return client.send(http.MethodGet, statementPath+fmt.Sprintf("&min_version=%d", version), nil).status == http.StatusOK
+		})
+	}
+	waitForVersion(1)
+
+	proxy.Cut()
+	client.transfer(source.LedgerID, source, destination, asset, "2000")
+	client.transfer(source.LedgerID, source, destination, asset, "3000")
+	time.Sleep(outage)
+	proxy.Restore()
+
+	waitForVersion(3)
+	assertStatementVersions(t, client, destination.ID, asset, []int64{3, 2, 1})
+	assertCurrentBalance(t, client, destination.ID, asset, "6000")
 }
 
 func assertProjectionBehind(t *testing.T, client *kuraClient, statementPath string) {

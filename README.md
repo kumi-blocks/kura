@@ -180,7 +180,7 @@ No GitHub, o `ci.yml` roda `make build lint test` em todo PR e merge na `develop
 | `kura.holder.v1` | titulares: `kura.holder.created.v1`, `kura.holder.updated.v1` |
 | `kura.daily_close.v1` | fechamento diário: `kura.daily_close.balances.v1` (partes de até 500 saldos) e depois `kura.daily_close.completed.v1` ([Fechamento diário](#fechamento-diário)) |
 
-No ambiente de dev, o provisionamento do `kumi-gitops` (`environments/dev/kumi-provision.yaml`) cria esses tópicos com 3 partições, `cleanup.policy=delete` e retenção de 7 dias. O projetor consome todos os tópicos acima no grupo `core-kura-projector`. O consumer do `kumi-events` reenvia para `core-kura-projector.retry` o evento que falhou e manda para `core-kura-projector.dlq` o que não consegue aplicar (ADR 15); esses dois tópicos são do grupo, não de cada tópico de origem.
+No ambiente de dev, o provisionamento do `kumi-gitops` (`environments/dev/kumi-provision.yaml`) cria esses tópicos com 3 partições, `cleanup.policy=delete` e retenção de 7 dias. O projetor consome todos os tópicos acima no grupo `core-kura-projector`. O consumer do `kumi-events` reenvia para `core-kura-projector.retry` o evento que falhou e manda para `core-kura-projector.dlq` o que não consegue aplicar (ADR 15); com o banco fora do ar ele espera, sem gastar tentativa; esses dois tópicos são do grupo, não de cada tópico de origem.
 
 **Os tópicos são criados fora do Kura**, com partições, réplicas e retenção por ambiente.
 
@@ -363,6 +363,7 @@ Módulo `internal/projection`. O projetor consome com o consumer do `kumi-events
 - Ler o que acabou de escrever: use o corpo da resposta da escrita ou mande a `version` dela como `min_version` (descrito no contrato, seção *Reading after a write*).
 - As listas por id (`ledgers`, `assets`, `accounts`, `holders`, `transactions`, `holds`, `scheduled_transactions`) vêm da mais nova para a mais antiga (ids UUIDv7); `routes` vem por código.
 - `?at=` (RFC 3339) em `GET /balances` e `GET /balances/{asset}` responde o saldo naquele instante. O `overdraft_limit` é sempre o atual. O parâmetro entra no contrato por outra sessão; até lá, o extrato com `to` também mostra o saldo histórico (`balance_after` da entrada mais nova).
+- **Banco de leitura fora do ar:** o projetor segura o evento e tenta de novo, de 200ms a 10s, até o banco voltar (`kumi.events.waiting`). Nada vai para a DLQ por isso. Um erro desconhecido vai depois de 5 tentativas (`kumi.events.failures`, `kumi.events.dead_letters`). O `/readyz` falha pela checagem do Postgres e o `/healthz` continua bom.
 - `kura_projection_lag_seconds{aggregate_type}`: tempo entre a gravação do evento na outbox (`ce_time`) e a aplicação. Exportado por OTLP para o Prometheus.
 
 ### Reprojeção

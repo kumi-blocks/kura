@@ -33,6 +33,7 @@
 - Kura never creates Kafka topics. They come from the environment provisioning.
 - The process does not start without a license for `kura`. Use `make build-dev` locally.
 - With `TENANCY_FEED=file` the license carries the hash of the exact bytes of the tenants file (ADR 39). Write `config/tenants.json` only with `registry.EncodeFile`, and run `make dev-license` again after a change.
+- The projector waits for a read database that is down and never sends an event to the dead letter topic for it: `consumer.PatientDeduper` with `inbox.IsPassing` in `NewProjectorConsumer`. Any other error is tried 5 times.
 - A job that moves money asks `bootstrap.PostingAdmission` (the `Gate` of the requests) right before each posting: a refusal fails the scheduled transaction, a registry that cannot tell leaves it `scheduled` (ADR 21). Hold expiry, daily close, relay and projector run in every tenant status.
 
 # Boundaries
