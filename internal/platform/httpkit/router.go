@@ -42,7 +42,6 @@ type RouterConfig struct {
 	MoneyScheme string
 	Title       string
 	Verifier    *auth.Verifier
-	Proofs      *auth.ProofVerifier
 	Resolver    tenancy.Resolver
 	RateLimit   func(http.Handler) http.Handler
 	// AccessRecorder receives every request with a verified token once answered, for the audit trail.
@@ -79,9 +78,6 @@ func NewRouter(cfg RouterConfig) (*http.ServeMux, error) {
 	}
 	policy.WithMoneyPermissions(ListMoneyScopes()...)
 	var opts []auth.MiddlewareOption
-	if cfg.Proofs != nil {
-		opts = append(opts, auth.WithProofVerifier(cfg.Proofs))
-	}
 	if cfg.RateLimit != nil {
 		opts = append(opts, auth.WithRateLimit(cfg.RateLimit))
 	}

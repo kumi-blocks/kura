@@ -140,11 +140,11 @@ make run
 | `AUTH_DPOP_WINDOW` | idade máxima da prova DPoP, padrão `60s`, máximo `5m` |
 | `AUTH_JWKS_REFRESH_EVERY` / `AUTH_JWKS_MIN_REFRESH_WAIT` | cache do JWKS (padrão `10m`) e intervalo mínimo entre buscas por `kid` desconhecido (padrão `30s`) |
 | `AUTH_REVOCATION_BROKERS` | brokers do tópico de revogação; vazia = `KAFKA_BROKERS`. Sem nenhum dos dois, a API não sobe |
-| `AUTH_REVOCATION_TOPIC` / `AUTH_REVOCATION_LOOKBACK` | tópico (`kagi.access.v1`) e janela relida na partida (`20m`). O `/readyz` só responde 200 depois de ler o tópico até o fim da janela |
+| `AUTH_REVOCATION_TOPIC` / `AUTH_REVOCATION_LOOKBACK` | tópico (`kagi.access.v1`) e janela relida na partida (`20m`). O tópico precisa existir: o `/readyz` só responde 200 depois de lê-lo até o fim da janela |
 | `DATABASE_URL` | role da aplicação, sem superuser, sem `BYPASSRLS` e sem ser (nem herdar) o dono das tabelas |
 | `KURA_JOBS_DATABASE_URL` | workers `holds`, `scheduler` e `closing`: role próprio dos jobs que passam por todos os tenants, obrigatório para eles e diferente do `DATABASE_URL`. Também sem `BYPASSRLS`: cada transação abre no tenant da vez |
 | `READ_DATABASE_URL` | lado de leitura (query-api, projetor, `reproject`); vazia = `DATABASE_URL` |
-| `KAFKA_BROKERS` | obrigatória nos workers `relay` e `projector`, separada por vírgula |
+| `KAFKA_BROKERS` | obrigatória na API (tópicos do Kagi) e nos workers `relay` e `projector`, separada por vírgula |
 | `KURA_API_SURFACES` | `write` (padrão), `query` ou `write,query` |
 | `KURA_WORKERS` | `relay` (padrão), `projector`, `partitions`, `holds`, `scheduler`, `closing` ou uma lista deles |
 | `KAFKA_GROUP_SUFFIX` | sufixo do consumer group do `projector`; só no perfil `local` |

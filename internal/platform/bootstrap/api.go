@@ -69,7 +69,6 @@ func ListQueryRoutes(readDB *pgstore.DB, status licensingapi.StatusReader, logge
 type APIRouterConfig struct {
 	Routes         []httpkit.Registrar
 	Verifier       *auth.Verifier
-	Proofs         *auth.ProofVerifier
 	Resolver       tenancy.Resolver
 	RateLimit      func(http.Handler) http.Handler
 	AccessRecorder auth.AccessRecorder
@@ -91,7 +90,6 @@ func NewAPIRouter(cfg APIRouterConfig) (*http.ServeMux, error) {
 		MoneyScheme:    httpkit.DPoPScheme,
 		Title:          httpkit.Title,
 		Verifier:       cfg.Verifier,
-		Proofs:         cfg.Proofs,
 		Resolver:       cfg.Resolver,
 		RateLimit:      cfg.RateLimit,
 		DocsMode:       cfg.DocsMode,

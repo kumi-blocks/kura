@@ -122,7 +122,7 @@ func TestMoneyRoutesTakeOnlyAProvenTokenWithMFA(t *testing.T) {
 		t.Fatal(err)
 	}
 	router, err := bootstrap.NewAPIRouter(bootstrap.APIRouterConfig{
-		Routes: bootstrap.ListWriteRoutes(api.db, activeLicense{}, logger), Verifier: authtest.NewVerifier(), Proofs: proofs,
+		Routes: bootstrap.ListWriteRoutes(api.db, activeLicense{}, logger), Verifier: authtest.NewVerifier(auth.WithProofs(proofs)),
 		Resolver: sharedGate, DocsMode: httpkit.DocsOff, Logger: logger,
 	})
 	if err != nil {

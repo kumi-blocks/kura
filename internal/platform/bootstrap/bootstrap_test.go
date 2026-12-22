@@ -2,35 +2,14 @@ package bootstrap
 
 import (
 	"context"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-runtime/go/app"
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
 )
-
-func TestBuildVerifierNeedsTheJWKSIssuerAndAudience(t *testing.T) {
-	logger := slog.New(slog.DiscardHandler)
-	valid := auth.Config{JWKSURL: "http://dev-issuer:8085/.well-known/jwks.json", Issuer: "http://dev-issuer:8085", Audience: "kura"}
-	if _, _, err := BuildVerifier(valid, logger); err != nil {
-		t.Fatalf("valid config: %v", err)
-	}
-	for name, change := range map[string]func(*auth.Config){
-		"no jwks":     func(c *auth.Config) { c.JWKSURL = "" },
-		"no issuer":   func(c *auth.Config) { c.Issuer = "" },
-		"no audience": func(c *auth.Config) { c.Audience = "" },
-	} {
-		cfg := valid
-		change(&cfg)
-		if _, _, err := BuildVerifier(cfg, logger); err == nil {
-			t.Errorf("%s: want startup to fail", name)
-		}
-	}
-}
 
 func TestNewProducerNeedsBrokers(t *testing.T) {
 	if _, err := newProducer(Config{}); err == nil {

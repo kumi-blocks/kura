@@ -37,8 +37,6 @@ type Config struct {
 	// AccessAudit is where the read policy of the access records comes from (AUDIT_ACCESS_READS, ADR 23); kiroku reads
 	// it from KAFKA_BROKERS.
 	AccessAudit accessaudit.Config
-	// AuthRotationBrokers turns on the kagi.key.v1 watcher that drops the JWKS cache on a key rotation.
-	AuthRotationBrokers []string `env:"AUTH_ROTATION_BROKERS"`
 	// PartitionsDatabaseURL is a role that can create tables in the product's schemas, used only by the partitions worker.
 	PartitionsDatabaseURL  string        `env:"KURA_PARTITIONS_DATABASE_URL"`
 	PartitionHorizonMonths int           `env:"KURA_PARTITION_HORIZON_MONTHS" envDefault:"6"`

@@ -4,13 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
-	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
-	"github.com/kumi-blocks/libs/kumi-auth/go/rotation"
+	"github.com/kumi-blocks/libs/kumi-auth/go/guard"
 	"github.com/kumi-blocks/libs/kumi-events/go/relay"
 	"github.com/kumi-blocks/libs/kumi-license/go/license"
 	"github.com/kumi-blocks/libs/kumi-runtime/go/app"
@@ -225,19 +223,14 @@ func addAPI(a *app.App, cfg Config, tenants *tenantregistry.Registry, dbs databa
 	if err != nil {
 		return nil, err
 	}
-	revocations, err := addRevocationWatcher(a, cfg)
+	access, err := guard.New(guard.Config{Auth: cfg.Auth, Revocation: cfg.Revocation, Brokers: cfg.KafkaBrokers}, a.Logger())
 	if err != nil {
 		return nil, err
 	}
+	a.AddAPI(access)
+	a.AddReadinessCheck(access.Name(), access.Ready)
 	gate, err := tenantregistry.NewGate(tenants, tenantProduct)
 	if err != nil {
-		return nil, err
-	}
-	verifier, keys, err := BuildVerifier(cfg.Auth, a.Logger(), auth.WithRevocations(revocations))
-	if err != nil {
-		return nil, err
-	}
-	if err = addKeyRotationWatcher(a, cfg.AuthRotationBrokers, keys); err != nil {
 		return nil, err
 	}
 	var routes []httpkit.Registrar
@@ -246,10 +239,6 @@ func addAPI(a *app.App, cfg Config, tenants *tenantregistry.Registry, dbs databa
 	}
 	if surfaces.Query {
 		routes = append(routes, ListQueryRoutes(dbs.read, checker, a.Logger())...)
-	}
-	proofs, err := auth.NewProofVerifier(cfg.Auth.ReadProofConfig())
-	if err != nil {
-		return nil, fmt.Errorf("dpop proofs: %w", err)
 	}
 	accessRecorder, err := addAccessRecorder(a, cfg, tenants)
 	if err != nil {
@@ -260,7 +249,7 @@ func addAPI(a *app.App, cfg Config, tenants *tenantregistry.Registry, dbs databa
 		return nil, err
 	}
 	router, err := NewAPIRouter(APIRouterConfig{
-		Routes: routes, Verifier: verifier, Proofs: proofs, Resolver: gate, RateLimit: rateLimit, AccessRecorder: accessRecorder,
+		Routes: routes, Verifier: access.Verifier(), Resolver: gate, RateLimit: rateLimit, AccessRecorder: accessRecorder,
 		DocsMode: docsMode, Logger: a.Logger(),
 	})
 	if err != nil {
@@ -324,45 +313,6 @@ func addDatabaseWorkers(a *app.App, cfg Config, tenants tenantSource, dbs databa
 	return nil
 }
 
-// BuildVerifier validates Kumi access tokens against the configured issuer.
-func BuildVerifier(cfg auth.Config, logger *slog.Logger, opts ...auth.VerifierOption) (*auth.Verifier, *auth.RemoteKeySet, error) {
-	if err := cfg.Validate(); err != nil {
-		return nil, nil, fmt.Errorf("token validation: %w", err)
-	}
-	keys := auth.NewRemoteKeySet(cfg.JWKSURL, auth.WithRefresh(cfg.JWKSRefreshEvery, cfg.JWKSMinRefreshWait))
-	verifier, err := auth.NewVerifier(keys, cfg.Issuer, cfg.Audience, cfg.Leeway, opts...)
-	if err != nil {
-		return nil, nil, fmt.Errorf("token validation: %w", err)
-	}
-	logger.Info("validating tokens against jwks", "jwks_url", cfg.JWKSURL, "issuer", cfg.Issuer, "audience", cfg.Audience)
-	return verifier, keys, nil
-}
-
-// addRevocationWatcher reads kagi.access.v1 from now minus the lookback and holds /readyz until it has caught up,
-// so a new replica takes no traffic before it knows the revocations a still valid token may hit (ADR 03, D2).
-func addRevocationWatcher(a *app.App, cfg Config) (*revocation.Registry, error) {
-	brokers := cfg.Revocation.Brokers
-	if len(brokers) == 0 {
-		brokers = cfg.KafkaBrokers
-	}
-	if len(brokers) == 0 {
-		return nil, errors.New("AUTH_REVOCATION_BROKERS or KAFKA_BROKERS is required to read access revocations")
-	}
-	revocations := revocation.NewRegistry(cfg.Revocation.Lookback)
-	watcher, err := revocation.NewWatcher(revocation.WatcherConfig{
-		Brokers:  brokers,
-		Topic:    cfg.Revocation.Topic,
-		Lookback: cfg.Revocation.Lookback,
-		Logger:   a.Logger(),
-	}, revocations)
-	if err != nil {
-		return nil, fmt.Errorf("access revocation watcher: %w", err)
-	}
-	a.AddAPI(watcher)
-	a.AddReadinessCheck("access-revocations", watcher.Ready)
-	return revocations, nil
-}
-
 // addAccessRecorder holds /readyz, with AUDIT_ACCESS_READS=kiroku, until the audit settings of every tenant are read.
 func addAccessRecorder(a *app.App, cfg Config, tenants *tenantregistry.Registry) (auth.AccessRecorder, error) {
 	recorder, watcher, err := NewAccessRecorder(cfg, tenants, a.Logger())
@@ -374,19 +324,6 @@ func addAccessRecorder(a *app.App, cfg Config, tenants *tenantregistry.Registry)
 		a.AddReadinessCheck("audit-settings", watcher.Ready)
 	}
 	return recorder, nil
-}
-
-// addKeyRotationWatcher refreshes the JWKS as soon as Kagi announces a rotation; without it, a new kid is fetched on first sight.
-func addKeyRotationWatcher(a *app.App, brokers []string, keys rotation.Refresher) error {
-	if len(brokers) == 0 {
-		return nil
-	}
-	watcher, err := rotation.NewWatcher(rotation.WatcherConfig{Brokers: brokers, Logger: a.Logger()}, keys)
-	if err != nil {
-		return fmt.Errorf("key rotation watcher: %w", err)
-	}
-	a.AddAPI(watcher)
-	return nil
 }
 
 func newProducer(cfg Config) (*kgo.Client, error) {
