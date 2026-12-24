@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/kumi-blocks/libs/kumi-core/go/clock"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-core/go/page"
 
@@ -38,11 +39,12 @@ type QueryUseCases struct {
 type QueryRoutes struct {
 	useCases QueryUseCases
 	catalog  CatalogUseCases
+	clock    clock.Clock
 	logger   *slog.Logger
 }
 
-func NewQueryRoutes(useCases QueryUseCases, catalog CatalogUseCases, logger *slog.Logger) *QueryRoutes {
-	return &QueryRoutes{useCases: useCases, catalog: catalog, logger: logger}
+func NewQueryRoutes(useCases QueryUseCases, catalog CatalogUseCases, c clock.Clock, logger *slog.Logger) *QueryRoutes {
+	return &QueryRoutes{useCases: useCases, catalog: catalog, clock: c, logger: logger}
 }
 
 func (q *QueryRoutes) getTransaction(ctx context.Context, in *getTransactionInput) (*transactionOutput, error) {
@@ -96,6 +98,9 @@ func (q *QueryRoutes) listHolds(ctx context.Context, in *listHoldsInput) (*holdL
 }
 
 func (q *QueryRoutes) getBalance(ctx context.Context, in *getBalanceInput) (*balanceOutput, error) {
+	if err := q.refuseFuture(in.At); err != nil {
+		return nil, err
+	}
 	balance, err := q.useCases.GetBalance.Execute(ctx, query.GetBalanceInput{
 		Ref:        domain.BalanceRef{AccountID: in.AccountID, Asset: in.Asset, BalanceKey: in.BalanceKey},
 		At:         readOptionalTime(in.At),
@@ -108,6 +113,9 @@ func (q *QueryRoutes) getBalance(ctx context.Context, in *getBalanceInput) (*bal
 }
 
 func (q *QueryRoutes) listBalances(ctx context.Context, in *listBalancesInput) (*balanceListOutput, error) {
+	if err := q.refuseFuture(in.At); err != nil {
+		return nil, err
+	}
 	req, err := in.ParsePage(page.Filters{"account_id": in.AccountID.String(), "at": formatOptionalTime(in.At)})
 	if err != nil {
 		return nil, err
@@ -199,6 +207,16 @@ func readOptionalString(value string) *string {
 		return nil
 	}
 	return &value
+}
+
+// refuseFuture keeps the balance at an instant from changing after it was read: a later transaction could still fall
+// before an instant in the future.
+func (q *QueryRoutes) refuseFuture(at time.Time) error {
+	var problems httpkit.FieldErrors
+	if at.After(q.clock.Now()) {
+		problems.Add("query.at", "must not be in the future")
+	}
+	return problems.ToError()
 }
 
 func readOptionalTime(t time.Time) *time.Time {

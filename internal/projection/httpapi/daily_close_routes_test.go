@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kumi-blocks/libs/kumi-core/go/clock"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-core/go/page"
@@ -45,7 +46,7 @@ func newDailyCloseRouter(readModel domain.DailyCloseReadModel) http.Handler {
 		GetDailyClose:          query.NewGetDailyClose(readModel),
 		ListDailyCloses:        query.NewListDailyCloses(readModel),
 		ListDailyCloseBalances: query.NewListDailyCloseBalances(readModel),
-	}, CatalogUseCases{}, logger)
+	}, CatalogUseCases{}, clock.NewFake(testNow), logger)
 	return newTestAPI(routes)
 }
 

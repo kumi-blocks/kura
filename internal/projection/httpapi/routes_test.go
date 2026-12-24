@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kumi-blocks/kura/internal/errcodes"
+	"github.com/kumi-blocks/libs/kumi-core/go/clock"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-core/go/page"
@@ -18,6 +19,8 @@ import (
 	"github.com/kumi-blocks/kura/internal/projection/domain"
 	"github.com/kumi-blocks/kura/internal/projection/query"
 )
+
+var testNow = time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
 
 type stubReadModel struct {
 	balance    domain.Balance
@@ -93,7 +96,7 @@ func newRouterWith(readModel domain.ReadModel, catalog snapshotReadModel) http.H
 		GetFeePackage:      query.NewGetFeePackage(catalog),
 		GetHolder:          query.NewGetHolder(catalog),
 		ListHolders:        query.NewListHolders(catalog),
-	}, logger)
+	}, clock.NewFake(testNow), logger)
 	return newTestAPI(routes)
 }
 
@@ -125,6 +128,22 @@ func TestGetBalanceReadsAt(t *testing.T) {
 	}
 	if readModel.lastAt == nil || readModel.lastAt.Year() != 2026 {
 		t.Errorf("at = %v", readModel.lastAt)
+	}
+}
+
+func TestABalanceAtAnInstantInTheFutureIsRefused(t *testing.T) {
+	router := newTestRouter(&stubReadModel{balance: domain.Balance{Version: 1}})
+	balances := "/kura/v1/accounts/" + ids.NewV7().String() + "/balances"
+	for _, path := range []string{balances, balances + "/BRL"} {
+		past := serve(router, path+"?at="+testNow.Format(time.RFC3339Nano))
+		if past.Code != http.StatusOK {
+			t.Errorf("%s now: status %d body %s", path, past.Code, past.Body)
+		}
+		future := serve(router, path+"?at="+testNow.Add(time.Millisecond).Format(time.RFC3339Nano))
+		if future.Code != http.StatusBadRequest || !strings.Contains(future.Body.String(), `"field":"query.at"`) ||
+			!strings.Contains(future.Body.String(), string(errs.InvalidField.Code)) {
+			t.Errorf("%s in the future: status %d body %s", path, future.Code, future.Body)
+		}
 	}
 }
 
@@ -221,7 +240,7 @@ func TestGetHoldComparesMinVersion(t *testing.T) {
 }
 
 func TestStoredBodiesAreDocumentedAsTheContractTypes(t *testing.T) {
-	api := httpkit.NewAPI(http.NewServeMux(), NewQueryRoutes(QueryUseCases{}, CatalogUseCases{}, slog.New(slog.DiscardHandler)))
+	api := httpkit.NewAPI(http.NewServeMux(), NewQueryRoutes(QueryUseCases{}, CatalogUseCases{}, clock.System(), slog.New(slog.DiscardHandler)))
 	for path, schema := range map[string]string{
 		"/kura/v1/ledgers":                          "LedgerList",
 		"/kura/v1/ledgers/{ledger_id}":              "Ledger",

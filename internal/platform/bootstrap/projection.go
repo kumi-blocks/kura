@@ -54,7 +54,7 @@ func NewQueryRoutes(readDB *pgstore.DB, logger *slog.Logger) *httpapi.QueryRoute
 		GetFeePackage:      query.NewGetFeePackage(store),
 		GetHolder:          query.NewGetHolder(store),
 		ListHolders:        query.NewListHolders(store),
-	}, logger)
+	}, clock.System(), logger)
 }
 
 func NewProjectorConsumer(readDB *pgstore.DB, brokers []string, groupSuffix string, resolver tenancy.Resolver, logger *slog.Logger) (*consumer.Consumer, error) {
