@@ -45,7 +45,7 @@ func toFee(f domain.Fee) apitypes.Fee {
 	}
 	for _, tier := range f.Tiers {
 		fixed := strconv.FormatInt(tier.Fixed, 10)
-		basisPoints := int32(tier.BasisPoints)
+		basisPoints := int32(tier.BasisPoints) //nolint:gosec // the domain limits it to 10000
 		out.Tiers = append(out.Tiers, apitypes.FeeTier{FromAmount: strconv.FormatInt(tier.FromAmount, 10), Fixed: &fixed, BasisPoints: &basisPoints})
 	}
 	if f.Minimum > 0 {

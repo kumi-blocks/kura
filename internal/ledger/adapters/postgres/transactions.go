@@ -99,7 +99,7 @@ func (p *postingTx) insertEntriesAndOperations(ctx context.Context, t domain.Tra
 		entryIDs = append(entryIDs, e.ID)
 		operationIDs = append(operationIDs, ids.NewV7())
 		accountIDs = append(accountIDs, e.AccountID)
-		seqs = append(seqs, int16(e.Seq))
+		seqs = append(seqs, int16(e.Seq)) //nolint:gosec // the contract limits the legs to 100 and the fees to 20
 		assets = append(assets, string(e.Asset))
 		keys = append(keys, e.BalanceKey)
 		directions = append(directions, string(e.Direction))

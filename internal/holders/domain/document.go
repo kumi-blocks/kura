@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"log/slog"
+	"strconv"
 	"strings"
 )
 
@@ -98,7 +99,7 @@ func checkCPF(number string) error {
 		return errDocumentDigits
 	}
 	first := computeCPFDigit(number[:9], 10)
-	second := computeCPFDigit(number[:9]+string(rune('0'+first)), 11)
+	second := computeCPFDigit(number[:9]+strconv.Itoa(first), 11)
 	if int(number[9]-'0') != first || int(number[10]-'0') != second {
 		return errDocumentDigits
 	}
@@ -126,7 +127,7 @@ func checkCNPJ(number string) error {
 		return errDocumentDigits
 	}
 	first := computeCNPJDigit(number[:12], cnpjFirstWeights)
-	second := computeCNPJDigit(number[:12]+string(rune('0'+first)), cnpjSecondWeights)
+	second := computeCNPJDigit(number[:12]+strconv.Itoa(first), cnpjSecondWeights)
 	if int(number[12]-'0') != first || int(number[13]-'0') != second {
 		return errDocumentDigits
 	}

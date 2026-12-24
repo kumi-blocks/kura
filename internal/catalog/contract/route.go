@@ -51,7 +51,7 @@ func toRouteLeg(leg domain.RouteLeg) apitypes.RouteLeg {
 		value := strconv.FormatInt(leg.Amount.Value, 10)
 		out.Amount.Value = &value
 	case domain.RouteAmountShare:
-		basisPoints := int32(leg.Amount.BasisPoints)
+		basisPoints := int32(leg.Amount.BasisPoints) //nolint:gosec // the domain limits it to 10000
 		out.Amount.BasisPoints = &basisPoints
 	}
 	return out
