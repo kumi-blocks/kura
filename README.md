@@ -162,6 +162,7 @@ O worker roda um relay de outbox por tenant (`kumi-events`). Os tópicos precisa
 | `make test` | testes de unidade com `-race` e cobertura, sem Docker |
 | `make test-integration` | `tests/integration` com Testcontainers (Postgres e Redpanda). Precisa do Docker |
 | `make test-invariants` | `tests/invariants`: as invariantes do ledger sob concorrência e em sequências aleatórias. Precisa do Docker |
+| `make test-load` | `tests/load`: a carga do lançamento, em cerca de 17 min ([Carga](#carga)). Precisa do Docker e de uma máquina sem outro trabalho |
 | `make lint` | `gofmt`, `go vet`, `golangci-lint`, Squawk nas migrações (`migrate-lint`) e o lint do contrato (`api-lint`) |
 | `make openapi` | regrava `api/openapi/kura.v1.yaml` e a matriz `api/openapi/kura.v1.access.csv` a partir do código |
 
@@ -170,6 +171,40 @@ Os alvos com Docker leem `DOCKER_HOST` do contexto atual do `docker`. O `api-lin
 No GitHub, o `ci.yml` roda `make build lint test` em todo PR e merge na `develop`. O `integration.yml` roda `make test-integration test-invariants` só por `workflow_dispatch`. O `openapi.yml` confere o contrato nos PRs para a `develop` e, no push na `develop`, abre ou atualiza o PR do contrato no `kumi-api-docs`.
 
 Antes de todo push na `develop` que mude mais que Markdown, rode `make pre-push` com o Docker de pé, já com o `git pull --rebase` feito. Se a `develop` andar durante a rodada, faça o rebase e repita só quando os commits novos mexerem no código que a sua mudança usa ou altera. Ele roda o mesmo que o CI e mais as suítes que precisam de Docker (`make test-integration test-invariants`). Essas o CI não roda, para poupar os minutos do Actions: o `integration.yml` só sobe à mão (`workflow_dispatch`). O `pre-push` também falha quando o código alcança uma vulnerabilidade publicada (`make vuln`, com o govulncheck) ou quando um commit novo traz um segredo (`make secrets`, com o gitleaks).
+
+### Carga
+
+`make test-load` mede `POST /v1/transactions` do middleware de autenticação até o commit, num Postgres com `fsync` ligado. Roda só na máquina de quem mede, nunca no GitHub Actions. `LOAD_NETWORK=0s` ou `1ms` escolhe a ida e volta de rede até o banco. Para os perfis: `LOAD_FLAGS="-cpuprofile cpu.out -memprofile mem.out"`.
+
+- **Cenários:** contas distintas, todos os lançamentos debitando a mesma conta, e um tenant vizinho que disputa uma conta (metade da carga) no mesmo pool.
+- **Carga:** um teto com 32 chamadores em laço, e taxas fixas com intervalos aleatórios e semente fixa, em que a latência conta desde a hora em que o pedido deveria sair.
+- **Dados:** 10.000 contas por tenant com saldo já criado, duas pernas por lançamento, 5 rodadas de 10 s por carga, com os cenários alternados.
+- **Fora da medição:** o socket HTTP, o rate limit, o relay, a projeção, rotas com tarifas e um histórico grande. O gerador divide a CPU com o Postgres.
+
+**Linha de base de 2026-12-24** (container de nuvem compartilhado, Intel Xeon com 4 CPUs e 15 GB, Go 1.27.5, Postgres 18.7, pool de 10, `fsync` de 0,17 ms em média). Mediana das 5 rodadas, e no p99 também o mínimo e o máximo. Nenhum erro em 193 mil lançamentos medidos. Com 1 ms de rede:
+
+| Cenário | Carga | Lançamentos/s | p50 (ms) | p95 (ms) | p99 (ms) |
+|---|---|---|---|---|---|
+| contas distintas | teto | 318 | 99,6 | 108,9 | 113,7 [112,2 a 115,0] |
+| contas distintas | 100/s | 102 | 26,9 | 30,1 | 31,6 [30,3 a 33,1] |
+| contas distintas | 200/s | 201 | 30,0 | 35,9 | 42,2 [40,4 a 44,9] |
+| mesma conta | teto | 86 | 372,4 | 385,8 | 418,4 [408,0 a 448,6] |
+| mesma conta | 25/s | 26 | 24,9 | 36,6 | 43,4 [40,8 a 50,3] |
+| mesma conta | 50/s | 51 | 27,5 | 53,0 | 69,8 [56,8 a 78,6] |
+| vizinho disputa uma conta, nas contas distintas | 100/s | 102 | 26,7 | 29,4 | 31,1 [30,1 a 31,5] |
+| vizinho disputa uma conta, nas contas distintas | 200/s | 158 | 1.395,0 | 2.612,1 | 2.712,3 [2.023,2 a 2.750,9] |
+
+Sem rede (banco em loopback):
+
+| Cenário | Carga | Lançamentos/s | p50 (ms) | p95 (ms) | p99 (ms) |
+|---|---|---|---|---|---|
+| contas distintas | teto | 892 | 35,4 | 41,2 | 44,4 [43,6 a 51,2] |
+| contas distintas | 200/s | 202 | 4,6 | 6,2 | 8,1 [7,6 a 9,0] |
+| mesma conta | teto | 418 | 59,7 | 178,0 | 373,7 [351,6 a 407,2] |
+| mesma conta | 50/s | 51 | 4,7 | 6,6 | 7,8 [7,7 a 10,2] |
+| vizinho disputa uma conta, nas contas distintas | 200/s | 202 | 4,7 | 6,1 | 8,3 [6,8 a 8,7] |
+
+Compare só execuções da mesma máquina: o disco daqui confirma um `fsync` muito mais rápido que um disco de nuvem comum.
 
 ## Tópicos
 

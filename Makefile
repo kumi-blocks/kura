@@ -11,7 +11,7 @@ SQUAWK_CHECK := $(SQUAWK) -c migrations/.squawk.toml --reporter gcc
 CHECK_IGNORE_REASONS := awk 'FNR == 1 { prev = "" } /^[[:space:]]*-- squawk-ignore/ && prev !~ /^[[:space:]]*-- reason: [^[:space:]]/ { printf "%s:%d: squawk-ignore needs a \"-- reason: ...\" line right above it\n", FILENAME, FNR; bad = 1 } { prev = $$0 } END { exit bad }'
 MIGRATIONS := $(wildcard migrations/holders/*.sql migrations/catalog/*.sql migrations/ledger/*.sql migrations/read/*.sql)
 
-.PHONY: build build-dev openapi test test-integration test-invariants lint run dev-license migrate migrate-status migrate-lint api-surfaces
+.PHONY: build build-dev openapi test test-integration test-invariants test-load lint run dev-license migrate migrate-status migrate-lint api-surfaces
 
 build:
 	go build -ldflags "-X main.version=$(VERSION)" -o bin/core-kura ./cmd/core-kura
@@ -34,10 +34,17 @@ test-invariants: export DOCKER_HOST ?= $(shell docker context inspect --format '
 test-invariants:
 	go test -tags integration -race -count=1 -timeout 10m -v ./tests/invariants/...
 
+# LOAD_NETWORK picks one of the round trips of TestLoad: 0s or 1ms. LOAD_FLAGS goes to go test, for the profiles.
+LOAD_NETWORK ?= .
+LOAD_FLAGS ?=
+test-load: export DOCKER_HOST ?= $(shell docker context inspect --format '{{.Endpoints.docker.Host}}')
+test-load:
+	go test -tags integration,load -count=1 -timeout 30m -run '^TestLoad$$/$(LOAD_NETWORK)' -v $(LOAD_FLAGS) ./tests/load/
+
 lint: migrate-lint api-lint
 	test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
-	go vet -tags integration ./...
-	golangci-lint run --build-tags integration ./...
+	go vet -tags integration,load ./...
+	golangci-lint run --build-tags integration,load ./...
 
 LICENSE_TOOL_DIR ?= ../tools/kumi-license
 LICENSE_TOOL = GOWORK=off GOFLAGS=-mod=mod GOPRIVATE='github.com/kumi-blocks/*' go -C $(LICENSE_TOOL_DIR) run .

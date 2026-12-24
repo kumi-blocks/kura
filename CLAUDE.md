@@ -11,6 +11,7 @@ must name something an agent would get wrong without it.
 - Build: `make build` (`bin/core-kura`). `make build-dev` adds `-tags kumi_dev`, the only build that trusts dev license keys.
 - Unit tests: `make test`. One test: `go test ./internal/ledger/... -run TestName -count=1`.
 - Integration: `make test-integration` and `make test-invariants` (Testcontainers, need Docker; `-tags integration`).
+- Load: `make test-load` (tags `integration,load`; about 17 minutes, local only, never on GitHub Actions). It turns `fsync` on, which Testcontainers turns off: a number measured without it is wrong.
 - Lint: `make lint` runs gofmt, `go vet`, golangci-lint, `migrate-lint` (Squawk) and `api-lint` (vacuum plus `api-surfaces`).
 - Contract: `make openapi` rewrites `api/openapi/kura.v1.yaml` and the access matrix `api/openapi/kura.v1.access.csv` from the code. Commit the diff.
 - Run locally: `make dev-license` once, then `make run`, both with `KUMI_LICENSE_DIR` set (and `KUMI_DEV_HOST` for the run). It migrates `kura_<user>` and starts API and workers.
