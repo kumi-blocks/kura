@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
@@ -27,27 +28,39 @@ type activeLicense struct{}
 func (activeLicense) RequireActive(context.Context) error { return nil }
 
 // newRouter serves routes the way core-kura does, behind the route policy of the generated spec, and fails the test
-// when a route answers an error code its operation does not declare.
+// when a route answers an error code its operation does not declare. The router is built on the first request: it reads
+// the whole spec, which is slow under the race detector, and many tests never call one of theirs.
 func newRouter(t *testing.T, resolver tenancy.Resolver, routes ...httpkit.Registrar) http.Handler {
 	t.Helper()
-	spec, err := bootstrap.ExportSpec()
-	if err != nil {
-		t.Fatal(err)
-	}
-	router, err := bootstrap.NewAPIRouter(bootstrap.APIRouterConfig{
-		Routes: routes, Verifier: authtest.NewVerifier(), Resolver: resolver, DocsMode: httpkit.DocsOff, Logger: slog.New(slog.DiscardHandler),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	recorder := apierr.NewRecorder()
-	t.Cleanup(func() {
-		undeclared, err := recorder.FindUndeclared(spec)
-		if err != nil || len(undeclared) > 0 {
-			t.Errorf("codes the contract does not declare: %v %v", undeclared, err)
+	build := sync.OnceValues(func() (http.Handler, error) {
+		spec, err := bootstrap.ExportSpec()
+		if err != nil {
+			return nil, err
 		}
+		router, err := bootstrap.NewAPIRouter(bootstrap.APIRouterConfig{
+			Routes: routes, Verifier: authtest.NewVerifier(), Resolver: resolver, DocsMode: httpkit.DocsOff, Logger: slog.New(slog.DiscardHandler),
+		})
+		if err != nil {
+			return nil, err
+		}
+		recorder := apierr.NewRecorder()
+		t.Cleanup(func() {
+			undeclared, err := recorder.FindUndeclared(spec)
+			if err != nil || len(undeclared) > 0 {
+				t.Errorf("codes the contract does not declare: %v %v", undeclared, err)
+			}
+		})
+		return recorder.Wrap(router), nil
 	})
-	return recorder.Wrap(router)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		router, err := build()
+		if err != nil {
+			t.Errorf("build the router: %v", err)
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		router.ServeHTTP(w, r)
+	})
 }
 
 func listScopes() []string {
