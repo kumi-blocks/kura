@@ -283,6 +283,7 @@ func addWorkers(a *app.App, cfg Config, tenants tenantSource, dbs databases, wor
 			return nil, err
 		}
 		a.AddWorker(projector)
+		a.AddWorker(NewInboxCleanupWorker(dbs.read, tenants, cfg.TenantScanInterval, inboxCleanupInterval, a.Logger()))
 	}
 	return closeAll, nil
 }

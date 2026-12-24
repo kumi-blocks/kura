@@ -405,7 +405,7 @@ Módulo `internal/projection`. O projetor consome com o consumer do `kumi-events
 
 | Tabela | Conteúdo |
 |---|---|
-| `inbox` | `(consumer, event_id)` aplicados; gravado na mesma transação do efeito (dedup por `ce-id`) |
+| `inbox` | `(consumer, event_id)` aplicados; gravado na mesma transação do efeito (dedup por `ce-id`). O worker `projector` apaga, a cada hora, as linhas com mais de 60 dias |
 | `transactions` | o payload do evento por id; só troca por uma `version` maior |
 | `statement_entries` | uma linha por perna e versão do saldo `(conta, asset, balance_key)` |
 | `balance_changes` | cada efeito de um evento num saldo, por versão e horário: base do saldo em data |
